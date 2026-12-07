@@ -14,13 +14,17 @@
 #include <WiFi.h>
 #include <ArduinoOTA.h>
 #include <WebServer.h>
+#include <Preferences.h>
+static Preferences prefs;
 #include <Update.h>
 #ifndef FW_VER
 #define FW_VER "dev"
 #endif
 
 static const char *AP_SSID = "N2K-Kalibrator";
-static const char *AP_PASS = "segla1234";
+static const char *AP_PASS_DEFAULT = "segla1234";
+static String apPass;          // sparat lösenord (skickas hit från ESP A när det byts)
+static bool tryDefault = false; // växlar mellan sparat och fabrikslösenord om anslutningen inte lyckas
 
 tNMEA2000_esp32 Bus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 // Sätt CAN-styrenheten i hårdvarans lyssningsläge (SJA1000 LOM): den skickar varken data,
@@ -86,13 +90,22 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("kalibrator-givare");
-  WiFi.begin(AP_SSID, AP_PASS);
+  prefs.begin("wifi", true); apPass = prefs.getString("apPass", AP_PASS_DEFAULT); prefs.end();
+  WiFi.begin(AP_SSID, apPass.c_str());
   ArduinoOTA.setHostname("kalibrator-givare");
-  ArduinoOTA.setPassword(AP_PASS);
+  ArduinoOTA.setPassword(apPass.c_str());
   ArduinoOTA.begin();
   web.on("/api/info", HTTP_GET, []() {
     char b[96]; snprintf(b, sizeof(b), "{\"fw\":\"%s\",\"sent\":%lu,\"dropped\":%lu}", FW_VER, (unsigned long)sent, (unsigned long)dropped);
     web.send(200, "application/json", b);
+  });
+  web.on("/api/appass", HTTP_POST, []() {
+    String b = web.arg("plain"); int i = b.indexOf("\"pass\""); int q1 = i < 0 ? -1 : b.indexOf('"', b.indexOf(':', i) + 1);
+    int q2 = q1 < 0 ? -1 : b.indexOf('"', q1 + 1);
+    String np = (q1 >= 0 && q2 > q1) ? b.substring(q1 + 1, q2) : "";
+    if (np.length() < 8 || np.length() > 63) { web.send(400, "text/plain", "fel"); return; }
+    prefs.begin("wifi", false); prefs.putString("apPass", np); prefs.end();
+    apPass = np; web.send(200, "application/json", "{\"ok\":true}");
   });
   web.on("/ota", HTTP_POST, otaDone, otaUpload);
   web.begin();
@@ -111,7 +124,10 @@ void loop() {
     Serial.printf("skickat %u, tappat %u, WiFi %s\n", sent, dropped, WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "nej");
   }
   static uint32_t wt = 0;
-  if (WiFi.status() != WL_CONNECTED && millis() - wt > 15000) { wt = millis(); WiFi.reconnect(); }
+  if (WiFi.status() != WL_CONNECTED && millis() - wt > 15000) {
+    wt = millis(); tryDefault = !tryDefault;
+    WiFi.disconnect(); WiFi.begin(AP_SSID, tryDefault ? AP_PASS_DEFAULT : apPass.c_str());
+  }
   ArduinoOTA.handle();
   web.handleClient();
 }

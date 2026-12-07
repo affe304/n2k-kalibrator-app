@@ -29,6 +29,7 @@
 #include <ESPmDNS.h>
 #include <Preferences.h>
 #include <Update.h>
+#include <HTTPClient.h>
 #include <driver/gpio.h>
 #include <ArduinoOTA.h>
 #include <ArduinoJson.h>
@@ -39,7 +40,8 @@
 using namespace core;
 
 static const char *AP_SSID = "N2K-Kalibrator";
-static const char *AP_PASS = "segla1234";
+static const char *AP_PASS_DEFAULT = "segla1234";   // fabriksläge – byt under Inställningar
+static String apPass;
 static const int LOG_RECORDS = 3600;   // 1 h vid 1 Hz (halveras automatiskt om minnet inte räcker)
 
 tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
@@ -361,7 +363,7 @@ void handleGetConfig() {
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
   d["srcWind"] = cal.srcWind; d["srcStw"] = cal.srcStw; d["srcHdg"] = cal.srcHdg; d["srcDepth"] = cal.srcDepth; d["srcHeel"] = cal.srcHeel;
-  prefs.begin("wifi", true); d["staSsid"] = prefs.getString("ssid", ""); prefs.end();
+  prefs.begin("wifi", true); d["staSsid"] = prefs.getString("ssid", ""); d["apDefault"] = !prefs.isKey("apPass"); prefs.end();
   sendJson(d);
 }
 
@@ -442,6 +444,26 @@ void handleWifi() {
   web.send(200, "application/json", "{\"ok\":true}"); delay(500); ESP.restart();
 }
 
+
+// Byt lösenord på kalibratorns WiFi. ESP B får det nya lösenordet först (över WiFi), sedan startar A om.
+void handleApPass() {
+  JsonDocument d;
+  if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  String np = (const char *)(d["pass"] | "");
+  if (np.length() < 8 || np.length() > 63) { web.send(400, "text/plain", "Lösenordet måste ha 8–63 tecken"); return; }
+  bool bOk = false;
+  if (bIp[0] && splitActive()) {
+    HTTPClient h; h.setTimeout(3000);
+    if (h.begin(String("http://") + bIp + "/api/appass")) {
+      h.addHeader("Content-Type", "application/json");
+      JsonDocument o; o["pass"] = np; String body; serializeJson(o, body);
+      bOk = h.POST(body) == 200; h.end();
+    }
+  }
+  prefs.begin("wifi", false); prefs.putString("apPass", np); prefs.end();
+  web.send(200, "application/json", bOk ? "{\"ok\":true,\"b\":true}" : "{\"ok\":true,\"b\":false}");
+  delay(500); ESP.restart();
+}
 
 // ---------- Uppdatering över WiFi (OTA) ----------
 #define FW_BUILD __DATE__ " " __TIME__
@@ -542,7 +564,9 @@ void setup() {
 
   prefs.begin("wifi", true); String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", ""); prefs.end();
   WiFi.mode(ssid.length() ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS); WiFi.setSleep(false);
+  prefs.begin("wifi", true); apPass = prefs.getString("apPass", AP_PASS_DEFAULT); prefs.end();
+  if (apPass.length() < 8) apPass = AP_PASS_DEFAULT;
+  WiFi.softAP(AP_SSID, apPass.c_str()); WiFi.setSleep(false);
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
   MDNS.begin("kalibrator");
 
@@ -558,6 +582,7 @@ void setup() {
   web.on("/api/log.csv", HTTP_GET, handleLog);
   web.on("/api/wifi", HTTP_POST, handleWifi);
   web.on("/api/mode", HTTP_POST, handleMode);
+  web.on("/api/appass", HTTP_POST, handleApPass);
   web.on("/ota", HTTP_GET, handleOtaPage);
   web.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   web.begin();
@@ -565,7 +590,7 @@ void setup() {
 
   // Uppladdning direkt från PlatformIO över WiFi (miljö devkit_ota)
   ArduinoOTA.setHostname("kalibrator");
-  ArduinoOTA.setPassword(AP_PASS);
+  ArduinoOTA.setPassword(apPass.c_str());
   ArduinoOTA.setMdnsEnabled(false);   // mDNS är redan startat ovan
   ArduinoOTA.begin();
 }

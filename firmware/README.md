@@ -4,7 +4,7 @@ Kalibrerar vind, logg, kurs och djup på NMEA 2000 och skickar ut de rättade v�
 
 ## Kom igång
 1. Flasha: `pio run -e tcan485 -t upload` (eller `-e devkit` för ESP32-DevKit + SN65HVD230 på GPIO17/16).
-2. Anslut plattan till WiFi **N2K-Kalibrator** (lösen `segla1234`) och öppna **http://192.168.4.1**.
+2. Anslut plattan till WiFi **N2K-Kalibrator** (fabrikslösen `segla1234` – byt det under Inställningar → Kalibratorns WiFi-lösenord) och öppna **http://192.168.4.1**.
 3. Lägg sidan på hemskärmen och sätt plattans skärmsläckning till "aldrig".
 
 ## Appen
@@ -65,7 +65,3 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.
-
-## Firmware i GitHub
-Den här mappen byggs automatiskt av GitHub Actions (miljöerna `devkit` och `givare`).
-Binärerna packas in i Android-appen, så att appen kan uppdatera ESP A och ESP B under App → Uppdatera kalibratorn.

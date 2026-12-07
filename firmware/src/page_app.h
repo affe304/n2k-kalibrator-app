@@ -166,6 +166,8 @@ svg text{font-family:system-ui,sans-serif}
  <div class="map" id="mapBox"><canvas id="cvMap"></canvas>
   <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button></div>
   <div class="attr">© OpenStreetMap-bidragsgivare · OpenSeaMap</div></div>
+ <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
+  <p class="hint" id="aisH"></p><div class="btns"><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
  <div class="card"><div class="kv">
   <div><b id="mTw">–</b><span>sann vind TWD / TWS</span></div><div><b id="mCur">–</b><span>ström sätter mot / fart</span></div>
   <div><b id="mPos">–</b><span>position</span></div><div><b id="mTrk">–</b><span>spår</span></div></div>
@@ -175,7 +177,7 @@ svg text{font-family:system-ui,sans-serif}
   <div class="chips" id="fcOn"></div>
   <table style="margin-top:8px"><thead><tr><th>Modell</th><th>betyg 3 h</th><th>betyg alla pass</th><th>riktning</th><th>styrka</th></tr></thead><tbody id="fcRank"><tr><td colspan="5" class="hint">Betyg sätts efter 30 minuters uppmätt sann vind med GPS.</td></tr></tbody></table>
   <p class="hint">Betyg A–E efter medelfelet i vindvektorn i förhållande till vindstyrkan: A under 15 %, B under 25 %, C under 35 %, D under 50 %, E över. Riktning och styrka = uppmätt minus prognos. Alla pass sparas i surfplattan.</p>
-  <div class="leg" style="margin-top:10px"><span>Vindpilar, kn:</span><span><i style="background:#3a86ff"></i>&lt;8</span><span><i style="background:#2bb673"></i>8–14</span><span><i style="background:#f4a100"></i>14–20</span><span><i style="background:#e63946"></i>&gt;20</span><span><i style="background:#c05cff"></i>ström</span><span><i style="background:repeating-linear-gradient(90deg,#999 0 5px,transparent 5px 8px)"></i>prognos (tunn, vit kant)</span></div>
+  <div class="leg" style="margin-top:10px"><span>Vindpilar, kn:</span><span><i style="background:#3a86ff"></i>&lt;8</span><span><i style="background:#2bb673"></i>8–14</span><span><i style="background:#f4a100"></i>14–20</span><span><i style="background:#e63946"></i>&gt;20</span><span><i style="background:#c05cff"></i>ström</span><span><i style="background:#ff6b9a"></i>AIS (tryck för detaljer)</span><span><i style="background:repeating-linear-gradient(90deg,#999 0 5px,transparent 5px 8px)"></i>prognos (tunn, vit kant)</span></div>
   <p class="hint">Vindpilarna pekar dit vinden blåser och strömpilarna dit strömmen sätter. Strömmen räknas som GPS-rörelsen minus farten genom vattnet längs kursen, så avdrift vid kryss syns som lite extra ström åt lä. Sjökort och prognos hämtas från internet; utan internet visas bara spåret på ett rutnät. Auto väljer den modell som stämt bäst med din uppmätta vind. Uppmätt vind är från masttoppen och räknas ner 5 % till prognosernas 10 m.</p>
   <div class="btns"><button onclick="if(confirm('Radera spåret?')){MAP.track=[];mapSave();drawMap()}">Rensa spår</button></div></div>
 </section>
@@ -414,7 +416,7 @@ function theme(t){th=t===undefined?(th+1)%3:t;document.body.className=THEMES[th]
 function sound(){sndOn=!sndOn;$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
 function beep(force){if(!sndOn||!actx)return;const now=Date.now();if(!force&&now-(beep.t||0)<1500)return;beep.t=now;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;gn.gain.value=.25;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
- document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid()}});
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid();aisPoll()}});
 window.addEventListener('resize',()=>{if(tab==='map')drawMap();if(tab==='sail')drawTws();if(tab==='wind')drawTwd()});
 // ---- I Android-appen: internetanrop via appens mobildata ----
 const NN=window.NativeNet?{p:{},n:0}:null;
@@ -466,6 +468,7 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
  let lp=null;for(let i=T.length-1;i>=0;i--){const t=T[i],q=P(t[0],t[1]);if(q[0]<-40||q[1]<-40||q[0]>W+40||q[1]>H2+40)continue;if(lp&&Math.hypot(q[0]-lp[0],q[1]-lp[1])<55)continue;lp=q;
   if(t[2]!=null)arrow(0,c,q,(t[2]+180)%360,14+Math.min(t[3]||0,30)*1.2,twsCol(t[3]),2.5);
   if(t[4]!=null&&t[5]>0.1)arrow(0,c,q,t[4],8+Math.min(t[5],4)*14,'#c05cff',2)}
+ aisDraw(c,P);
  // båten
  if(p){const q=P(p[0],p[1]);
   if(L.tw&&L.tw.dS!==undefined){const a=L.tw.dS*D2R,len=40+Math.min(L.tw.sS||0,30)*2,st=[q[0]+Math.sin(a)*len,q[1]-Math.cos(a)*len];arrow(0,c,st,(L.tw.dS+180)%360,len-10,twsCol(L.tw.sS),5);
@@ -473,9 +476,40 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
   if(CUR&&CUR.d>0.1){arrow(0,c,q,CUR.set,20+Math.min(CUR.d,4)*25,'#c05cff',4);const a=CUR.set*D2R,e=[q[0]+Math.sin(a)*(30+Math.min(CUR.d,4)*25),q[1]-Math.cos(a)*(30+Math.min(CUR.d,4)*25)];c.font='bold 13px system-ui';c.fillStyle='#c05cff';c.fillText(f(CUR.d,1)+' kn',e[0]+4,e[1])}
   const hd=fresh(L.hdg)?(L.hdg.c+(L.var||0)):fresh(L.cog)?L.cog.c:0;c.save();c.translate(q[0],q[1]);c.rotate(hd*D2R);c.fillStyle='#ffd60a';c.strokeStyle='#000';c.lineWidth=1.5;
   c.beginPath();c.moveTo(0,-14);c.lineTo(7,9);c.lineTo(0,5);c.lineTo(-7,9);c.closePath();c.fill();c.stroke();c.restore()}}
-(function(){const b=$('mapBox');let d=null;b.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;d={x:e.clientX,y:e.clientY};b.setPointerCapture(e.pointerId)});
- b.addEventListener('pointermove',e=>{if(!d||!MAP.c)return;const z=MAP.z,q=ll2px(MAP.c[0],MAP.c[1],z);MAP.c=px2ll(q[0]-(e.clientX-d.x),q[1]-(e.clientY-d.y),z);d={x:e.clientX,y:e.clientY};MAP.follow=false;drawMap()});
- b.addEventListener('pointerup',()=>{d=null;fcGridSoon()});b.addEventListener('wheel',e=>{e.preventDefault();mapZoom(e.deltaY<0?1:-1)},{passive:false})})();
+(function(){const b=$('mapBox');let d=null,moved=0;b.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;d={x:e.clientX,y:e.clientY};moved=0;b.setPointerCapture(e.pointerId)});
+ b.addEventListener('pointermove',e=>{if(!d||!MAP.c)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved<6)return;const z=MAP.z,q=ll2px(MAP.c[0],MAP.c[1],z);MAP.c=px2ll(q[0]-dx,q[1]-dy,z);d={x:e.clientX,y:e.clientY};MAP.follow=false;drawMap()});
+ b.addEventListener('pointerup',e=>{if(d&&moved<6){const r=b.getBoundingClientRect();aisPick(e.clientX-r.left,e.clientY-r.top)}else fcGridSoon();d=null});b.addEventListener('wheel',e=>{e.preventDefault();mapZoom(e.deltaY<0?1:-1)},{passive:false})})();
+
+// ---- AIS ----
+const AIS={list:[],sel:null,t:0};
+async function aisPoll(){if(tab!=='map')return;try{AIS.list=await getJ('/api/ais');AIS.t=Date.now();aisCardDraw();drawMap()}catch(e){}}
+setInterval(aisPoll,3000);
+function nmBetween(a,b){const R=3440.065,la1=a[0]*D2R,la2=b[0]*D2R,dla=la2-la1,dlo=(b[1]-a[1])*D2R,h=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function brg(a,b){const la1=a[0]*D2R,la2=b[0]*D2R,dlo=(b[1]-a[1])*D2R,y=Math.sin(dlo)*Math.cos(la2),x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dlo);return((Math.atan2(y,x)/D2R)+360)%360}
+function cpa(t){const p=L.pos;if(!p||!fresh(L.sog)||!fresh(L.cog)||t.s==null||t.c==null)return null;
+ const k=Math.cos(p[0]*D2R),dx=(t.lo-p[1])*60*k,dy=(t.la-p[0])*60,
+  vx=t.s*Math.sin(t.c*D2R)-L.sog.c*Math.sin(L.cog.c*D2R),vy=t.s*Math.cos(t.c*D2R)-L.sog.c*Math.cos(L.cog.c*D2R),v2=vx*vx+vy*vy;
+ const tc=v2<1e-6?0:Math.max(0,-(dx*vx+dy*vy)/v2);return{d:Math.hypot(dx+vx*tc,dy+vy*tc),t:tc*60}}
+function aisDraw(c,P){const now=Date.now();
+ for(const t of AIS.list){const q=P(t.la,t.lo),sel=AIS.sel===t.m,dir=(t.h!=null&&t.h<360?t.h:(t.c??0));
+  if(t.s>0.3&&t.c!=null){const nm=t.s*0.1,e=P(t.la+nm/60*Math.cos(t.c*D2R),t.lo+nm/60*Math.sin(t.c*D2R)/Math.cos(t.la*D2R));
+   c.strokeStyle='#ff6b9a';c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(e[0],e[1]);c.stroke();c.setLineDash([])}
+  c.save();c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':'#5a1030';c.lineWidth=sel?3:1.5;
+  c.beginPath();c.moveTo(0,-11);c.lineTo(6,8);c.lineTo(-6,8);c.closePath();c.fill();c.stroke();c.restore();
+  if(MAP.z>=13||sel){c.font=(sel?'bold ':'')+'12px system-ui';c.fillStyle='#fff';c.fillText(t.n||t.m,q[0]+10,q[1]-7);c.fillStyle='#3a0a1c';c.fillText(t.n||t.m,q[0]+9,q[1]-8)}}}
+function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard').style.display='none';return}
+ $('aisCard').style.display='';$('aisT').textContent=(t.n||'Okänt namn')+' · MMSI '+t.m+(t.cl===1?' · klass A':' · klass B');
+ const p=L.pos,us={s:fresh(L.sog)?L.sog.c:null,c:fresh(L.cog)?L.cog.c:null};const rows=[];
+ rows.push(['Fart över grund',t.s!=null?f(t.s,1)+' kn':'–',us.s!=null&&t.s!=null?'vi '+f(us.s,1)+' · '+(t.s-us.s>=0?'+':'')+f(t.s-us.s,1):'']);
+ rows.push(['Kurs över grund',t.c!=null?deg(t.c):'–',us.c!=null&&t.c!=null?'vi '+deg(us.c)+' · '+(()=>{const d=((t.c-us.c+540)%360)-180;return(d>=0?'+':'')+Math.round(d)+'°'})():'']);
+ if(p){const d=nmBetween(p,[t.la,t.lo]),b=brg(p,[t.la,t.lo]);rows.push(['Avstånd',f(d,2)+' nm','bäring '+deg(b)]);
+  const k=cpa(t);if(k)rows.push(['Närmast (CPA)',f(k.d,2)+' nm',k.t>0.5?'om '+Math.round(k.t)+' min':'nu'])}
+ if(t.h!=null&&t.h<360)rows.push(['Stäv',deg(t.h),'']);
+ $('aisKv').innerHTML=rows.map(r=>`<div><b>${r[1]}</b><span>${r[0]}${r[2]?' – '+r[2]:''}</span></div>`).join('');
+ $('aisH').textContent='Senast hörd för '+t.a+' s sedan. Fartjämförelsen är fart över grund för båda båtarna.'}
+function aisPick(x,y){if(!MAP.c||!AIS.list.length)return false;const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ox=cx-box.clientWidth/2,oy=cy-box.clientHeight/2;
+ let best=null,bd=28;for(const t of AIS.list){const q=ll2px(t.la,t.lo,z),d=Math.hypot(q[0]-ox-x,q[1]-oy-y);if(d<bd){bd=d;best=t}}
+ AIS.sel=best?best.m:null;aisCardDraw();drawMap();return!!best}
 
 // ---- Prognos: modellval efter verkligheten ----
 const FC_MODELS=[['metno_nordic','MET Nordic','1 km'],['dmi_harmonie_arome_europe','DMI Harmonie','2 km'],['icon_d2','ICON D2','2 km'],['knmi_harmonie_arome_europe','KNMI Harmonie','5,5 km']];
@@ -547,7 +581,7 @@ function aiSaveKey(){try{localStorage.setItem('aiKey',$('aiKey').value.trim());t
 function aiAdd(cls,txt){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;$('aiLog').appendChild(d);$('aiLog').scrollTop=1e9;return d}
 function aiClear(){aiMsgs=[];$('aiLog').innerHTML='';aiAdd('a','Ny konversation. Vad vill du veta?')}
 function aiData(){const hist=H.filter((_,i)=>i%10===0).map(r=>r.map(v=>v===undefined?null:Math.round(v*10)/10));
- let d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,current:CUR?{satterMot:Math.round(CUR.set),kn:Math.round(CUR.d*100)/100}:null,prognos:{vald:fcName(fcModel()),betyg:FC.rank.map(r=>({modell:fcName(r.id),paslagen:r.on,betyg3h:fcGrade(r.rel),relFel3h:r.rel!==undefined?Math.round(r.rel*100):null,betygAllaPass:fcGrade(r.lrel),timmarAllaPass:r.lh??0,riktningsfel:r.dd!==undefined?Math.round(r.dd):null,styrkefel:r.ds!==undefined?Math.round(r.ds*10)/10:null}))},stats:S,polar:P,cfg:C,hist});
+ let d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,current:CUR?{satterMot:Math.round(CUR.set),kn:Math.round(CUR.d*100)/100}:null,ais:AIS.list.slice(0,30).map(t=>({namn:t.n,mmsi:t.m,lat:t.la,lon:t.lo,sog:t.s,cog:t.c,alderS:t.a})),prognos:{vald:fcName(fcModel()),betyg:FC.rank.map(r=>({modell:fcName(r.id),paslagen:r.on,betyg3h:fcGrade(r.rel),relFel3h:r.rel!==undefined?Math.round(r.rel*100):null,betygAllaPass:fcGrade(r.lrel),timmarAllaPass:r.lh??0,riktningsfel:r.dd!==undefined?Math.round(r.dd):null,styrkefel:r.ds!==undefined?Math.round(r.ds*10)/10:null}))},stats:S,polar:P,cfg:C,hist});
  if(d.length>60000)d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,stats:S,cfg:C,hist,polar:'utelämnad (för stor)'});return d}
 async function aiAsk(){const q=$('aiQ').value.trim();if(!q)return;
  let key='';try{key=localStorage.getItem('aiKey')||''}catch(e){}

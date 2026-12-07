@@ -14,10 +14,11 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file('../keystore/kalibrator.jks')
-            storePassword 'kalibrator'
+            // Nyckeln finns bara som GitHub-hemlighet (SIGNING_KEY) och packas upp av bygget
+            storeFile file(System.getenv('KEYSTORE_FILE') ?: '../keystore/release.jks')
+            storePassword System.getenv('KEYSTORE_PASS') ?: ''
             keyAlias 'kalibrator'
-            keyPassword 'kalibrator'
+            keyPassword System.getenv('KEYSTORE_PASS') ?: ''
         }
     }
     buildTypes {
