@@ -1,0 +1,71 @@
+# N2K-kalibrator v3.1 (ESP32)
+
+Kalibrerar vind, logg, kurs och djup på NMEA 2000 och skickar ut de rättade värdena på bussen. Plattan visar seglingsdata, vind, prestanda och kalibrering via WiFi.
+
+## Kom igång
+1. Flasha: `pio run -e tcan485 -t upload` (eller `-e devkit` för ESP32-DevKit + SN65HVD230 på GPIO17/16).
+2. Anslut plattan till WiFi **N2K-Kalibrator** (lösen `segla1234`) och öppna **http://192.168.4.1**.
+3. Lägg sidan på hemskärmen och sätt plattans skärmsläckning till "aldrig".
+
+## Appen
+| Flik | Innehåll |
+|---|---|
+| **Segling** | TWS, TWA, STW, VMG, % av bästa, AWS, AWA, kurs, djup, krängning, SOG, TWD, mål-TWA ("gå 3° högre"). Rått värde under varje siffra. TWS-graf för 10 min. Tryck på en ruta för helskärm. |
+| **Vind** | Vindinstrument (AWA, TWA och mål-TWA), vindskift med lyft/ras på aktuell bog, TWD-graf för 15 min. |
+| **Prestanda** | Egen polar som lär sig själv, målvinklar för bästa VMG, slag- och gippanalys (vinkel, fartfall, återhämtning och förlorade meter), seglingspass (distans, maxvärden, antal slag) och nedladdning av CSV-logg (upp till ca 1 h). |
+| **Kalibrering** | Sex steg i rätt ordning, med status och förslag som sparas med ett tryck. |
+
+Överst finns läget (kryss/slör/läns), lyft/ras, larm och tema (mörkt, dag eller rött nattläge).
+
+## Kalibrering – gör i den här ordningen
+1. **Kompassvarv.** Motora ett lugnt varv i 2–4 kn. Kursen jämförs med GPS och deviationen fylls i per 45°.
+2. **Logg mot GPS.** 30 s åt varje håll på samma linje i strömfritt vatten.
+3. **Logg per krängning.** Mäts automatiskt hela tiden (krängning från PGN 127257, t.ex. DST810). Använd bara den om staplarna inte är platta, och stäng då av givarens egen korrigering så att det inte korrigeras två gånger.
+4. **Nolla AWA.** Motora rakt mot vinden och tryck.
+5. **TWA på kryss.** Om TWD hoppar vid slag föreslås en korrektion av |AWA|. Ta flera slag i jämn vind, eftersom pendlande vind i takt med slagen ger falska hopp.
+6. **TWS kryss mot läns.** AWS-faktor per vindvinkel så att vindstyrkan inte ändras med kursen.
+
+Steg 5 och 6 påverkar varandra lite. Ta två omgångar så att det landar.
+
+Ordningen spelar roll. Kompassfel ger falska TWD-hopp, och loggfel ger falsk TWS-skillnad. Testet i `test/sim.cpp` visar att förslagen hittar inlagda fel och att TWS-skillnad och TWD-hopp krymper mot noll efter två omgångar.
+
+## RSW-test (Vind-fliken)
+Om en annan enhet, t.ex. Raymarine RSW, skickar egen sann vind (130306 med vatten- eller markreferens) läser kalibratorn den. Den jämförs sedan på samma sätt som kalibratorns egen:
+- **TWS kryss mot läns** ska vara under 3 %.
+- **TWD-hopp vid slag** ska vara under 2°.
+
+Appen ger ett utlåtande: "RSW ok" eller "RSW visar X". Om kalibratorns vind är bättre, slå på **Egen sann vind ut**. Kalibratorn skickar då sann vind (vattenreferens plus TWD) ur sina kalibrerade värden, och du väljer den som källa i plottern. Knappen **Vindkorrigering** stänger av AWA- och AWS-korrigeringen, så att du kan mäta RSW:en orörd.
+
+RSW läser själv kurs (127250), krängning (127257) och logg (128259) från bussen. Gör därför kompassvarv och logg mot GPS först. I läget `dubbel` ser RSW:en bara kalibratorns kalibrerade logg.
+
+## Vad som går ut på bussen
+- Kalibrerat: **130306** (skenbar vind, och sann vind om du slår på det), **128259** (STW), **127250** (kurs), **128267** (djup med offset).
+- Läses men skickas inte om: **127257** (krängning), **127258** (variation), **129026** (COG/SOG).
+- Sann vind räknar plottern själv ur de kalibrerade värdena. ESP32:an räknar den bara för appen.
+
+**Två lägen:**
+- **En bus (standard):** kalibratorn skickar med egen källadress. Välj "N2K Kalibrator" som källa i plottern.
+- **`dubbel`:** givarna sitter bakom kalibratorn på ett eget segment.
+
+## Polaren
+Den sparar bästa 10-sekundersfarten per TWS (4–24 kn) och TWA (30–180°), men bara när kursen varit stadig. Den sparas i ESP32:an var femte minut och med "Spara nu". Radera den om du byter segel eller båt.
+
+## Inställningar (/installningar)
+Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstabell, deviation, djupoffset, variation (från bussen eller manuell), larm för grunt vatten och hård vind, källadress per givare och båtens WiFi.
+
+## Filer
+- `src/core.h`: all kalibrering och analys. Den använder ingen Arduino-kod och kan testas på datorn.
+- `src/main.cpp`: N2K, WiFi och webb-API.
+- `src/app.html`: plattappen. `tools/embed.py` bygger `page_app.h` automatiskt vid bygget.
+- `test/sim.cpp`: simulerad segling med kända fel:
+  `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
+
+## API
+`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`.
+
+## Hårdvara
+LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.
+
+## Firmware i GitHub
+Den här mappen byggs automatiskt av GitHub Actions (miljöerna `devkit` och `givare`).
+Binärerna packas in i Android-appen, så att appen kan uppdatera ESP A och ESP B under App → Uppdatera kalibratorn.

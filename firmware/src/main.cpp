@@ -1,0 +1,595 @@
+// N2K-kalibrator v3
+// Läser vind, fart genom vatten, kurs, djup, krängning och GPS från NMEA 2000,
+// kalibrerar och skickar ut igen. Seglingsapp för platta på http://192.168.4.1/
+// All kalibrerings- och analyslogik finns i core.h.
+
+#include <Arduino.h>
+#include <math.h>
+
+#ifndef CAN_TX
+#define CAN_TX 5
+#endif
+#ifndef CAN_RX
+#define CAN_RX 4
+#endif
+#define ESP32_CAN_TX_PIN ((gpio_num_t)CAN_TX)
+#define ESP32_CAN_RX_PIN ((gpio_num_t)CAN_RX)
+#include <NMEA2000_esp32.h>
+#include <N2kMessages.h>
+
+#if DUAL_BUS
+#include <NMEA2000_mcp.h>
+#define MCP_CS_PIN  15
+#define MCP_INT_PIN 27
+#define MCP_CLOCK   MCP_8MHz
+#endif
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <Update.h>
+#include <driver/gpio.h>
+#include <ArduinoOTA.h>
+#include <ArduinoJson.h>
+#include "core.h"
+#include "page_app.h"
+#include "page_settings.h"
+
+using namespace core;
+
+static const char *AP_SSID = "N2K-Kalibrator";
+static const char *AP_PASS = "segla1234";
+static const int LOG_RECORDS = 3600;   // 1 h vid 1 Hz (halveras automatiskt om minnet inte räcker)
+
+tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
+#if DUAL_BUS
+tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
+#endif
+
+const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 0};
+
+WebServer web(80);
+
+// Lägen: bara lyssna (skickar inget på bussen) och delad buss via ESP B på serieporten
+bool listenOnly = false, listenPref = false, busOpen = false;
+#if defined(LINK_RX) && defined(LINK_TX)
+#define HAS_LINK 1
+#else
+#define HAS_LINK 0
+#endif
+uint32_t linkT = 0, linkMsgs = 0;
+char bIp[16] = "", bVer[16] = "";   // ESP B:s adress och version (från livstecknet)
+#ifndef FW_VER
+#define FW_VER "dev"
+#endif
+static void canHwListenOnly(bool on);
+static inline bool splitActive() { return DUAL_BUS || (linkT && millis() - linkT < 5000); }
+Preferences prefs;
+Cal cal;
+Live live;
+Analysis A;
+
+static inline double nz(double v) { return N2kIsNA(v) ? NAN : v; }
+static inline bool srcOk(uint8_t want, uint8_t got) { return want == 255 || want == got; }
+static inline double toDeg(double rad) { return N2kIsNA(rad) ? NAN : RadToDeg(rad); }
+static inline double toKn(double ms) { return N2kIsNA(ms) ? NAN : ms * 1.943844; }
+static inline double fromDeg(double d) { return isnan(d) ? N2kDoubleNA : DegToRad(d); }
+static inline double fromKn(double k) { return isnan(k) ? N2kDoubleNA : k / 1.943844; }
+
+// ---------- Spara / läsa ----------
+void saveCal() { prefs.begin("cal", false); prefs.putBytes("c", &cal, sizeof(cal)); prefs.end(); }
+void loadCal() {
+  prefs.begin("cal", true);
+  if (prefs.getBytesLength("c") == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
+  prefs.end();
+}
+void savePolar() { prefs.begin("polar", false); prefs.putBytes("p", &A.polar.v, sizeof(A.polar.v)); prefs.end(); A.polarDirty = false; }
+void loadPolar() {
+  prefs.begin("polar", true);
+  if (prefs.getBytesLength("p") == sizeof(A.polar.v)) prefs.getBytes("p", &A.polar.v, sizeof(A.polar.v));
+  prefs.end();
+  A.polarCells = 0; for (auto &r : A.polar.v) for (auto x : r) if (x) A.polarCells++;
+}
+
+
+// Sätt CAN-styrenheten i hårdvarans lyssningsläge (SJA1000 LOM): den skickar varken data,
+// kvittenser (ACK) eller felramar – helt osynlig på bussen.
+static void canHwListenOnly(bool on) {
+  MODULE_CAN->MOD.B.RM = 1;
+  MODULE_CAN->MOD.B.LOM = on ? 1 : 0;
+  MODULE_CAN->MOD.B.RM = 0;
+}
+
+// ---------- Skicka ----------
+static void sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return; if (MainBus.SendMsg(m)) live.tx++; }
+static bool isManagementPGN(unsigned long p) {
+  switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
+    case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
+  return false;
+}
+static void passthrough(const tN2kMsg &m) {
+  // Bara när givarna sitter på en egen buss (MCP2515 eller ESP B) ska övrig data skickas vidare
+  if (listenOnly || !busOpen || !splitActive()) return;
+  if (m.Destination != 0xFF || isManagementPGN(m.PGN)) return;
+  tN2kMsg copy = m; if (MainBus.SendMsg(copy)) live.pass++;
+}
+
+
+// ---------- AIS-mål ----------
+struct AisT { uint32_t mmsi = 0; double lat = NAN, lon = NAN, cog = NAN, sog = NAN, hdg = NAN; char name[21] = ""; uint32_t t = 0; uint8_t cls = 0; };
+static const int AIS_N = 80;
+static AisT ais[AIS_N];
+static AisT *aisSlot(uint32_t mmsi, bool create) {
+  AisT *oldest = &ais[0];
+  for (auto &a : ais) { if (a.mmsi == mmsi) return &a; if (a.t < oldest->t) oldest = &a; }
+  if (!create) return nullptr;
+  *oldest = AisT(); oldest->mmsi = mmsi; return oldest;
+}
+static void aisPos(uint32_t mmsi, double la, double lo, double cog, double sog, double hdg, uint8_t cls) {
+  if (N2kIsNA(la) || N2kIsNA(lo) || mmsi == 0) return;
+  AisT *a = aisSlot(mmsi, true);
+  a->lat = la; a->lon = lo; a->cog = toDeg(cog); a->sog = toKn(sog); a->hdg = toDeg(hdg); a->cls = cls; a->t = millis();
+}
+static void aisName(uint32_t mmsi, const char *n) {
+  AisT *a = aisSlot(mmsi, false); if (!a) return;
+  int k = 0; for (int i = 0; n[i] && k < 20; i++) if (n[i] != '@') a->name[k++] = n[i];
+  while (k > 0 && a->name[k - 1] == ' ') k--; a->name[k] = 0;
+}
+
+// ---------- Ta emot och kalibrera ----------
+void handleMsg(const tN2kMsg &m, bool fromSensors) {
+  tN2kMsg out; unsigned char sid; uint32_t now = millis();
+  switch (m.PGN) {
+    case 130306L: {
+      double ws, wa; tN2kWindReference ref;
+      if (!ParseN2kPGN130306(m, sid, ws, wa, ref)) break;
+      if (ref != N2kWind_Apparent) {
+        // Annan enhets sanna vind (t.ex. RSW) – läses för RSW-testet
+        static uint32_t waterT = 0;
+        if (!N2kIsNA(ws) && !N2kIsNA(wa)) {
+          if (ref == N2kWind_True_water || (ref == N2kWind_True_boat && now - waterT > 3000)) {
+            if (ref == N2kWind_True_water) waterT = now;
+            live.rTws.set(toKn(ws), toKn(ws), m.Source, now); live.rTwa.set(wrap180(toDeg(wa)), wrap180(toDeg(wa)), m.Source, now);
+          } else if (ref == N2kWind_True_North) live.rTwd.set(toDeg(wa), toDeg(wa), m.Source, now);
+          else if (ref == N2kWind_Magnetic) { double v = variation(cal, live, now); double d = wrap360(toDeg(wa) + (isnan(v) ? 0 : v)); live.rTwd.set(d, d, m.Source, now); }
+        }
+        if (fromSensors && cal.sendTrue) return;   // två bussar + egen sann vind: släpp inte igenom givarens
+        passthrough(m); return;
+      }
+      if (!cal.enWind || !srcOk(cal.srcWind, m.Source) || N2kIsNA(wa) || N2kIsNA(ws)) {
+        // Vindkorrigering av: läs ändå (för appen och RSW-testet) men skicka inget eget
+        if (!N2kIsNA(wa) && !N2kIsNA(ws) && srcOk(cal.srcWind, m.Source)) {
+          double awa = wrap180(toDeg(wa)), aws = toKn(ws);
+          live.awa.set(awa, awa, m.Source, now); live.aws.set(aws, aws, m.Source, now);
+        }
+        passthrough(m); return;
+      }
+      double awa = toDeg(wa), aws = toKn(ws), cAwa, cAws;
+      calWind(cal, awa, aws, cAwa, cAws);
+      live.awa.set(wrap180(awa), cAwa, m.Source, now); live.aws.set(aws, cAws, m.Source, now);
+      SetN2kPGN130306(out, sid, fromKn(cAws), DegToRad(wrap360(cAwa)), ref); sendMain(out);
+      if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden
+        double tws, twa; trueWind(cAwa, cAws, live.stw.cal, tws, twa);
+        tN2kMsg t1; SetN2kPGN130306(t1, sid, fromKn(tws), DegToRad(wrap360(twa)), N2kWind_True_water); sendMain(t1);
+        double v = variation(cal, live, now);
+        if (live.hdg.fresh(now) && !isnan(v)) { tN2kMsg t2; SetN2kPGN130306(t2, sid, fromKn(tws), DegToRad(wrap360(live.hdg.cal + v + twa)), N2kWind_True_North); sendMain(t2); }
+      }
+      return;
+    }
+    case 128259L: {
+      double stw, sog; tN2kSpeedWaterReferenceType swrt;
+      if (!ParseN2kPGN128259(m, sid, stw, sog, swrt)) break;
+      if (!cal.enStw || !srcOk(cal.srcStw, m.Source) || N2kIsNA(stw)) { passthrough(m); return; }
+      double raw = toKn(stw);
+      live.stwPre = raw * cal.stwFactor;
+      double c = calStw(cal, raw, live.heel.cal, live.heel.fresh(now));
+      live.stw.set(raw, c, m.Source, now);
+      SetN2kPGN128259(out, sid, fromKn(c), sog, swrt); sendMain(out);
+      return;
+    }
+    case 127250L: {
+      double h, dev, var; tN2kHeadingReference ref;
+      if (!ParseN2kPGN127250(m, sid, h, dev, var, ref)) break;
+      if (!N2kIsNA(var)) { live.varBus = toDeg(var); live.varT = now; }
+      if (!cal.enHdg || !srcOk(cal.srcHdg, m.Source) || N2kIsNA(h)) { passthrough(m); return; }
+      double raw = toDeg(h), c = calHdg(cal, raw);
+      live.hdg.set(raw, c, m.Source, now);
+      SetN2kPGN127250(out, sid, DegToRad(c), dev, var, ref); sendMain(out);
+      return;
+    }
+    case 128267L: {
+      double d, off, range;
+      if (!ParseN2kPGN128267(m, sid, d, off, range)) break;
+      if (!cal.enDepth || !srcOk(cal.srcDepth, m.Source)) { passthrough(m); return; }
+      double coff = cal.depthSetOffset ? cal.depthOffset : off;
+      live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(coff) ? 0 : coff), m.Source, now);
+      SetN2kPGN128267(out, sid, d, coff, range); sendMain(out);
+      return;
+    }
+    case 127257L: {   // Krängning och stampning – läses, skickas inte om
+      double yaw, pitch, roll;
+      if (ParseN2kPGN127257(m, sid, yaw, pitch, roll) && srcOk(cal.srcHeel, m.Source)) {
+        if (!N2kIsNA(roll)) live.heel.set(toDeg(roll), toDeg(roll), m.Source, now);
+        if (!N2kIsNA(pitch)) live.pitch.set(toDeg(pitch), toDeg(pitch), m.Source, now);
+      }
+      break;
+    }
+    case 127258L: {
+      tN2kMagneticVariation src; uint16_t days; double var;
+      if (ParseN2kPGN127258(m, sid, src, days, var) && !N2kIsNA(var)) { live.varBus = toDeg(var); live.varT = now; }
+      break;
+    }
+    case 129038L: {   // AIS klass A position
+      uint8_t mid, sid, sec; tN2kAISRepeat rep; uint32_t mmsi; double la, lo, cog, sog, hdg, rot; bool acc, raim;
+      tN2kAISNavStatus ns; tN2kAISTransceiverInformation ti;
+      if (ParseN2kPGN129038(m, mid, rep, mmsi, la, lo, acc, raim, sec, cog, sog, hdg, rot, ns, ti, sid)) aisPos(mmsi, la, lo, cog, sog, hdg, 1);
+      break;
+    }
+    case 129039L: {   // AIS klass B position
+      uint8_t mid, sid, sec; tN2kAISRepeat rep; uint32_t mmsi; double la, lo, cog, sog, hdg; bool acc, raim, disp, dsc, band, m22, st;
+      tN2kAISTransceiverInformation ti; tN2kAISUnit unit; tN2kAISMode mode;
+      if (ParseN2kPGN129039(m, mid, rep, mmsi, la, lo, acc, raim, sec, cog, sog, ti, hdg, unit, disp, dsc, band, m22, mode, st, sid)) aisPos(mmsi, la, lo, cog, sog, hdg, 2);
+      break;
+    }
+    case 129794L: {   // AIS klass A statisk data (namn)
+      uint8_t mid, vt, sid; tN2kAISRepeat rep; uint32_t mmsi, imo; char cs[8], nm[21], dst[21]; double len, beam, ps, pb, etat, dr; uint16_t etad;
+      tN2kAISVersion ver; tN2kGNSStype gt; tN2kAISDTE dte; tN2kAISTransceiverInformation ti;
+      if (ParseN2kPGN129794(m, mid, rep, mmsi, imo, cs, sizeof(cs), nm, sizeof(nm), vt, len, beam, ps, pb, etad, etat, dr, dst, sizeof(dst), ver, gt, dte, ti, sid)) aisName(mmsi, nm);
+      break;
+    }
+    case 129809L: {   // AIS klass B statisk data del A (namn)
+      uint8_t mid, sid; tN2kAISRepeat rep; uint32_t mmsi; char nm[21]; tN2kAISTransceiverInformation ti;
+      if (ParseN2kPGN129809(m, mid, rep, mmsi, nm, sizeof(nm), ti, sid)) aisName(mmsi, nm);
+      break;
+    }
+    case 129025L: {
+      double lat, lon;
+      if (ParseN2kPGN129025(m, lat, lon) && !N2kIsNA(lat) && !N2kIsNA(lon)) { live.lat = lat; live.lon = lon; live.posT = now; }
+      break;
+    }
+    case 129029L: {   // reserv om ingen 129025 finns
+      if (live.posT && now - live.posT < 2000) break;
+      unsigned char s2; uint16_t days; double secs, lat, lon, alt; tN2kGNSStype gt; tN2kGNSSmethod gm;
+      unsigned char nSat; double hdop, pdop, geo; unsigned char nRef; tN2kGNSStype rt; uint16_t rid; double age;
+      if (ParseN2kPGN129029(m, s2, days, secs, lat, lon, alt, gt, gm, nSat, hdop, pdop, geo, nRef, rt, rid, age) && !N2kIsNA(lat) && !N2kIsNA(lon)) { live.lat = lat; live.lon = lon; live.posT = now; }
+      break;
+    }
+    case 129026L: {
+      tN2kHeadingReference ref; double cog, sog;
+      if (ParseN2kPGN129026(m, sid, ref, cog, sog)) {
+        if (!N2kIsNA(sog)) live.sog.set(toKn(sog), toKn(sog), m.Source, now);
+        if (!N2kIsNA(cog)) live.cog.set(toDeg(cog), toDeg(cog), m.Source, now);
+      }
+      break;
+    }
+  }
+  if (fromSensors) passthrough(m);
+}
+
+void onMainMsg(const tN2kMsg &m) {
+  if (m.Source == MainBus.GetN2kSource()) return;
+  if (splitActive()) {
+    // Givarna sitter på sensorbussen; huvudbussen ger GPS, variation och krängning om de finns där
+    if (m.PGN == 129026L || m.PGN == 129025L || m.PGN == 129029L || m.PGN == 127258L || m.PGN == 127257L) handleMsg(m, false);
+  } else {
+    handleMsg(m, false);
+  }
+}
+
+// ---------- Länk från ESP B (givarbussen) över serieport ----------
+// Ram: A5 5A | PGN (3 byte LE) | källa | prio | reserv | längd (2 byte LE) | data | XOR-summa över huvud och data
+#if HAS_LINK
+static void linkPoll() {
+  static uint8_t buf[240]; static int st = 0, n = 0, need = 0; static uint8_t ck = 0;
+  int budget = 2048;
+  while (Serial2.available() && budget-- > 0) {
+    uint8_t c = Serial2.read();
+    switch (st) {
+      case 0: st = (c == 0xA5) ? 1 : 0; break;
+      case 1: st = (c == 0x5A) ? 2 : (c == 0xA5 ? 1 : 0); n = 0; ck = 0; break;
+      case 2:
+        buf[n++] = c; ck ^= c;
+        if (n == 8) { need = buf[6] | (buf[7] << 8); if (need > 223) st = 0; else st = need ? 3 : 4; }
+        break;
+      case 3: buf[n++] = c; ck ^= c; if (n == 8 + need) st = 4; break;
+      case 4: {
+        st = 0;
+        if (c != ck) break;
+        { static uint32_t lastOk = 0; static uint8_t good = 0;   // kräver flera giltiga ramar i rad (skydd mot brus på en lös ingång)
+          uint32_t t = millis(); good = (t - lastOk < 3000) ? (good < 250 ? good + 1 : good) : 1; lastOk = t;
+          if (good < 3) break; linkT = t; }
+        uint32_t pgn = buf[0] | (buf[1] << 8) | ((uint32_t)buf[2] << 16);
+        if (pgn == 0) {                           // livstecken: [IP 4 byte][version]
+          if (need >= 4) {
+            if (buf[8]) snprintf(bIp, sizeof(bIp), "%u.%u.%u.%u", buf[8], buf[9], buf[10], buf[11]); else bIp[0] = 0;
+            int k = 0; for (int i = 12; i < 8 + need && k < 15; i++) bVer[k++] = (char)buf[i]; bVer[k] = 0;
+          }
+          break;
+        }
+        tN2kMsg m; m.Init(buf[4], pgn, buf[3], 0xFF);
+        for (int i = 0; i < need; i++) m.AddByte(buf[8 + i]);
+        linkMsgs++;
+        handleMsg(m, true);
+      } break;
+    }
+  }
+}
+#endif
+#if DUAL_BUS
+void onSensorMsg(const tN2kMsg &m) { handleMsg(m, true); }
+#endif
+
+// ---------- Webb ----------
+static void sendJson(JsonDocument &d) { String s; serializeJson(d, s); web.sendHeader("Cache-Control", "no-store"); web.send(200, "application/json", s); }
+
+void handleLive() {
+  JsonDocument d; JsonObject o = d.to<JsonObject>();
+  buildLive(o, cal, live, A, millis());
+  o["addr"] = MainBus.GetN2kSource(); o["dual"] = DUAL_BUS;
+  o["fw"] = FW_VER; o["bIp"] = bIp; o["bVer"] = bVer;
+  o["listen"] = listenPref; o["listenEff"] = listenOnly; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
+  o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
+  sendJson(d);
+}
+void handleAis() {
+  JsonDocument d; JsonArray arr = d.to<JsonArray>(); uint32_t now = millis();
+  for (auto &a : ais) {
+    if (!a.mmsi || now - a.t > 600000UL) continue;
+    JsonObject o = arr.add<JsonObject>();
+    o["m"] = a.mmsi; o["la"] = round(a.lat * 1e6) / 1e6; o["lo"] = round(a.lon * 1e6) / 1e6;
+    if (!isnan(a.cog)) o["c"] = round(a.cog); if (!isnan(a.sog)) o["s"] = round(a.sog * 10) / 10; if (!isnan(a.hdg)) o["h"] = round(a.hdg);
+    if (a.name[0]) o["n"] = a.name; o["a"] = (now - a.t) / 1000; o["cl"] = a.cls;
+  }
+  sendJson(d);
+}
+void handleStats() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildStats(o, cal, A, millis()); sendJson(d); }
+void handlePolar() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildPolar(o, A); sendJson(d); }
+
+void handleGetConfig() {
+  JsonDocument d;
+  d["enWind"] = cal.enWind; d["enStw"] = cal.enStw; d["enHdg"] = cal.enHdg; d["enDepth"] = cal.enDepth;
+  d["awaOffset"] = cal.awaOffset;
+  JsonArray a1 = d["awaCorr"].to<JsonArray>(); for (float v : cal.awaCorr) a1.add(v);
+  JsonArray a2 = d["aws"].to<JsonArray>(); for (float v : cal.aws) a2.add(v);
+  d["stwFactor"] = cal.stwFactor; d["heelOn"] = cal.heelOn;
+  JsonArray a3 = d["heel"].to<JsonArray>(); for (float v : cal.heel) a3.add(v);
+  d["hdgOffset"] = cal.hdgOffset;
+  JsonArray a4 = d["dev"].to<JsonArray>(); for (float v : cal.dev) a4.add(v);
+  d["depthSetOffset"] = cal.depthSetOffset; d["depthOffset"] = cal.depthOffset;
+  d["varMode"] = cal.varMode; d["varManual"] = cal.varManual;
+  d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
+  d["sendTrue"] = cal.sendTrue;
+  d["srcWind"] = cal.srcWind; d["srcStw"] = cal.srcStw; d["srcHdg"] = cal.srcHdg; d["srcDepth"] = cal.srcDepth; d["srcHeel"] = cal.srcHeel;
+  prefs.begin("wifi", true); d["staSsid"] = prefs.getString("ssid", ""); prefs.end();
+  sendJson(d);
+}
+
+template <size_t N> static void readArr(JsonDocument &d, const char *k, float (&dst)[N], float lo, float hi) {
+  if (d[k].is<JsonArray>() && d[k].size() == N) for (size_t i = 0; i < N; i++) dst[i] = clampd(d[k][i] | dst[i], lo, hi);
+}
+
+void handlePostConfig() {
+  JsonDocument d;
+  if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  Cal c = cal;
+  c.enWind = d["enWind"] | c.enWind; c.enStw = d["enStw"] | c.enStw; c.enHdg = d["enHdg"] | c.enHdg; c.enDepth = d["enDepth"] | c.enDepth;
+  c.awaOffset = clampd(d["awaOffset"] | c.awaOffset, -180, 180);
+  readArr(d, "awaCorr", c.awaCorr, -15, 15);
+  readArr(d, "aws", c.aws, 0.6, 1.4);
+  c.stwFactor = clampd(d["stwFactor"] | c.stwFactor, 0.5, 1.5);
+  c.heelOn = d["heelOn"] | c.heelOn;
+  readArr(d, "heel", c.heel, 0.7, 1.3);
+  c.hdgOffset = clampd(d["hdgOffset"] | c.hdgOffset, -180, 180);
+  readArr(d, "dev", c.dev, -45, 45);
+  c.depthSetOffset = d["depthSetOffset"] | c.depthSetOffset;
+  c.depthOffset = clampd(d["depthOffset"] | c.depthOffset, -10, 10);
+  c.varMode = d["varMode"] | c.varMode; c.varManual = clampd(d["varManual"] | c.varManual, -60, 60);
+  c.alarmDepth = clampd(d["alarmDepth"] | c.alarmDepth, 0, 100); c.alarmTws = clampd(d["alarmTws"] | c.alarmTws, 0, 80);
+  c.srcWind = d["srcWind"] | c.srcWind; c.srcStw = d["srcStw"] | c.srcStw; c.srcHdg = d["srcHdg"] | c.srcHdg;
+  c.srcDepth = d["srcDepth"] | c.srcDepth; c.srcHeel = d["srcHeel"] | c.srcHeel;
+  c.sendTrue = d["sendTrue"] | c.sendTrue;
+  cal = c; saveCal();
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+
+// POST /api/action?do=...
+void handleAction() {
+  String a = web.arg("do"); uint32_t now = millis(); bool ok = true; String msg = "ok";
+  if (a == "applyAws") { ok = applyAws(cal, A); if (ok) saveCal(); else msg = "För lite data – segla kryss och läns minst en minut vardera"; }
+  else if (a == "applyTwa") { ok = applyTwa(cal, A); if (ok) saveCal(); else msg = "För lite data – segla kryss minst en minut på varje bog"; }
+  else if (a == "applyHeel") { ok = applyHeel(cal, A); if (ok) saveCal(); else msg = "För lite data – behöver mätning både rak och krängd"; }
+  else if (a == "heelOff") { cal.heelOn = false; saveCal(); }
+  else if (a == "swingStart") { for (auto &s : A.swing) s.reset(); A.swingOn = true; A.swingUntil = now + 15 * 60000UL; }
+  else if (a == "swingStop") { A.swingOn = false; }
+  else if (a == "applySwing") { int n = applySwing(cal, A); ok = n > 0; if (ok) { saveCal(); msg = String(n) + " sektorer"; } else msg = "Ingen sektor har tillräckligt med data"; }
+  else if (a == "resetBins") A.resetBins();
+  else if (a == "resetHeel") A.resetHeel();
+  else if (a == "resetRsw") A.resetRsw();
+  else if (a == "resetSession") A.resetSession(now);
+  else if (a == "savePolar") savePolar();
+  else if (a == "resetPolar") { A.polar.clear(); A.polarCells = 0; savePolar(); }
+  else { ok = false; msg = "Okänd åtgärd"; }
+  JsonDocument d; d["ok"] = ok; d["msg"] = msg;
+  String s; serializeJson(d, s); web.send(ok ? 200 : 409, "application/json", s);
+}
+
+// CSV-logg, strömmas i bitar
+void handleLog() {
+  web.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  web.sendHeader("Content-Disposition", "attachment; filename=segling.csv");
+  web.send(200, "text/csv", "");
+  web.sendContent("sek,awa,aws_kn,stw_kn,hdg,krang,sog_kn,cog,tws_kn,twa,twd,djup_m\n");
+  String buf; buf.reserve(2048);
+  int start = (A.logI - A.logN + A.logCap) % (A.logCap ? A.logCap : 1);
+  uint32_t t0 = A.logN ? A.log[start].t : 0;
+  auto f = [&](int16_t v, double k) { if (v == INT16_MIN) buf += ","; else { buf += ","; buf += String(v / k, k >= 100 ? 2 : 1); } };
+  for (int n = 0; n < A.logN; n++) {
+    const LogRec &r = A.log[(start + n) % A.logCap];
+    buf += String((r.t - t0) / 1000);
+    f(r.awa, 10); f(r.aws, 10); f(r.stw, 100); f(r.hdg, 10); f(r.heel, 10); f(r.sog, 100); f(r.cog, 10); f(r.tws, 10); f(r.twa, 10); f(r.twd, 10); f(r.depth, 10);
+    buf += "\n";
+    if (buf.length() > 1800) { web.sendContent(buf); buf = ""; MainBus.ParseMessages(); }
+  }
+  if (buf.length()) web.sendContent(buf);
+  web.sendContent("");
+}
+
+void handleWifi() {
+  JsonDocument d;
+  if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  prefs.begin("wifi", false); prefs.putString("ssid", (const char *)(d["ssid"] | "")); prefs.putString("pass", (const char *)(d["pass"] | "")); prefs.end();
+  web.send(200, "application/json", "{\"ok\":true}"); delay(500); ESP.restart();
+}
+
+
+// ---------- Uppdatering över WiFi (OTA) ----------
+#define FW_BUILD __DATE__ " " __TIME__
+const char OTA_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uppdatera</title><style>body{font-family:system-ui,sans-serif;background:#0b1622;color:#e8eef4;margin:0;padding:20px;max-width:640px}
+a{color:#4cc9f0}h1{font-size:22px}.c{background:#14273a;border-radius:14px;padding:16px;margin:14px 0}
+button,input{font:inherit;font-size:17px}button{background:#4cc9f0;color:#000;border:0;border-radius:10px;padding:12px 18px;font-weight:600}
+progress{width:100%;height:22px}.m{color:#8aa0b6;font-size:14px}</style></head><body>
+<a href="/installningar">← Inställningar</a><h1>Uppdatera kalibratorn</h1>
+<div class="c"><div class="m">Nuvarande version byggd</div><b>%BUILD%</b></div>
+<div class="c"><p>Välj filen <b>firmware.bin</b> (finns efter bygget i <code>.pio/build/devkit/</code>).</p>
+<input type="file" id="f" accept=".bin"><p><button onclick="up()">Ladda upp och starta om</button></p>
+<progress id="p" max="100" value="0"></progress><p id="s" class="m">Kalibratorn fortsätter arbeta under uppladdningen och startar om när filen är kontrollerad. Blir något fel startar den gamla versionen.</p></div>
+<script>
+function up(){const f=document.getElementById('f').files[0],s=document.getElementById('s'),p=document.getElementById('p');
+ if(!f){s.textContent='Välj en fil först.';return}if(!/\.bin$/i.test(f.name)){s.textContent='Filen ska sluta på .bin';return}
+ const x=new XMLHttpRequest(),fd=new FormData();fd.append('fw',f,f.name);
+ x.upload.onprogress=e=>{if(e.lengthComputable){p.value=e.loaded/e.total*100;s.textContent='Laddar upp… '+Math.round(p.value)+' %'}};
+ x.onload=()=>{if(x.status==200){s.textContent='Klart! Startar om – sidan laddas om om 15 s.';setTimeout(()=>location.href='/',15000)}else s.textContent='Fel: '+x.responseText};
+ x.onerror=()=>s.textContent='Tappade kontakten under uppladdningen. Försök igen.';
+ x.open('POST','/ota');x.send(fd);s.textContent='Laddar upp…'}
+</script></body></html>)rawliteral";
+
+static String otaErr;
+void handleOtaPage() { String h = FPSTR(OTA_HTML); char vb[64]; snprintf(vb, sizeof(vb), "version %s · %s", FW_VER, FW_BUILD); h.replace("%BUILD%", vb); web.send(200, "text/html", h); }
+void handleOtaUpload() {
+  HTTPUpload &u = web.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    otaErr = "";
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) otaErr = Update.errorString();
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    if (!otaErr.length() && Update.write(u.buf, u.currentSize) != u.currentSize) otaErr = Update.errorString();
+    MainBus.ParseMessages();
+  } else if (u.status == UPLOAD_FILE_END) {
+    if (!otaErr.length() && !Update.end(true)) otaErr = Update.errorString();
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    Update.abort(); otaErr = "avbruten";
+  }
+}
+void handleOtaDone() {
+  if (otaErr.length() || Update.hasError()) { web.send(500, "text/plain", otaErr.length() ? otaErr : String(Update.errorString())); return; }
+  web.send(200, "text/plain", "OK"); delay(800); ESP.restart();
+}
+
+void handleMode() {
+  JsonDocument d;
+  if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  prefs.begin("n2k", false); prefs.putBool("listen", d["listen"] | false); prefs.end();
+  web.send(200, "application/json", "{\"ok\":true}"); delay(500); ESP.restart();
+}
+
+// ---------- Setup / loop ----------
+void setupBus(tNMEA2000 &bus, const char *model, int addr, uint32_t unique, bool tx) {
+  bus.SetN2kCANSendFrameBufSize(250); bus.SetN2kCANReceiveFrameBufSize(250);
+  bus.SetProductInformation("VAGA-CAL-3", 100, model, "3.0.0", "3.0.0");
+  bus.SetDeviceInformation(unique, 130, 25, 2046);
+  bus.SetMode(listenOnly ? tNMEA2000::N2km_ListenOnly : tNMEA2000::N2km_ListenAndNode, addr);
+  bus.EnableForward(false);
+  if (tx) bus.ExtendTransmitMessages(TxPGNs);
+}
+
+void setup() {
+  Serial.begin(115200);
+#ifdef BOARD_TCAN485
+  pinMode(23, OUTPUT); digitalWrite(23, LOW);
+  pinMode(16, OUTPUT); digitalWrite(16, HIGH);
+#endif
+  loadCal();
+  // Loggens storlek: max LOG_RECORDS, men lämna minst 140 kB till WiFi och webbserver
+  long room = ((long)ESP.getFreeHeap() - 140000L) / (long)sizeof(LogRec);
+  A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
+  loadPolar();
+
+  uint8_t mac[6]; WiFi.macAddress(mac);
+  uint32_t unique = ((uint32_t)mac[3] << 16 | mac[4] << 8 | mac[5]) & 0x1FFFFF;
+  prefs.begin("n2k", true); int addrMain = prefs.getUChar("addrM", 36); listenPref = prefs.getBool("listen", false); listenOnly = listenPref;
+#if DUAL_BUS
+  int addrSens = prefs.getUChar("addrS", 37);
+#endif
+  prefs.end();
+
+#if HAS_LINK
+  // Är ESP B (givarbussen) ansluten? Då sitter plottern bara på vår buss och vi måste skicka,
+  // så "bara lyssna" gäller bara när kalibratorn sitter ensam på en odelad buss.
+  Serial2.setRxBufferSize(4096);
+  Serial2.begin(921600, SERIAL_8N1, LINK_RX, LINK_TX);
+  gpio_pullup_en((gpio_num_t)LINK_RX);   // håll ingången stilla när ESP B inte är inkopplad
+  for (uint32_t t0 = millis(); millis() - t0 < 3500 && !linkT; ) { linkPoll(); delay(5); }
+  if (linkT) listenOnly = false;
+#endif
+  setupBus(MainBus, "N2K Kalibrator", addrMain, unique, true);
+  MainBus.SetMsgHandler(onMainMsg); MainBus.Open(); busOpen = true;
+  if (listenOnly) canHwListenOnly(true);
+#if DUAL_BUS
+  setupBus(SensorBus, "N2K Kalibrator (givarsida)", addrSens, (unique + 1) & 0x1FFFFF, false);
+  SensorBus.SetMsgHandler(onSensorMsg); SensorBus.Open();
+#endif
+
+  prefs.begin("wifi", true); String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", ""); prefs.end();
+  WiFi.mode(ssid.length() ? WIFI_AP_STA : WIFI_AP);
+  WiFi.softAP(AP_SSID, AP_PASS); WiFi.setSleep(false);
+  if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
+  MDNS.begin("kalibrator");
+
+  web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
+  web.on("/installningar", HTTP_GET, [] { web.send_P(200, "text/html", SETTINGS_HTML); });
+  web.on("/api/live", HTTP_GET, handleLive);
+  web.on("/api/ais", HTTP_GET, handleAis);
+  web.on("/api/stats", HTTP_GET, handleStats);
+  web.on("/api/polar", HTTP_GET, handlePolar);
+  web.on("/api/config", HTTP_GET, handleGetConfig);
+  web.on("/api/config", HTTP_POST, handlePostConfig);
+  web.on("/api/action", HTTP_POST, handleAction);
+  web.on("/api/log.csv", HTTP_GET, handleLog);
+  web.on("/api/wifi", HTTP_POST, handleWifi);
+  web.on("/api/mode", HTTP_POST, handleMode);
+  web.on("/ota", HTTP_GET, handleOtaPage);
+  web.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
+  web.begin();
+  MDNS.addService("http", "tcp", 80);
+
+  // Uppladdning direkt från PlatformIO över WiFi (miljö devkit_ota)
+  ArduinoOTA.setHostname("kalibrator");
+  ArduinoOTA.setPassword(AP_PASS);
+  ArduinoOTA.setMdnsEnabled(false);   // mDNS är redan startat ovan
+  ArduinoOTA.begin();
+}
+
+void loop() {
+  MainBus.ParseMessages();
+#if DUAL_BUS
+  SensorBus.ParseMessages();
+#endif
+  web.handleClient();
+  ArduinoOTA.handle();
+#if HAS_LINK
+  linkPoll();
+  if (listenOnly && linkT && millis() > 10000) ESP.restart();   // ESP B kopplades in: starta om som sändande nod
+#endif
+
+  static uint32_t t10 = 0, t1 = 0, tPol = 0;
+  uint32_t now = millis();
+  if (now - t10 >= 100) { t10 = now; update10Hz(A, cal, live, now); }
+  if (now - t1 >= 1000) { t1 = now; update1Hz(A, cal, live, now); }
+  if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
+
+  if (MainBus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addrM", MainBus.GetN2kSource()); prefs.end(); }
+#if DUAL_BUS
+  if (SensorBus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addrS", SensorBus.GetN2kSource()); prefs.end(); }
+#endif
+}

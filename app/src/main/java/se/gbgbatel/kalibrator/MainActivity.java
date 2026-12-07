@@ -282,6 +282,57 @@ public class MainActivity extends Activity {
         public void menu() { ui.post(MainActivity.this::showMenu); }
     }
 
+    // ---------------- Uppdatera ESP A och B med firmware som följer med appen ----------------
+    private void checkFirmware() {
+        final String ver = Updater.bundledVersion(this);
+        if (ver.isEmpty()) { info("Ingen firmware finns i den här appversionen."); return; }
+        if (base == null) { info("Kalibratorn är inte hittad ännu."); return; }
+        new Thread(() -> {
+            Net.Resp r = Net.http(net.wifi, "GET", base + "/api/live", null, null, 3000);
+            String aVer = "?", bVer = "", bIp = "";
+            boolean link = false;
+            try {
+                JSONObject o = new JSONObject(r.text());
+                aVer = o.optString("fw", "?"); bVer = o.optString("bVer", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false);
+            } catch (Exception ignored) { }
+            final String fa = aVer, fb = bVer, fip = bIp; final boolean fl = link && !bIp.isEmpty();
+            ui.post(() -> {
+                StringBuilder m = new StringBuilder();
+                m.append("I appen: version ").append(ver).append("\n\n");
+                m.append("ESP A (plotterbussen): ").append(fa).append(fa.equals(ver) ? " ✓" : " → " + ver).append("\n");
+                if (fl) m.append("ESP B (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " → " + ver).append("\n");
+                else m.append("ESP B: inte ansluten eller saknar WiFi-adress – uppdateras inte.\n");
+                m.append("\nKalibratorn startar om efter uppdateringen. Gör det inte mitt i en manöver.");
+                new AlertDialog.Builder(this).setTitle("Uppdatera kalibratorn").setMessage(m.toString())
+                        .setPositiveButton("Uppdatera", (d, w) -> runUpdate(ver, fl ? "http://" + fip : null))
+                        .setNegativeButton("Avbryt", null).show();
+            });
+        }).start();
+    }
+
+    private void runUpdate(String ver, String bBase) {
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Uppdaterar").setMessage("Förbereder…").setCancelable(false).show();
+        new Thread(() -> {
+            StringBuilder res = new StringBuilder();
+            if (bBase != null) {
+                byte[] fb = Updater.bundled(this, "givare.bin");
+                String e = fb == null ? "filen saknas i appen" : Updater.upload(net, bBase, fb, "givare.bin", pc -> ui.post(() -> dlg.setMessage("ESP B (givarbussen): " + pc + " %")));
+                res.append("ESP B: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
+            }
+            byte[] fa = Updater.bundled(this, "devkit.bin");
+            String e = fa == null ? "filen saknas i appen" : Updater.upload(net, base, fa, "devkit.bin", pc -> ui.post(() -> dlg.setMessage("ESP A (plotterbussen): " + pc + " %")));
+            res.append("ESP A: ").append(e == null ? "klar ✓" : "misslyckades – " + e);
+            ui.post(() -> {
+                dlg.dismiss();
+                new AlertDialog.Builder(this).setTitle("Uppdatering").setMessage(res + "\n\nVid fel startar den gamla versionen som vanligt.")
+                        .setPositiveButton("OK", null).show();
+                ui.postDelayed(this::search, 4000);
+            });
+        }).start();
+    }
+
+    private void info(String msg) { new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show(); }
+
     private void showMenu() {
         boolean al = prefs.getBoolean("alarm", true);
         String mb = String.format(Locale.ROOT, "%.1f", net.tileBytes() / 1048576.0);
@@ -290,7 +341,8 @@ public class MainActivity extends Activity {
                 "Sök kalibratorn igen",
                 "Ange adress manuellt",
                 "Rensa sparade sjökort (" + net.tileCount() + " bitar, " + mb + " MB)",
-                "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej")
+                "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej"),
+                "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)"
         };
         new AlertDialog.Builder(this).setTitle("Kalibrator-appen").setItems(items, (d, w) -> {
             if (w == 0) {
@@ -311,6 +363,8 @@ public class MainActivity extends Activity {
                         }).setNegativeButton("Avbryt", null).show();
             } else if (w == 3) {
                 net.clearTiles();
+            } else if (w == 5) {
+                checkFirmware();
             }
         }).show();
     }

@@ -1,0 +1,570 @@
+#pragma once
+#include <pgmspace.h>
+// GENERERAD från app.html av tools/embed.py – ändra i app.html
+const char APP_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Segling</title>
+<style>
+:root{--bg:#0b1622;--card:#14273a;--card2:#1b3149;--fg:#e8eef4;--mut:#8aa0b6;--raw:#8a8f96;--cal:#4cc9f0;--ok:#80ed99;--warn:#ffb703;--bad:#ff6b6b;--line:#22384f}
+body.day{--bg:#eef1f4;--card:#fff;--card2:#e3e8ee;--fg:#0d1620;--mut:#56626e;--raw:#9aa0a6;--cal:#0a6fb8;--ok:#1a8a3a;--warn:#b86e00;--bad:#c62828;--line:#d6dde4}
+body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--raw:#7a1c17;--cal:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;user-select:none}
+button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 14px;cursor:pointer}
+button.pri{background:var(--cal);color:#000;font-weight:600}body.red button.pri{color:#000}
+button:disabled{opacity:.4}
+.top{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:var(--mut)}
+.pill{padding:5px 12px;border-radius:999px;background:var(--card);color:var(--fg);font-weight:600}
+.pill.lift{color:var(--ok)}.pill.ras{color:var(--bad)}
+.sp{flex:1}
+.alarm{display:none;margin:0 10px 6px;padding:12px;border-radius:12px;background:var(--bad);color:#fff;font-weight:700;font-size:20px;text-align:center;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.55}}
+main{flex:1;overflow:auto;padding:0 10px 10px}
+.tab{display:none;flex-direction:column;gap:10px;min-height:100%}.tab.on{display:flex}
+nav{display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+nav button{flex:1;padding:14px 6px;font-size:15px;background:transparent;color:var(--mut)}
+nav button.on{background:var(--card);color:var(--fg);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{background:var(--card);border-radius:14px;padding:10px 14px;font-variant-numeric:tabular-nums;min-height:110px;position:relative;cursor:pointer}
+.tile .l{font-size:13px;color:var(--mut)}
+.tile .v{font-size:clamp(32px,5.2vw,58px);font-weight:650;line-height:1.1;color:var(--cal);white-space:nowrap}
+.tile .r{font-size:14px;color:var(--raw)}
+.tile.big{grid-column:span 2;grid-row:span 2}.tile.big .v{font-size:clamp(70px,13vw,150px)}
+.stale .v{opacity:.3}
+.card{background:var(--card);border-radius:14px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.card h3 small{font-weight:400;color:var(--mut);font-size:13px}
+.chart{height:220px;position:relative}.chart canvas{width:100%;height:100%;display:block}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:280px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+td,th{padding:6px 4px;text-align:right}td:first-child,th:first-child{text-align:left}th{font-weight:400;color:var(--mut);font-size:12px}
+tr+tr td{border-top:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.kv div{background:var(--card2);border-radius:10px;padding:8px 10px}.kv b{display:block;font-size:24px;color:var(--cal);font-variant-numeric:tabular-nums}.kv span{font-size:12px;color:var(--mut)}
+.hint{font-size:13px;color:var(--mut);margin:6px 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns button{flex:1;min-width:120px}
+.step{display:flex;gap:12px}.num{flex:none;width:34px;height:34px;border-radius:50%;background:var(--cal);color:#000;font-weight:700;display:flex;align-items:center;justify-content:center}
+.status{font-size:13px;padding:2px 8px;border-radius:6px;background:var(--card2);color:var(--mut)}.status.ok{color:var(--ok)}.status.warn{color:var(--warn)}
+.sectors{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:8px}.sectors div{background:var(--card2);border-radius:8px;padding:6px 2px;text-align:center;font-size:12px;color:var(--mut)}
+.sectors div.done{outline:2px solid var(--ok);color:var(--fg)}
+.focus{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:9;cursor:pointer}
+.focus .l{font-size:28px;color:var(--mut)}.focus .v{font-size:32vw;font-weight:700;color:var(--cal);line-height:1;font-variant-numeric:tabular-nums}.focus .r{font-size:24px;color:var(--raw)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--card2);padding:12px 18px;border-radius:12px;display:none;z-index:10;font-size:15px}
+svg text{font-family:system-ui,sans-serif}
+.map{position:relative;height:62vh;border-radius:14px;overflow:hidden;background:#cfd8df;touch-action:none}body:not(.day) .map{background:#16283a}
+.map canvas{width:100%;height:100%;display:block}
+.mapbtn{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}.mapbtn button{width:46px;height:46px;padding:0;font-size:22px;background:var(--card);opacity:.92}
+.attr{position:absolute;left:6px;bottom:4px;font-size:11px;color:#333;background:rgba(255,255,255,.7);padding:1px 5px;border-radius:4px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);align-items:center}.leg i{display:inline-block;width:22px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;padding:4px 0}
+.msg{padding:10px 14px;border-radius:14px;max-width:88%;white-space:pre-wrap;line-height:1.45;font-size:16px;user-select:text;-webkit-user-select:text}
+.msg.u{align-self:flex-end;background:var(--cal);color:#000}.msg.a{align-self:flex-start;background:var(--card2)}.msg.e{align-self:flex-start;background:var(--card2);color:var(--bad)}
+.ask{display:flex;gap:8px;margin-top:8px}.ask textarea{flex:1;font:inherit;font-size:16px;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 12px;resize:none;user-select:text;-webkit-user-select:text}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:14px;padding:8px 12px}
+.aiset{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.aiset input,.aiset select{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 12px;user-select:text;-webkit-user-select:text}
+@media (orientation:portrait){.grid{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<div class="top">
+ <span class="pill" id="mode">–</span><span class="pill" id="liftp" style="display:none"></span>
+ <span id="stat"></span><span class="sp"></span>
+ <button id="snd" onclick="sound()">Ljud av</button>
+ <button onclick="theme()">Tema</button>
+ <button onclick="location.href='/installningar'">Inställningar</button>
+ <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
+</div>
+<div class="alarm" id="alarm"></div>
+<main>
+<!-- SEGLING -->
+<section class="tab on" id="t-sail">
+ <div class="grid" id="tiles"></div>
+ <div class="card"><h3>Sann vind, 10 min <small>grå = rå · blå = kalibrerad · skuggat = läns</small></h3><div class="chart"><canvas id="cvTws"></canvas></div></div>
+</section>
+<!-- VIND -->
+<section class="tab" id="t-wind">
+ <div class="row">
+  <div class="card" style="display:flex;justify-content:center"><svg id="inst" viewBox="0 0 400 400" style="width:100%;max-width:460px"></svg></div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+   <div class="card"><h3>Vindskift</h3><div class="kv">
+    <div><b id="wTwd">–</b><span>TWD nu</span></div><div><b id="wRef">–</b><span>medel 15 min</span></div>
+    <div><b id="wShift">–</b><span>skift</span></div><div><b id="wLift">–</b><span>lyft / ras på bogen</span></div></div>
+    <p class="hint">Lyft: du kan gå högre (kryss) eller djupare (läns) än för 15 min sedan. Ras: tvärtom – överväg att slå.</p></div>
+   <div class="card"><h3>TWD 15 min</h3><div class="chart" style="height:180px"><canvas id="cvTwd"></canvas></div></div>
+  </div>
+ </div>
+ <div class="card"><h3>RSW-test <span class="status" id="rswSt">–</span></h3>
+  <p class="hint" id="rswNone" style="display:none">Ingen annan sann vind på bussen. RSW skickar troligen bara skenbar vind – då räknar plottern sann vind själv.</p>
+  <div class="row" style="gap:10px">
+   <div><table><thead><tr><th>Nu</th><th>RSW</th><th>Kalibratorn</th><th>skillnad</th></tr></thead><tbody id="rswLive"></tbody></table></div>
+   <div><table><thead><tr><th>Över tid</th><th>RSW</th><th>Kalibratorn</th><th>bra under</th></tr></thead><tbody id="rswStat"></tbody></table></div>
+  </div>
+  <p id="rswVerd" style="font-size:17px;margin:10px 0 4px"></p>
+  <p class="hint">Gör kompassvarv och logg mot GPS först – RSW räknar med samma kurs och fart. Segla sedan kryss och läns flera gånger i jämn vind.</p>
+  <div class="btns"><button id="bWind" onclick="toggleCfg('enWind')">Vindkorrigering</button><button id="bTrue" onclick="toggleCfg('sendTrue')">Egen sann vind ut</button><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button></div>
+ </div>
+</section>
+<!-- PRESTANDA -->
+<section class="tab" id="t-perf">
+ <div class="row">
+  <div class="card"><h3>Din polar <small id="polInfo"></small></h3><svg id="pol" viewBox="0 0 420 420" style="width:100%;max-height:52vh"></svg><div id="polLeg" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px"></div>
+   <p class="hint">Polaren lär sig själv: bästa 10-sekundersfart per vindstyrka och vinkel med stadig kurs.</p>
+   <div class="btns"><button onclick="act('savePolar','Polaren sparad')">Spara nu</button><button onclick="if(confirm('Radera hela polaren?'))act('resetPolar','Polaren raderad')">Radera polar</button></div></div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+   <div class="card"><h3>Mål</h3><div class="kv">
+    <div><b id="pPerf">–</b><span>% av din bästa</span></div><div><b id="pVmg">–</b><span>VMG kn</span></div>
+    <div><b id="pUp">–</b><span>mål kryss TWA / STW</span></div><div><b id="pDn">–</b><span>mål läns TWA / STW</span></div></div></div>
+   <div class="card"><h3>Slag och gippar <small id="manNow"></small></h3>
+    <table><thead><tr><th></th><th>sedan</th><th>vinkel</th><th>fart före</th><th>lägst</th><th>åter</th><th>förlust</th></tr></thead><tbody id="manT"></tbody></table>
+    <p class="hint">Åter = sekunder tills farten är 90 % av före. Förlust = meter VMG jämfört med att segla vidare.</p></div>
+   <div class="card"><h3>Seglingspass <small id="sessT"></small></h3><div class="kv" id="sess"></div>
+    <div class="btns"><button onclick="location.href='/api/log.csv'">Ladda ner logg (CSV)</button><button onclick="if(confirm('Nollställa passet?'))act('resetSession','Nytt pass')">Nytt pass</button></div></div>
+  </div>
+ </div>
+</section>
+<!-- KALIBRERING -->
+<section class="tab" id="t-cal">
+ <div class="card"><div class="step"><div class="num">1</div><div style="flex:1">
+  <h3>Kompassvarv <span class="status" id="cs1">–</span></h3>
+  <p class="hint">Motora ett lugnt varv (2–4 kn, gärna två) i strömfritt vatten. Kursen jämförs med GPS och deviationen fylls i per 45°-sektor.</p>
+  <div class="sectors" id="sect"></div>
+  <div class="btns"><button id="swBtn" onclick="swing()">Starta varv</button><button class="pri" onclick="act('applySwing','Deviation uppdaterad')">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">2</div><div style="flex:1">
+  <h3>Logg mot GPS <span class="status" id="cs2">–</span></h3>
+  <p class="hint">Kör rakt i strömfritt vatten, 30 s åt varje håll på samma linje. Faktorn blir medel av båda.</p>
+  <div class="kv"><div><b id="lgF">–</b><span>nuvarande faktor</span></div><div><b id="lgA">–</b><span>riktning 1</span></div><div><b id="lgB">–</b><span>riktning 2</span></div><div><b id="lgS">–</b><span>förslag</span></div></div>
+  <div class="btns"><button onclick="logMeas(0)" id="lgBa">Mät riktning 1</button><button onclick="logMeas(1)" id="lgBb">Mät riktning 2</button><button class="pri" onclick="logApply()">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">3</div><div style="flex:1">
+  <h3>Logg per krängning <span class="status" id="cs3">–</span></h3>
+  <p class="hint">Mäts hela tiden mot GPS. Staplarna visar hur loggen läser vid olika krängning (1,00 = rätt). Har givaren redan egen krängningskorrigering (t.ex. DST810) – använd bara detta om staplarna inte är platta, och nollställ då givarens egen korrigering.</p>
+  <svg id="heelSvg" viewBox="0 0 1000 220" style="width:100%"></svg>
+  <div class="btns"><button onclick="act('resetHeel','Mätningen nollställd')">Nollställ mätning</button><button onclick="act('heelOff','Krängningskorrigering av')">Stäng av</button><button class="pri" onclick="act('applyHeel','Krängningstabell aktiv')">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">4</div><div style="flex:1">
+  <h3>Nolla AWA <span class="status" id="cs4">–</span></h3>
+  <p class="hint">Motora rakt mot vinden och tryck. Rättar vindgivarens montering.</p>
+  <div class="kv"><div><b id="zA">–</b><span>AWA rå nu</span></div><div><b id="zO">–</b><span>nuvarande offset</span></div></div>
+  <div class="btns"><button class="pri" onclick="zeroAwa()">Nolla AWA nu</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">5</div><div style="flex:1">
+  <h3>TWA på kryss <span class="status" id="cs5">–</span></h3>
+  <p class="hint">Om vindriktningen (TWD) hoppar när du slår visar TWA fel. Segla kryss minst en minut på varje bog, gärna flera slag. Undvik pendlande vind i takt med slagen.</p>
+  <div class="kv"><div><b id="twP">–</b><span id="twPl">TWD babords bog</span></div><div><b id="twS">–</b><span id="twSl">TWD styrbords bog</span></div><div><b id="twJ">–</b><span>hopp vid slag</span></div><div><b id="twG">–</b><span>förslag |AWA|</span></div></div>
+  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyTwa','TWA-korrektion sparad')">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">6</div><div style="flex:1">
+  <h3>Vindstyrka kryss mot läns <span class="status" id="cs6">–</span></h3>
+  <p class="hint">TWS ska vara lika oavsett kurs. Segla kryss och läns minst en minut vardera.</p>
+  <table><thead><tr><th>Medel-TWS</th><th>rå</th><th>kal</th><th>min</th></tr></thead><tbody id="binT"></tbody></table>
+  <div class="kv" style="margin-top:8px"><div><b id="bD">–</b><span>kryss mot läns</span></div><div><b id="bS">–</b><span id="bSl">förslag AWS-faktor kryss</span></div></div>
+  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyAws','AWS-faktor sparad')">Använd</button></div></div></div></div>
+</section>
+<!-- KARTA -->
+<section class="tab" id="t-map">
+ <div class="map" id="mapBox"><canvas id="cvMap"></canvas>
+  <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button></div>
+  <div class="attr">© OpenStreetMap-bidragsgivare · OpenSeaMap</div></div>
+ <div class="card"><div class="kv">
+  <div><b id="mTw">–</b><span>sann vind TWD / TWS</span></div><div><b id="mCur">–</b><span>ström sätter mot / fart</span></div>
+  <div><b id="mPos">–</b><span>position</span></div><div><b id="mTrk">–</b><span>spår</span></div></div>
+  <h3 style="margin-top:14px">Prognos <small id="fcInfo">hämtas när GPS och internet finns</small></h3>
+  <div class="aiset"><select id="fcSel" onchange="fcSetSel(this.value)"></select><span id="fcNow" style="font-size:14px;color:var(--mut)"></span></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="hint" style="margin:0;white-space:nowrap">Tid</span><input type="range" id="fcH" min="0" max="48" step="1" value="0" style="flex:1" oninput="FC.h=+this.value;$('fcHl').textContent=FC.h?'+'+FC.h+' h':'nu';drawMap()"><b id="fcHl" style="min-width:48px;text-align:right">nu</b></div>
+  <div class="chips" id="fcOn"></div>
+  <table style="margin-top:8px"><thead><tr><th>Modell</th><th>betyg 3 h</th><th>betyg alla pass</th><th>riktning</th><th>styrka</th></tr></thead><tbody id="fcRank"><tr><td colspan="5" class="hint">Betyg sätts efter 30 minuters uppmätt sann vind med GPS.</td></tr></tbody></table>
+  <p class="hint">Betyg A–E efter medelfelet i vindvektorn i förhållande till vindstyrkan: A under 15 %, B under 25 %, C under 35 %, D under 50 %, E över. Riktning och styrka = uppmätt minus prognos. Alla pass sparas i surfplattan.</p>
+  <div class="leg" style="margin-top:10px"><span>Vindpilar, kn:</span><span><i style="background:#3a86ff"></i>&lt;8</span><span><i style="background:#2bb673"></i>8–14</span><span><i style="background:#f4a100"></i>14–20</span><span><i style="background:#e63946"></i>&gt;20</span><span><i style="background:#c05cff"></i>ström</span><span><i style="background:repeating-linear-gradient(90deg,#999 0 5px,transparent 5px 8px)"></i>prognos (tunn, vit kant)</span></div>
+  <p class="hint">Vindpilarna pekar dit vinden blåser och strömpilarna dit strömmen sätter. Strömmen räknas som GPS-rörelsen minus farten genom vattnet längs kursen, så avdrift vid kryss syns som lite extra ström åt lä. Sjökort och prognos hämtas från internet; utan internet visas bara spåret på ett rutnät. Auto väljer den modell som stämt bäst med din uppmätta vind. Uppmätt vind är från masttoppen och räknas ner 5 % till prognosernas 10 m.</p>
+  <div class="btns"><button onclick="if(confirm('Radera spåret?')){MAP.track=[];mapSave();drawMap()}">Rensa spår</button></div></div>
+</section>
+<!-- FRÅGA AI -->
+<section class="tab" id="t-ai">
+ <div class="card"><h3>Fråga om datan <small id="aiInfo"></small></h3>
+  <div class="chat" id="aiLog"><div class="msg a">Fråga vad du vill om vinden, kalibreringen, polaren eller passet. Jag får med alla aktuella värden, statistik, polar, inställningar och de senaste 10 minuternas sanna vind.</div></div>
+  <div class="chips" id="aiChips"></div>
+  <div class="ask"><textarea id="aiQ" rows="2" placeholder="Varför skiljer vindstyrkan mellan kryss och läns?"></textarea><button class="pri" id="aiSend" onclick="aiAsk()">Fråga</button></div>
+  <div class="btns"><button onclick="aiClear()">Ny konversation</button><button onclick="$('aiCfg').style.display=$('aiCfg').style.display==='none'?'block':'none'">AI-inställningar</button></div>
+ </div>
+ <div class="card" id="aiCfg" style="display:none"><h3>AI-inställningar</h3>
+  <div class="aiset"><input id="aiKey" type="password" placeholder="API-nyckel (sk-ant-…)" autocomplete="off"><button onclick="aiSaveKey()">Spara</button>
+   <select id="aiModel" onchange="try{localStorage.setItem('aiModel',this.value)}catch(e){}"><option value="claude-haiku-5-5">Haiku 5.5 – snabb och billig</option><option value="claude-sonnet-5-5">Sonnet 5.5 – grundligare</option></select><span></span></div>
+  <p class="hint">Nyckeln sparas bara i den här surfplattan, aldrig i kalibratorn. Surfplattan måste ha internet. I Android-appen används mobildata automatiskt samtidigt som WiFi mot kalibratorn. I webbläsaren: låt kalibratorn ansluta till båtens WiFi under Inställningar och öppna sidan via kalibrator.local.</p>
+ </div>
+</section>
+</main>
+<nav><button class="on" data-t="sail">Segling</button><button data-t="wind">Vind</button><button data-t="perf">Prestanda</button><button data-t="cal">Kalibrering</button><button data-t="map">Karta</button><button data-t="ai">Fråga</button></nav>
+<div class="focus" id="focus" onclick="focusTile(null)"><div class="l" id="fL"></div><div class="v" id="fV"></div><div class="r" id="fR"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let L={},S={},P=null,C=null,tab='sail',focusId=null,sndOn=false,actx=null;
+const H=[];const MAXH=1200;
+const f=(v,d)=>v===undefined||v===null||isNaN(v)?'–':(+v).toFixed(d);
+const ang=v=>v===undefined||v===null?'–':Math.abs(v).toFixed(0)+'°'+(Math.abs(v)<0.5||Math.abs(v)>179.5?'':v<0?' B':' S');
+const deg=v=>v===undefined||v===null?'–':(((+v)%360+360)%360).toFixed(0)+'°';
+const sgn=v=>v===undefined||v===null||isNaN(v)?'–':(v>0?'+':'')+(+v).toFixed(0);
+const g=(o,...k)=>k.reduce((a,b)=>a&&a[b]!==undefined?a[b]:undefined,o);
+
+// ---- Rutor ----
+const TILES=[
+ {id:'tws',l:'TWS kn',big:1,v:()=>f(g(L,'tw','s'),1),r:()=>'rå '+f(g(L,'tw','sr'),1),ok:()=>!!L.tw},
+ {id:'twa',l:'TWA',v:()=>ang(g(L,'tw','a')),r:()=>'rå '+ang(g(L,'tw','ar')),ok:()=>!!L.tw},
+ {id:'stw',l:'STW kn',v:()=>f(g(L,'stw','c'),2),r:()=>'rå '+f(g(L,'stw','r'),2),ok:()=>fresh(L.stw)},
+ {id:'vmg',l:'VMG kn',v:()=>f(g(L,'tw','vmgS'),2),r:()=>{const u=g(L,'tw','upS'),a=g(L,'tw','upA');return L.tw&&Math.abs(L.tw.aS)<90?(u?'mål '+f(u*Math.cos(a*Math.PI/180),2):''):(g(L,'tw','dnS')?'mål '+f(-L.tw.dnS*Math.cos(L.tw.dnA*Math.PI/180),2):'')},ok:()=>!!L.tw},
+ {id:'perf',l:'% av bästa',v:()=>g(L,'tw','perf')!==undefined?L.tw.perf+'%':'–',r:()=>g(L,'tw','pol')?'polar '+f(L.tw.pol,2)+' kn':'polaren lär sig…',ok:()=>!!L.tw},
+ {id:'aws',l:'AWS kn',v:()=>f(g(L,'aws','c'),1),r:()=>'rå '+f(g(L,'aws','r'),1),ok:()=>fresh(L.aws)},
+ {id:'awa',l:'AWA',v:()=>ang(g(L,'awa','c')),r:()=>'rå '+ang(g(L,'awa','r')),ok:()=>fresh(L.awa)},
+ {id:'hdg',l:'Kurs',v:()=>deg(g(L,'hdg','c')),r:()=>'rå '+deg(g(L,'hdg','r')),ok:()=>fresh(L.hdg)},
+ {id:'dep',l:'Djup m',v:()=>f(g(L,'dep','c'),1),r:()=>'under givare '+f(g(L,'dep','r'),1),ok:()=>fresh(L.dep,6000)},
+ {id:'heel',l:'Krängning',v:()=>ang(g(L,'heel','c')),r:()=>L.heelF&&L.heelF!==1?'loggfaktor '+f(L.heelF,3):'',ok:()=>fresh(L.heel)},
+ {id:'sog',l:'SOG kn',v:()=>f(g(L,'sog','c'),2),r:()=>'COG '+deg(g(L,'cog','c')),ok:()=>fresh(L.sog)},
+ {id:'twd',l:'TWD',v:()=>deg(g(L,'tw','dS')),r:()=>{const s=g(L,'tw','shift');return s===undefined?'':'skift '+sgn(s)+'°'},ok:()=>!!L.tw&&L.tw.dS!==undefined},
+ {id:'tgt',l:'Mål-TWA',v:()=>{const a=g(L,'tw','aS');if(a===undefined)return'–';const t=Math.abs(a)<90?g(L,'tw','upA'):g(L,'tw','dnA');return t?t+'°':'–'},
+   r:()=>{const a=g(L,'tw','aS');if(a===undefined)return'';const t=Math.abs(a)<90?g(L,'tw','upA'):g(L,'tw','dnA');if(!t)return'polaren lär sig…';const d=Math.round(Math.abs(a)-t);return d===0?'på mål':d>0?'gå '+d+'° högre':(Math.abs(a)<90?'fall av '+(-d)+'°':'gå '+(-d)+'° djupare')},ok:()=>!!L.tw},
+];
+function fresh(v,ms){return v&&v.a>=0&&v.a<(ms||3000)}
+$('tiles').innerHTML=TILES.map(t=>`<div class="tile${t.big?' big':''}" id="T${t.id}" onclick="focusTile('${t.id}')"><div class="l">${t.l}</div><div class="v">–</div><div class="r"></div></div>`).join('');
+function drawTiles(){TILES.forEach(t=>{const e=$('T'+t.id);e.children[1].textContent=t.v();e.children[2].textContent=t.r();e.classList.toggle('stale',!t.ok())});
+ if(focusId){const t=TILES.find(x=>x.id===focusId);$('fL').textContent=t.l;$('fV').textContent=t.v();$('fR').textContent=t.r()}}
+function focusTile(id){focusId=id;$('focus').style.display=id?'flex':'none';drawTiles()}
+
+// ---- Data ----
+async function getJ(u){const r=await fetch(u,{cache:'no-store'});return r.json()}
+async function pollLive(){
+ try{L=await getJ('/api/live')}catch(e){$('stat').textContent='ingen kontakt';return}
+ drawTiles();
+ const a=g(L,'tw','aS');$('mode').textContent=a===undefined?'–':Math.abs(a)<70?'Kryss':Math.abs(a)>120?'Läns':'Slör';
+ const lf=g(L,'tw','lift'),lp=$('liftp');
+ if(lf!==undefined&&Math.abs(lf)>=2){lp.style.display='';lp.className='pill '+(lf>0?'lift':'ras');lp.textContent=(lf>0?'Lyft ':'Ras ')+Math.abs(lf)+'°'}else lp.style.display='none';
+ $('stat').textContent=(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
+ // larm
+ const al=L.alarm||{},msgs=[];if(al.depOn)msgs.push('GRUNT '+f(L.dep.c,1)+' m');if(al.twsOn)msgs.push('HÅRD VIND '+f(L.tw.sS,1)+' kn');
+ $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
+ if(L.tw){H.push([L.tw.sr,L.tw.s,Math.abs(L.tw.a)]);if(H.length>MAXH)H.shift()}
+ if(tab==='sail')drawTws();
+ if(tab==='wind'){drawInst();drawRsw()}
+ if(tab==='perf')drawPerfLive();
+ if(tab==='cal')drawCalLive();
+ mapTick();if(tab==='map')drawMap();
+}
+async function pollStats(){try{S=await getJ('/api/stats')}catch(e){return}
+ if(tab==='wind')drawTwd();if(tab==='perf')drawPerf();if(tab==='cal')drawCal()}
+async function pollPolar(){if(tab!=='perf')return;try{P=await getJ('/api/polar');drawPolar()}catch(e){}}
+async function getCfg(){C=await getJ('/api/config');return C}
+async function act(a,ok){const r=await fetch('/api/action?do='+a,{method:'POST'});const j=await r.json().catch(()=>({}));toast(r.ok?ok:(j.msg||'Fel'));pollStats();getCfg()}
+async function saveCfg(patch){const c=Object.assign(await getCfg(),patch);const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});return r.ok}
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
+
+// ---- Canvas-hjälp ----
+function ctx(id){const cv=$(id),r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;const c=cv.getContext('2d');c.scale(d,d);return[c,r.width,r.height]}
+const css=v=>getComputedStyle(document.body).getPropertyValue(v).trim();
+function drawTws(){
+ const[c,W,Hh]=ctx('cvTws');if(H.length<2)return;
+ let mn=1e9,mx=-1e9;H.forEach(p=>{mn=Math.min(mn,p[0],p[1]);mx=Math.max(mx,p[0],p[1])});mn=Math.floor(mn-1);mx=Math.ceil(mx+1);
+ const pad=30,off=MAXH-H.length,x=i=>pad+(i+off)/(MAXH-1)*(W-pad-6),y=v=>Hh-16-(v-mn)/(mx-mn)*(Hh-28);
+ c.fillStyle='rgba(128,128,128,.13)';H.forEach((p,i)=>{if(p[2]>120)c.fillRect(x(i),4,(W-pad)/MAXH+1,Hh-20)});
+ c.fillStyle=css('--mut');c.font='11px system-ui';const st=Math.max(1,Math.round((mx-mn)/4));
+ for(let v=mn;v<=mx;v+=st){c.fillText(v,4,y(v)+4);c.fillRect(pad,y(v),W-pad-6,.5)}
+ [[0,'--raw',1.5],[1,'--cal',2.5]].forEach(([k,col,w])=>{c.strokeStyle=css(col);c.lineWidth=w;c.beginPath();H.forEach((p,i)=>i?c.lineTo(x(i),y(p[k])):c.moveTo(x(i),y(p[k])));c.stroke()});
+}
+
+// ---- Vindinstrument ----
+function drawInst(){
+ const s=$('inst'),cx=200,cy=200,R=170,col=css('--cal'),mut=css('--mut'),raw=css('--raw'),ok=css('--ok'),bad=css('--bad'),fg=css('--fg');
+ const pt=(a,r)=>[cx+r*Math.sin(a*Math.PI/180),cy-r*Math.cos(a*Math.PI/180)];
+ let h=`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${css('--line')}" stroke-width="2"/>`;
+ for(let a=0;a<360;a+=10){const[x1,y1]=pt(a,R),[x2,y2]=pt(a,R-(a%30?8:16));h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${mut}" stroke-width="${a%30?1:2}"/>`}
+ // kryss-sektorer
+ const arc=(a1,a2,r,c)=>{const[x1,y1]=pt(a1,r),[x2,y2]=pt(a2,r);return`<path d="M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}" fill="none" stroke="${c}" stroke-width="10" stroke-linecap="round" opacity=".5"/>`};
+ h+=arc(20,60,R-26,ok)+arc(300,340,R-26,bad);
+ // båt
+ h+=`<path d="M200 120 C230 160 232 230 222 280 L178 280 C168 230 170 160 200 120Z" fill="${css('--card2')}" stroke="${mut}"/>`;
+ // mål-TWA
+ const ua=g(L,'tw','upA'),da=g(L,'tw','dnA');
+ [ua,ua&&-ua,da,da&&-da].forEach(a=>{if(!a)return;const[x1,y1]=pt(a,R+2),[x2,y2]=pt(a,R-22);h+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${fg}" stroke-width="4" stroke-dasharray="3 3"/>`});
+ const needle=(a,c,w,len,lbl)=>{if(a===undefined)return'';const[x,y]=pt(a,len),[tx,ty]=pt(a,len+28);return`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="${w+2}" fill="${c}"/><text x="${tx}" y="${ty+5}" fill="${c}" font-size="15" font-weight="700" text-anchor="middle">${lbl}</text>`};
+ h+=needle(g(L,'awa','r'),raw,3,R-60,'')+needle(g(L,'tw','a'),fg,5,R-40,'T')+needle(g(L,'awa','c'),col,7,R-34,'A');
+ h+=`<circle cx="${cx}" cy="${cy}" r="6" fill="${fg}"/>`;
+ h+=`<text x="${cx}" y="${cy+78}" fill="${fg}" font-size="30" font-weight="700" text-anchor="middle">${f(g(L,'tw','s'),1)} kn</text><text x="${cx}" y="${cy+100}" fill="${mut}" font-size="14" text-anchor="middle">TWS · TWA ${ang(g(L,'tw','a'))}</text>`;
+ s.innerHTML=h;
+ $('wTwd').textContent=deg(g(L,'tw','dS'));$('wShift').textContent=sgn(g(L,'tw','shift'))+'°';
+ const lf=g(L,'tw','lift');$('wLift').textContent=lf===undefined?'–':(lf>=0?'Lyft ':'Ras ')+Math.abs(lf)+'°';$('wLift').style.color=lf>0?css('--ok'):lf<0?css('--bad'):'';
+}
+function drawRsw(){
+ const r=L.rsw,rs=S.rsw||{},tw=L.tw||{};
+ $('rswNone').style.display=r?'none':'block';
+ const dl=(a,b,d)=>a===undefined||b===undefined?'–':((a-b)>0?'+':'')+(a-b).toFixed(d);
+ $('rswLive').innerHTML=`<tr><td>TWS kn</td><td>${f(r&&r.s,1)}</td><td>${f(tw.s,1)}</td><td>${dl(r&&r.s,tw.s,1)}</td></tr>
+  <tr><td>TWA</td><td>${ang(r&&r.a)}</td><td>${ang(tw.a)}</td><td>${r&&r.a!==undefined&&tw.a!==undefined?dl(Math.abs(r.a),Math.abs(tw.a),0)+'°':'–'}</td></tr>
+  <tr><td>TWD</td><td>${deg(r&&r.d)}</td><td>${deg(tw.d)}</td><td></td></tr>`;
+ const kj=g(S,'twa','jump');
+ $('rswStat').innerHTML=`<tr><td>TWS kryss mot läns</td><td>${rs.tdPct!==undefined?(rs.tdPct>0?'+':'')+f(rs.tdPct,1)+' %':'–'}</td><td>${S.calPct!==undefined?(S.calPct>0?'+':'')+f(S.calPct,1)+' %':'–'}</td><td>3 %</td></tr>
+  <tr><td>TWD-hopp vid slag</td><td>${rs.jump!==undefined?(rs.jump>0?'+':'')+f(rs.jump,1)+'°':'–'}</td><td>${kj!==undefined?(kj>0?'+':'')+f(kj,1)+'°':'–'}</td><td>2°</td></tr>`;
+ let v='',cls='';
+ if(!r){v='';st('rswSt','ingen RSW-data')}
+ else if(rs.tdPct===undefined){const b=rs.bins||[];v=`Samlar data: kryss ${((b[0]||{}).n/60||0).toFixed(1)} min, läns ${((b[2]||{}).n/60||0).toFixed(1)} min (minst 1 min vardera).`;st('rswSt','mäter','warn')}
+ else{const okT=Math.abs(rs.tdPct)<3,okJ=rs.jump===undefined||Math.abs(rs.jump)<2;
+  if(okT&&okJ){v='<b style="color:var(--ok)">RSW gör sitt jobb.</b> Vindstyrkan håller sig på alla kurser'+(rs.jump!==undefined?' och vindriktningen hoppar inte vid slag':'')+'.';st('rswSt','RSW ok','ok')}
+  else{const p=[];if(!okT)p.push(`${rs.tdPct>0?'för mycket':'för lite'} vind på kryss (${rs.tdPct>0?'+':''}${f(rs.tdPct,1)} %)`);if(!okJ)p.push(`TWD hoppar ${f(Math.abs(rs.jump),1)}° vid slag (TWA ${rs.jump>0?'för smal':'för bred'})`);
+   v='<b style="color:var(--warn)">RSW visar '+p.join(' och ')+'.</b>';
+   const calOk=S.calPct!==undefined&&Math.abs(S.calPct)<3&&(kj===undefined||Math.abs(kj)<2);
+   v+=calOk?' Kalibratorns vind håller måttet – slå på "Egen sann vind ut" och välj den som källa för sann vind i plottern.':' Kör kalibreringssteg 5 och 6 med vindkorrigeringen på, och jämför igen.';
+   st('rswSt','RSW avviker','warn')}}
+ $('rswVerd').innerHTML=v;
+ $('bWind').textContent='Vindkorrigering: '+(L.enWind?'på':'av');$('bTrue').textContent='Egen sann vind ut: '+(L.sendTrue?'på':'av');
+}
+async function toggleCfg(k){const c=await getCfg();const nv=!c[k];
+ if(k==='sendTrue'&&nv&&!confirm('Kalibratorn börjar skicka egen sann vind. Välj sedan "N2K Kalibrator" som källa för sann vind i plottern. Fortsätta?'))return;
+ await saveCfg({[k]:nv});toast((k==='enWind'?'Vindkorrigering ':'Egen sann vind ')+(nv?'på':'av'))}
+function drawTwd(){
+ const hist=S.twdHist||[];const[c,W,Hh]=ctx('cvTwd');if(hist.length<2)return;
+ const ref=circMean(hist);$('wRef').textContent=deg(ref);
+ const d=hist.map(v=>((v-ref+540)%360)-180);let m=Math.max(5,...d.map(Math.abs));m=Math.ceil(m/5)*5;
+ const x=i=>30+i/(89)*(W-36),y=v=>Hh/2-v/m*(Hh/2-14);
+ c.fillStyle=css('--mut');c.font='11px system-ui';c.fillText('+'+m+'°',2,y(m)+4);c.fillText('−'+m+'°',2,y(-m)+4);c.fillRect(30,y(0),W-36,1);
+ c.strokeStyle=css('--cal');c.lineWidth=2.5;c.beginPath();const off=90-d.length;d.forEach((v,i)=>i?c.lineTo(x(i+off),y(v)):c.moveTo(x(i+off),y(v)));c.stroke();
+ c.fillText('medurs ↑',W-70,12);
+}
+function circMean(a){let s=0,co=0;a.forEach(v=>{s+=Math.sin(v*Math.PI/180);co+=Math.cos(v*Math.PI/180)});return(Math.atan2(s,co)*180/Math.PI+360)%360}
+
+// ---- Prestanda ----
+function drawPerfLive(){
+ $('pPerf').textContent=g(L,'tw','perf')!==undefined?L.tw.perf:'–';$('pVmg').textContent=f(g(L,'tw','vmgS'),2);
+ $('pUp').textContent=g(L,'tw','upA')?L.tw.upA+'° / '+f(L.tw.upS,1):'–';$('pDn').textContent=g(L,'tw','dnA')?L.tw.dnA+'° / '+f(L.tw.dnS,1):'–';
+ $('manNow').textContent=L.man!==undefined?'mäter manöver… '+L.man+' s':'';
+ if(P)drawPolar();
+}
+function drawPerf(){
+ $('manT').innerHTML=(S.man||[]).map(m=>`<tr><td>${m.g?'Gipp':'Slag'}</td><td>${m.ago<120?m.ago+' s':Math.round(m.ago/60)+' min'}</td><td>${m.ang}°</td><td>${f(m.b,1)}</td><td>${f(m.min,1)}</td><td>${m.rec} s</td><td>${m.loss} m</td></tr>`).join('')||'<tr><td colspan="7" class="hint">Inga manövrar än</td></tr>';
+ const s=S.sess||{};$('sessT').textContent=s.min!==undefined?s.min+' min, varav '+s.sail+' seglade':'';
+ $('sess').innerHTML=[[f(s.dW,1),'nm genom vatten'],[f(s.dG,1),'nm över grund'],[f(s.maxStw,1),'max STW kn'],[f(s.maxSog,1),'max SOG kn'],[f(s.maxTws,1),'max TWS kn'],[(s.tacks??'–')+' / '+(s.gybes??'–'),'slag / gippar']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('')+`<div><b>${S.logN?Math.round(S.logN/60):0}</b><span>min i loggen (max ${S.logCap?Math.round(S.logCap/60):0})</span></div>`;
+ $('polInfo').textContent=(S.polarCells||0)+' av 176 rutor ifyllda';
+}
+function drawPolar(){
+ const s=$('pol'),cx=40,cy=210,R=180,mut=css('--mut'),fg=css('--fg'),line=css('--line');
+ const tws=g(L,'tw','sS');let mx=8;P.v.forEach(r=>r.forEach(v=>mx=Math.max(mx,v)));mx=Math.ceil(mx);
+ const pt=(a,v)=>[cx+v/mx*R*Math.sin(a*Math.PI/180),cy-v/mx*R*Math.cos(a*Math.PI/180)];
+ let h='',leg=[];for(let v=2;v<=mx;v+=2){h+=`<path d="M${cx} ${cy-v/mx*R} A${v/mx*R} ${v/mx*R} 0 0 1 ${cx} ${cy+v/mx*R}" fill="none" stroke="${line}"/><text x="${cx-4}" y="${cy-v/mx*R+4}" fill="${mut}" font-size="11" text-anchor="end">${v}</text>`}
+ for(let a=30;a<=150;a+=30){const[x,y]=pt(a,mx);h+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${line}"/><text x="${x+6}" y="${y+4}" fill="${mut}" font-size="11">${a}°</text>`}
+ const cols=P.tws.map((_,i)=>document.body.className==='red'?'#ff3b30':`hsl(${200+i*30},75%,${document.body.className==='day'?40:62}%)`);
+ P.v.forEach((row,i)=>{const pts=row.map((v,j)=>v>0?pt(P.twa[j],v):null).filter(Boolean);if(pts.length<1)return;
+  const near=tws!==undefined&&Math.abs(P.tws[i]-tws)<1.01,c=cols[i%cols.length];
+  if(pts.length>1)h+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${near?4:1.5}" opacity="${near?1:.6}"/>`;
+  pts.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="${near?4:2.5}" fill="${c}"/>`);
+  leg.push(`<span style="color:${c};font-weight:${near?700:400}">● ${P.tws[i]} kn</span>`)});
+ const a=g(L,'tw','aS'),v=g(L,'tw','stwS');if(a!==undefined&&v!==undefined){const[x,y]=pt(Math.abs(a),v);h+=`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${fg}" stroke-width="3"/><text x="${x+11}" y="${y-8}" fill="${fg}" font-size="13" font-weight="700">du</text>`}
+ s.innerHTML=h;$('polLeg').innerHTML=leg.join(' ');
+}
+
+// ---- Kalibrering ----
+function st(id,txt,cls){const e=$(id);e.textContent=txt;e.className='status'+(cls?' '+cls:'')}
+function drawCalLive(){$('zA').textContent=ang(g(L,'awa','r'));if(C)$('zO').textContent=f(C.awaOffset,1)+'°'}
+function drawCal(){
+ if(!C)return;
+ // 1 kompass
+ const sw=S.swing||[];$('sect').innerHTML=sw.map((s,i)=>`<div class="${s.n>=10?'done':''}">${i*45}°<br>${s.n>=10?(s.d>0?'+':'')+s.d+'°':s.n?s.n+' s':'·'}<br><small>nu ${f(s.cur,1)}°</small></div>`).join('');
+ $('swBtn').textContent=S.swingOn?'Stoppa ('+Math.round(S.swingLeft/60)+' min kvar)':'Starta varv';
+ const nd=sw.filter(s=>s.n>=10).length;st('cs1',S.swingOn?'mäter '+nd+'/8':(C.dev.some(v=>v)?'gjord':'ej gjord'),S.swingOn?'warn':C.dev.some(v=>v)?'ok':'');
+ // 2 logg
+ $('lgF').textContent=f(C.stwFactor,3);st('cs2',C.stwFactor!==1?'gjord':'ej gjord',C.stwFactor!==1?'ok':'');
+ // 3 krängning
+ drawHeel();st('cs3',S.heelOn?'aktiv':'mäter',S.heelOn?'ok':'');
+ // 4 AWA
+ st('cs4',C.awaOffset?'gjord':'ej gjord',C.awaOffset?'ok':'');
+ // 5 TWA
+ const t=S.twa||{};$('twP').textContent=t.dP!==undefined?deg(t.dP):'–';$('twS').textContent=t.dS!==undefined?deg(t.dS):'–';
+ $('twPl').textContent='TWD babords bog · '+Math.round((t.nP||0)/60)+' min';$('twSl').textContent='TWD styrbords bog · '+Math.round((t.nS||0)/60)+' min';
+ $('twJ').textContent=t.jump!==undefined?sgn(t.jump)+'°':'–';$('twG').textContent=t.sug!==undefined?(t.sug>0?'+':'')+f(t.sug,1)+'°':'–';
+ st('cs5',t.jump===undefined?'samlar data':Math.abs(t.jump)<2?'bra':'kan förbättras',t.jump===undefined?'':Math.abs(t.jump)<2?'ok':'warn');
+ // 6 TWS
+ const b=S.bins||[];$('binT').innerHTML=['Kryss','Slör','Läns'].map((n,i)=>`<tr><td>${n}</td><td>${f(b[i]&&b[i].r,1)}</td><td>${f(b[i]&&b[i].c,1)}</td><td>${b[i]?(b[i].n/60).toFixed(1):'–'}</td></tr>`).join('');
+ const u=b[0],d=b[2];if(u&&d&&u.n>=60&&d.n>=60){const pc=(u.c/d.c-1)*100;$('bD').textContent=(pc>0?'+':'')+pc.toFixed(1)+' %';$('bD').style.color=Math.abs(pc)<3?css('--ok'):css('--warn');st('cs6',Math.abs(pc)<3?'bra':'kan förbättras',Math.abs(pc)<3?'ok':'warn')}else{$('bD').textContent='–';st('cs6','samlar data')}
+ $('bS').textContent=S.awsSug?f(S.awsSug,3):'–';$('bSl').textContent='förslag AWS-faktor kryss'+(S.awsAt?' (vid '+S.awsAt+'°)':'');
+}
+function drawHeel(){
+ const hb=S.heel||[],s=$('heelSvg'),W=1000,H0=220,mut=css('--mut'),col=css('--cal'),line=css('--line'),fg=css('--fg');
+ const y=v=>110-(v-1)/0.15*90,bw=W/hb.length;
+ let h=`<line x1="0" y1="${y(1)}" x2="${W}" y2="${y(1)}" stroke="${mut}" stroke-dasharray="4 4"/><text x="4" y="${y(1)-4}" fill="${mut}" font-size="11">1,00</text><text x="4" y="${y(1.15)+12}" fill="${mut}" font-size="11">1,15</text><text x="4" y="${y(0.85)-2}" fill="${mut}" font-size="11">0,85</text>`;
+ hb.forEach((b,i)=>{const x=i*bw+bw*0.2,w=bw*0.6;
+  if(b.q!==undefined&&b.n>=10){const v=Math.max(0.85,Math.min(1.15,b.q/(hb[6].q||1)));h+=`<rect x="${x}" y="${Math.min(y(v),y(1))}" width="${w}" height="${Math.abs(y(v)-y(1))+1}" fill="${col}" opacity="${b.n>=30?1:.4}"/>`}
+  if(S.heelOn)h+=`<line x1="${x-2}" x2="${x+w+2}" y1="${y(b.cur)}" y2="${y(b.cur)}" stroke="${fg}" stroke-width="2"/>`;
+  h+=`<text x="${x+w/2}" y="212" fill="${mut}" font-size="11" text-anchor="middle">${b.h===0?'0':Math.abs(b.h)+(b.h<0?'B':'S')}</text>`;
+  if(b.n)h+=`<text x="${x+w/2}" y="196" fill="${mut}" font-size="10" text-anchor="middle">${Math.round(b.n/60)}m</text>`});
+ h+=`<text x="${W-4}" y="14" fill="${mut}" font-size="11" text-anchor="end">stapel = uppmätt mot GPS · linje = aktiv tabell</text>`;
+ s.innerHTML=h;
+}
+async function swing(){await act(S.swingOn?'swingStop':'swingStart',S.swingOn?'Varv stoppat':'Kör ett lugnt varv nu')}
+const lg=[null,null];
+function logMeas(k){
+ const b=$(k?'lgBb':'lgBa');let n=0,s=0,w=0,t=30;b.disabled=true;
+ const iv=setInterval(()=>{if(fresh(L.sog)&&fresh(L.stw)&&L.stw.r>0.5){s+=L.sog.c;w+=L.stw.r;n++}b.textContent='Mäter… '+(--t)+' s';
+  if(t<=0){clearInterval(iv);b.disabled=false;b.textContent='Mät riktning '+(k+1);if(n<10){toast('För lite data – behöver fart och GPS');return}
+   lg[k]=s/w;$(k?'lgB':'lgA').textContent=f(lg[k],3);const v=lg.filter(x=>x);$('lgS').textContent=f(v.reduce((a,b)=>a+b)/v.length,3)}},1000);
+}
+async function logApply(){const v=lg.filter(x=>x);if(!v.length){toast('Mät först');return}const fct=v.reduce((a,b)=>a+b)/v.length;
+ if(!confirm('Sätt loggfaktor '+fct.toFixed(3)+'?'))return;await saveCfg({stwFactor:fct});toast('Loggfaktor sparad');getCfg().then(drawCal)}
+async function zeroAwa(){const a=g(L,'awa','r');if(a===undefined){toast('Ingen vinddata');return}if(!confirm('Sätt AWA-offset till '+(-a).toFixed(1)+'°?'))return;await saveCfg({awaOffset:-a});toast('AWA nollad');getCfg()}
+
+// ---- Tema, ljud, flikar ----
+const THEMES=['','day','red'];let th=+(localStorage.getItem('th')||0);
+function theme(t){th=t===undefined?(th+1)%3:t;document.body.className=THEMES[th];try{localStorage.setItem('th',th)}catch(e){};drawTiles()}
+function sound(){sndOn=!sndOn;$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
+function beep(force){if(!sndOn||!actx)return;const now=Date.now();if(!force&&now-(beep.t||0)<1500)return;beep.t=now;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;gn.gain.value=.25;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid()}});
+window.addEventListener('resize',()=>{if(tab==='map')drawMap();if(tab==='sail')drawTws();if(tab==='wind')drawTwd()});
+// ---- I Android-appen: internetanrop via appens mobildata ----
+const NN=window.NativeNet?{p:{},n:0}:null;
+window.__nn=(id,j)=>{if(!NN||!NN.p[id])return;const r=JSON.parse(j);NN.p[id](r);delete NN.p[id]};
+async function netFetch(url,opt){opt=opt||{};if(!NN)return fetch(url,opt);const id='r'+(++NN.n);
+ const r=await new Promise(res=>{NN.p[id]=res;NativeNet.request(id,opt.method||'GET',url,JSON.stringify(opt.headers||{}),opt.body||'')});
+ if(r.status<0)throw new Error(r.body);return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>JSON.parse(r.body)}}
+if(NN)$('appBtn').style.display='';
+
+// ---- Karta med vind och ström ----
+const MAP={z:14,c:null,follow:true,track:[],img:{},lastPt:0};
+try{MAP.track=JSON.parse(localStorage.getItem('trk')||'[]')}catch(e){}
+function mapSave(){try{localStorage.setItem('trk',JSON.stringify(MAP.track))}catch(e){}}
+const D2R=Math.PI/180;
+function ll2px(la,lo,z){const n=256*2**z,s=Math.sin(la*D2R);return[(lo+180)/360*n,(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]}
+function px2ll(x,y,z){const n=256*2**z;return[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))/D2R,x/n*360-180]}
+let CUR=null;
+function curCalc(){const s=L.stw,h=L.hdg,sg=L.sog,cg=L.cog;if(!(fresh(s)&&fresh(h)&&fresh(sg)&&fresh(cg))){CUR=null;return}
+ const ht=(h.c+(L.var||0))*D2R,cr=cg.c*D2R,e=sg.c*Math.sin(cr)-s.c*Math.sin(ht),n=sg.c*Math.cos(cr)-s.c*Math.cos(ht);
+ if(!CUR)CUR={e,n};else{CUR.e+=(e-CUR.e)*0.04;CUR.n+=(n-CUR.n)*0.04}
+ CUR.d=Math.hypot(CUR.e,CUR.n);CUR.set=((Math.atan2(CUR.e,CUR.n)/D2R)+360)%360}
+function mapTick(){curCalc();const p=L.pos;if(!p)return;const now=Date.now();if(now-MAP.lastPt<5000)return;MAP.lastPt=now;
+ const tw=L.tw;MAP.track.push([+p[0].toFixed(6),+p[1].toFixed(6),tw&&tw.dS!==undefined?tw.dS:null,tw?tw.sS:null,CUR?Math.round(CUR.set):null,CUR?Math.round(CUR.d*100)/100:null,now]);
+ if(MAP.track.length>4320)MAP.track.shift();if(MAP.track.length%12===0)mapSave()}
+function mapZoom(d){MAP.z=Math.max(3,Math.min(18,MAP.z+d));drawMap();fcGridSoon()}
+function tileImg(u){let i=MAP.img[u];if(!i){i=new Image();i.onload=()=>{if(tab==='map')drawMap()};i.onerror=()=>{i.bad=1};i.src=u;MAP.img[u]=i;const k=Object.keys(MAP.img);if(k.length>400)delete MAP.img[k[0]]}return i}
+function twsCol(v){return v==null?'#888':v<8?'#3a86ff':v<14?'#2bb673':v<20?'#f4a100':'#e63946'}
+function arrow(x,c,y,dir,len,col,w){const a=dir*D2R,ex=y[0]+Math.sin(a)*len,ey=y[1]-Math.cos(a)*len;c.strokeStyle=col;c.fillStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(y[0],y[1]);c.lineTo(ex,ey);c.stroke();
+ const hs=Math.max(5,w*3);c.beginPath();c.moveTo(ex,ey);c.lineTo(ex-Math.sin(a-0.45)*hs,ey+Math.cos(a-0.45)*hs);c.lineTo(ex-Math.sin(a+0.45)*hs,ey+Math.cos(a+0.45)*hs);c.closePath();c.fill()}
+function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.clientHeight,dpr=devicePixelRatio||1;
+ if(!W)return;if(cv.width!==W*dpr||cv.height!==H2*dpr){cv.width=W*dpr;cv.height=H2*dpr}const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H2);
+ const p=L.pos,last=MAP.track[MAP.track.length-1];
+ if(MAP.follow&&p)MAP.c=[p[0],p[1]];if(!MAP.c&&last)MAP.c=[last[0],last[1]];
+ $('mFol').style.outline=MAP.follow?'2px solid var(--cal)':'none';
+ $('mTw').textContent=L.tw&&L.tw.dS!==undefined?deg(L.tw.dS)+' / '+f(L.tw.sS,1):'–';
+ $('mCur').textContent=CUR?deg(CUR.set)+' / '+f(CUR.d,1)+' kn':'–';
+ $('mPos').textContent=p?Math.abs(p[0]).toFixed(4)+(p[0]>=0?'N ':'S ')+Math.abs(p[1]).toFixed(4)+(p[1]>=0?'E':'W'):'ingen GPS';
+ $('mTrk').textContent=MAP.track.length?Math.round(MAP.track.length*5/60)+' min':'–';
+ if(!MAP.c){c.fillStyle='#888';c.font='16px system-ui';c.fillText('Väntar på position från GPS (PGN 129025)…',16,30);return}
+ const z=MAP.z,[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ox=cx-W/2,oy=cy-H2/2,P=(la,lo)=>{const q=ll2px(la,lo,z);return[q[0]-ox,q[1]-oy]};
+ const n=2**z,tx0=Math.floor(ox/256),ty0=Math.floor(oy/256),tx1=Math.floor((ox+W)/256),ty1=Math.floor((oy+H2)/256);
+ c.strokeStyle='rgba(128,128,128,.25)';c.lineWidth=1;
+ for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){if(ty<0||ty>=n)continue;const x=((tx%n)+n)%n,dx=tx*256-ox,dy=ty*256-oy;c.strokeRect(dx,dy,256,256);
+  for(const u of['https://tile.openstreetmap.org/'+z+'/'+x+'/'+ty+'.png','https://tiles.openseamap.org/seamark/'+z+'/'+x+'/'+ty+'.png']){const i=tileImg(u);if(i.complete&&!i.bad&&i.naturalWidth)c.drawImage(i,dx,dy,256,256)}}
+ fcDraw(c,P);fcNowText();
+ // spår
+ const T=MAP.track;if(T.length>1){c.lineWidth=3;c.strokeStyle='rgba(20,20,20,.75)';c.beginPath();T.forEach((t,i)=>{const q=P(t[0],t[1]);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])});c.stroke()}
+ // pilar längs spåret, minst 55 px isär
+ let lp=null;for(let i=T.length-1;i>=0;i--){const t=T[i],q=P(t[0],t[1]);if(q[0]<-40||q[1]<-40||q[0]>W+40||q[1]>H2+40)continue;if(lp&&Math.hypot(q[0]-lp[0],q[1]-lp[1])<55)continue;lp=q;
+  if(t[2]!=null)arrow(0,c,q,(t[2]+180)%360,14+Math.min(t[3]||0,30)*1.2,twsCol(t[3]),2.5);
+  if(t[4]!=null&&t[5]>0.1)arrow(0,c,q,t[4],8+Math.min(t[5],4)*14,'#c05cff',2)}
+ // båten
+ if(p){const q=P(p[0],p[1]);
+  if(L.tw&&L.tw.dS!==undefined){const a=L.tw.dS*D2R,len=40+Math.min(L.tw.sS||0,30)*2,st=[q[0]+Math.sin(a)*len,q[1]-Math.cos(a)*len];arrow(0,c,st,(L.tw.dS+180)%360,len-10,twsCol(L.tw.sS),5);
+   c.font='bold 14px system-ui';c.fillStyle=twsCol(L.tw.sS);c.fillText(f(L.tw.sS,1)+' kn',st[0]+6,st[1]-6)}
+  if(CUR&&CUR.d>0.1){arrow(0,c,q,CUR.set,20+Math.min(CUR.d,4)*25,'#c05cff',4);const a=CUR.set*D2R,e=[q[0]+Math.sin(a)*(30+Math.min(CUR.d,4)*25),q[1]-Math.cos(a)*(30+Math.min(CUR.d,4)*25)];c.font='bold 13px system-ui';c.fillStyle='#c05cff';c.fillText(f(CUR.d,1)+' kn',e[0]+4,e[1])}
+  const hd=fresh(L.hdg)?(L.hdg.c+(L.var||0)):fresh(L.cog)?L.cog.c:0;c.save();c.translate(q[0],q[1]);c.rotate(hd*D2R);c.fillStyle='#ffd60a';c.strokeStyle='#000';c.lineWidth=1.5;
+  c.beginPath();c.moveTo(0,-14);c.lineTo(7,9);c.lineTo(0,5);c.lineTo(-7,9);c.closePath();c.fill();c.stroke();c.restore()}}
+(function(){const b=$('mapBox');let d=null;b.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;d={x:e.clientX,y:e.clientY};b.setPointerCapture(e.pointerId)});
+ b.addEventListener('pointermove',e=>{if(!d||!MAP.c)return;const z=MAP.z,q=ll2px(MAP.c[0],MAP.c[1],z);MAP.c=px2ll(q[0]-(e.clientX-d.x),q[1]-(e.clientY-d.y),z);d={x:e.clientX,y:e.clientY};MAP.follow=false;drawMap()});
+ b.addEventListener('pointerup',()=>{d=null;fcGridSoon()});b.addEventListener('wheel',e=>{e.preventDefault();mapZoom(e.deltaY<0?1:-1)},{passive:false})})();
+
+// ---- Prognos: modellval efter verkligheten ----
+const FC_MODELS=[['metno_nordic','MET Nordic','1 km'],['dmi_harmonie_arome_europe','DMI Harmonie','2 km'],['icon_d2','ICON D2','2 km'],['knmi_harmonie_arome_europe','KNMI Harmonie','5,5 km']];
+const FC={sel:'auto',on:FC_MODELS.map(m=>m[0]),long:{},cover:{},pt:{},ptT:0,ptPos:null,grid:null,gridKey:'',gridT:0,h:0,rank:[],best:null};
+try{FC.sel=localStorage.getItem('fcSel')||'auto';const o=JSON.parse(localStorage.getItem('fcOn')||'null');if(o)FC.on=o;FC.long=JSON.parse(localStorage.getItem('fcLong')||'{}')}catch(e){}
+function fcSelFill(){$('fcSel').innerHTML='<option value="auto">Auto – bäst betyg just nu</option>'+FC_MODELS.filter(m=>FC.on.includes(m[0])).map(m=>`<option value="${m[0]}">${m[1]} ${m[2]}</option>`).join('');if(FC.sel!=='auto'&&!FC.on.includes(FC.sel))FC.sel='auto';$('fcSel').value=FC.sel}
+function fcOnDraw(){$('fcOn').innerHTML=FC_MODELS.map(m=>`<button data-m="${m[0]}" style="${FC.on.includes(m[0])?'outline:2px solid var(--cal)':'opacity:.5'}">${m[1]} ${m[2]}${FC.cover[m[0]]===false?' · täcker ej här':''}</button>`).join('');
+ $('fcOn').querySelectorAll('button').forEach(b=>b.onclick=()=>{const id=b.dataset.m;FC.on=FC.on.includes(id)?FC.on.filter(x=>x!==id):FC.on.concat(id);if(!FC.on.length)FC.on=[id];try{localStorage.setItem('fcOn',JSON.stringify(FC.on))}catch(e){}fcSelFill();fcOnDraw();fcScore();FC.gridKey='';fcGrid()})}
+fcSelFill();fcOnDraw();
+function fcSetSel(v){FC.sel=v;try{localStorage.setItem('fcSel',v)}catch(e){}FC.gridKey='';fcGrid();drawMap()}
+function fcModel(){return FC.sel==='auto'?(FC.best||'metno_nordic'):FC.sel}
+function fcName(id){const m=FC_MODELS.find(x=>x[0]===id);return m?m[1]+' '+m[2]:id}
+function fcGrade(rel){return rel==null?'–':rel<0.15?'A':rel<0.25?'B':rel<0.35?'C':rel<0.5?'D':'E'}
+function uv(d,s){return[-s*Math.sin(d*D2R),-s*Math.cos(d*D2R)]}
+async function fcFetch(id,la,lo,past){const u='https://api.open-meteo.com/v1/forecast?latitude='+la+'&longitude='+lo+'&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timeformat=unixtime&past_days='+past+'&forecast_days=2&models='+id;
+ const r=await fetch(u);if(!r.ok)throw new Error(r.status);const j=await r.json();return(Array.isArray(j)?j:[j]).map(x=>x.hourly)}
+function fcAt(h,t){if(!h||!h.time)return null;const T=h.time;if(t<T[0]||t>T[T.length-1])return null;const i=Math.min(T.length-2,Math.max(0,Math.floor((t-T[0])/3600))),w=(t-T[i])/(T[i+1]-T[i]);
+ const s0=h.wind_speed_10m[i],s1=h.wind_speed_10m[i+1],d0=h.wind_direction_10m[i],d1=h.wind_direction_10m[i+1];if(s0==null||s1==null||d0==null||d1==null)return null;
+ const a=uv(d0,s0),b=uv(d1,s1),u=a[0]+(b[0]-a[0])*w,v=a[1]+(b[1]-a[1])*w;return{s:Math.hypot(u,v),d:((Math.atan2(-u,-v)/D2R)+360)%360,u,v}}
+async function fcPoint(){const p=L.pos;if(!p)return;const now=Date.now(),moved=FC.ptPos?Math.hypot(p[0]-FC.ptPos[0],(p[1]-FC.ptPos[1])*0.55):1;
+ if(now-FC.ptT<15*60000&&moved<0.05)return;FC.ptT=now;FC.ptPos=[p[0],p[1]];const la=p[0].toFixed(3),lo=p[1].toFixed(3);
+ await Promise.all(FC_MODELS.map(async m=>{try{const h=(await fcFetch(m[0],la,lo,1))[0];const ok=h&&h.wind_speed_10m&&h.wind_speed_10m.some(v=>v!=null);FC.cover[m[0]]=!!ok;if(ok)FC.pt[m[0]]=h;else delete FC.pt[m[0]]}catch(e){FC.cover[m[0]]=false;delete FC.pt[m[0]]}}));fcOnDraw();
+ $('fcInfo').textContent=Object.keys(FC.pt).length?'uppdaterad '+new Date().toLocaleTimeString('sv-SE',{hour:'2-digit',minute:'2-digit'}):'ingen kontakt med prognostjänsten';fcScore()}
+function fcScore(){const now=Date.now(),bins={};
+ for(const t of MAP.track){if(t[2]==null||t[3]==null||!t[6]||now-t[6]>3*3600000)continue;const k=Math.floor(t[6]/600000),w=uv(t[2],t[3]/1.05);(bins[k]=bins[k]||[0,0,0]);bins[k][0]+=w[0];bins[k][1]+=w[1];bins[k][2]++}
+ const B=Object.entries(bins).filter(b=>b[1][2]>=20).map(([k,b])=>({k:+k,t:(+k+0.5)*600,u:b[0]/b[2],v:b[1]/b[2]}));
+ const curK=Math.floor(now/600000);FC.rank=[];let dirty=false;
+ for(const m of FC_MODELS){const id=m[0],h=FC.pt[id];if(!h)continue;let se=0,ss=0,ds=0,dd=0,n=0;const L2=FC.long[id]=FC.long[id]||{};
+  for(const b of B){const f=fcAt(h,b.t);if(!f)continue;const e2=(f.u-b.u)**2+(f.v-b.v)**2,ms=Math.hypot(b.u,b.v),md=((Math.atan2(-b.u,-b.v)/D2R)+360)%360,de=((md-f.d+540)%360)-180;
+   se+=e2;ss+=ms;ds+=ms-f.s;dd+=de;n++;
+   if(b.k<curK&&!L2[b.k]){L2[b.k]=[Math.round(Math.sqrt(e2)*10)/10,Math.round(ms*10)/10];dirty=true}}
+  const ks=Object.keys(L2);if(ks.length>3000)ks.sort().slice(0,ks.length-3000).forEach(k=>delete L2[k]);
+  let le=0,lm=0,ln=0;for(const k in L2){le+=L2[k][0]**2;lm+=L2[k][1];ln++}
+  const r={id,n,ln,on:FC.on.includes(id)};
+  if(n>=3){r.err=Math.sqrt(se/n);r.rel=r.err/Math.max(ss/n,3);r.ds=ds/n;r.dd=dd/n}
+  if(ln>=3){r.lrel=Math.sqrt(le/ln)/Math.max(lm/ln,3);r.lh=Math.round(ln/6)}
+  if(r.err!==undefined||r.lrel!==undefined)FC.rank.push(r)}
+ if(dirty){try{localStorage.setItem('fcLong',JSON.stringify(FC.long))}catch(e){}}
+ FC.rank.sort((a,b)=>(a.rel??a.lrel??9)-(b.rel??b.lrel??9));
+ const best=FC.rank.find(r=>r.on&&r.rel!==undefined)||FC.rank.find(r=>r.on&&r.lrel!==undefined);const nb=best?best.id:null;
+ if(nb!==FC.best){FC.best=nb;if(FC.sel==='auto'){FC.gridKey='';fcGrid()}}fcRankDraw()}
+function fcRankDraw(){if(!FC.rank.length)return;const sel=fcModel();
+ $('fcRank').innerHTML=FC.rank.map(r=>`<tr style="${r.id===sel?'color:var(--cal);font-weight:600':''}${r.on?'':';opacity:.45'}"><td>${r.id===FC.best?'★ ':''}${fcName(r.id)}</td><td><b style="font-size:20px">${fcGrade(r.rel)}</b> ${r.rel!==undefined?Math.round(r.rel*100)+' %':''}</td><td><b style="font-size:20px">${fcGrade(r.lrel)}</b> ${r.lh!==undefined?r.lh+' h':''}</td><td>${r.dd!==undefined?(r.dd>0?'+':'')+r.dd.toFixed(0)+'°':'–'}</td><td>${r.ds!==undefined?(r.ds>0?'+':'')+r.ds.toFixed(1)+' kn':'–'}</td></tr>`).join('')}
+let fcGridTimer=null;function fcGridSoon(){clearTimeout(fcGridTimer);fcGridTimer=setTimeout(fcGrid,900)}
+async function fcGrid(){if(tab!=='map'||!MAP.c)return;const box=$('mapBox'),W=box.clientWidth,H2=box.clientHeight,z=MAP.z,[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z);
+ const a=px2ll(cx-W/2,cy-H2/2,z),b=px2ll(cx+W/2,cy+H2/2,z),id=fcModel(),key=id+[a[0],a[1],b[0],b[1]].map(v=>v.toFixed(2)).join(',');
+ if(key===FC.gridKey&&Date.now()-FC.gridT<30*60000)return;FC.gridKey=key;FC.gridT=Date.now();
+ const nx=6,ny=Math.max(3,Math.round(6*H2/W)),la=[],lo=[];for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const q=px2ll(cx-W/2+(i+0.5)*W/nx,cy-H2/2+(j+0.5)*H2/ny,z);la.push(q[0].toFixed(3));lo.push(q[1].toFixed(3))}
+ try{const hs=await fcFetch(id,la.join(','),lo.join(','),0);FC.grid={id,pts:hs.map((h,i)=>({la:+la[i],lo:+lo[i],h}))};drawMap()}catch(e){FC.grid=null}}
+function fcDraw(c,P){if(!FC.grid)return;const t=Date.now()/1000+FC.h*3600;c.font='11px system-ui';
+ for(const g of FC.grid.pts){const f=fcAt(g.h,t);if(!f)continue;const q=P(g.la,g.lo),len=12+Math.min(f.s,30)*1.6;
+  arrow(0,c,q,(f.d+180)%360,len,'#fff',5);arrow(0,c,q,(f.d+180)%360,len,twsCol(f.s),2);c.fillStyle='#fff';c.fillText(f.s.toFixed(0),q[0]-14,q[1]+14);c.fillStyle='#222';c.fillText(f.s.toFixed(0),q[0]-15,q[1]+13)}}
+function fcNowText(){const id=fcModel(),h=FC.pt[id],f=h&&fcAt(h,Date.now()/1000+FC.h*3600);const tw=L.tw;
+ $('fcNow').textContent=f?fcName(id)+': '+deg(f.d)+' '+f.s.toFixed(1)+' kn'+(tw&&tw.dS!==undefined&&!FC.h?' · uppmätt '+deg(tw.dS)+' '+(tw.sS/1.05).toFixed(1)+' kn':''):''}
+setInterval(()=>{fcPoint();fcScore();if(tab==='map')fcGrid()},60000);
+
+// ---- Fråga AI ----
+const AI_SYS=`Du är seglingsanalytiker i en NMEA 2000-kalibrator ombord på en segelbåt. Användaren läser på en surfplatta i sittbrunnen, ofta under segling.
+Svara på svenska, kort och konkret: först svaret i en eller två meningar, sedan högst några punkter. Ingen markdown-rubrik, inga tabeller.
+Bygg svaren på datan i <data>. Hitta inte på värden. Saknas data eller är den för tunn (få minuter, få slag, gammal data), säg det och säg vad som behöver seglas eller mätas.
+Ordlista: c = kalibrerat värde, r = rått värde från givaren, a = ålder i ms (över 3000 = inaktuellt), suffix S = utjämnat. tw = sann vind (s/sr = TWS kal/rå, a/ar = TWA kal/rå, dS = TWD, vmgS = VMG, upA/upS och dnA/dnS = mål-TWA/fart kryss och läns från polaren, perf = % av polaren, shift = vindskift mot 15-minutersmedel, lift = lyft/ras på bogen). aws/awa = skenbar vind, stw = fart genom vattnet, hdg = kurs, dep = djup, heel = krängning, sog/cog = GPS. stats innehåller kalibreringsförslag (sug), statistik per kurs (bins), TWD per bog (dP/dS, jump), RSW-jämförelse (rsw: tdPct = TWS-skillnad kryss mot läns), slag/gippar (man), passet (sess). cfg = sparade kalibreringar (awaOffset, awaCorr, aws-faktorer per vinkel, stwFactor, heel-tabell, hdgOffset, dev per 45°). prognos = högupplösta kustmodeller med betyg A–E (relativt vektorfel) för senaste 3 h och för alla sparade pass; riktnings- och styrkefel = uppmätt minus prognos. Vid kustsegling: tänk på sjöbris, landeffekter och att en modell kan vara bra i en vindriktning och sämre i en annan. current = beräknad ström (GPS minus fart genom vattnet, inkluderar avdrift). hist = senaste 10 min var 5:e sekund [TWS rå, TWS kal, |TWA|].
+Kalibreringsmetod: sann vind ska inte ändras med kursen. Ordning: kompass, logg, krängning, AWA-nolla, TWA (TWD-hopp vid slag), TWS (kryss mot läns). Rekommendera nästa steg när det passar. Ge aldrig råd som äventyrar säkerheten.`;
+let aiMsgs=[];
+const AI_CHIPS=['Hur bra är kalibreringen nu?','Vad ska jag kalibrera härnäst?','Varför skiljer TWS mellan kryss och läns?','Litar jag på RSW:n?','Sammanfatta passet','Seglar jag på polaren?'];
+$('aiChips').innerHTML=AI_CHIPS.map(c=>`<button>${c}</button>`).join('');
+$('aiChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('aiQ').value=b.textContent;aiAsk()});
+try{$('aiKey').value=localStorage.getItem('aiKey')||'';const m=localStorage.getItem('aiModel');if(m)$('aiModel').value=m}catch(e){}
+function aiSaveKey(){try{localStorage.setItem('aiKey',$('aiKey').value.trim());toast('Nyckel sparad i surfplattan')}catch(e){toast('Kunde inte spara')}}
+function aiAdd(cls,txt){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;$('aiLog').appendChild(d);$('aiLog').scrollTop=1e9;return d}
+function aiClear(){aiMsgs=[];$('aiLog').innerHTML='';aiAdd('a','Ny konversation. Vad vill du veta?')}
+function aiData(){const hist=H.filter((_,i)=>i%10===0).map(r=>r.map(v=>v===undefined?null:Math.round(v*10)/10));
+ let d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,current:CUR?{satterMot:Math.round(CUR.set),kn:Math.round(CUR.d*100)/100}:null,prognos:{vald:fcName(fcModel()),betyg:FC.rank.map(r=>({modell:fcName(r.id),paslagen:r.on,betyg3h:fcGrade(r.rel),relFel3h:r.rel!==undefined?Math.round(r.rel*100):null,betygAllaPass:fcGrade(r.lrel),timmarAllaPass:r.lh??0,riktningsfel:r.dd!==undefined?Math.round(r.dd):null,styrkefel:r.ds!==undefined?Math.round(r.ds*10)/10:null}))},stats:S,polar:P,cfg:C,hist});
+ if(d.length>60000)d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,stats:S,cfg:C,hist,polar:'utelämnad (för stor)'});return d}
+async function aiAsk(){const q=$('aiQ').value.trim();if(!q)return;
+ let key='';try{key=localStorage.getItem('aiKey')||''}catch(e){}
+ if(!key){aiAdd('e','Lägg in en API-nyckel under AI-inställningar först.');$('aiCfg').style.display='block';return}
+ if(!P){try{P=await getJ('/api/polar')}catch(e){}}
+ aiAdd('u',q);$('aiQ').value='';const w=aiAdd('a','Tänker…');$('aiSend').disabled=true;
+ const msgs=aiMsgs.concat([{role:'user',content:'<data>'+aiData()+'</data>\n\n'+q}]);
+ try{const r=await netFetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+   body:JSON.stringify({model:$('aiModel').value,max_tokens:900,system:AI_SYS,messages:msgs})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){w.className='msg e';w.textContent=r.status===401?'Fel API-nyckel.':r.status===429?'För många frågor, vänta en stund.':'Fel '+r.status+': '+(j.error&&j.error.message||'okänt');return}
+  const txt=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n').trim()||'(tomt svar)';
+  w.textContent=txt;
+  aiMsgs.push({role:'user',content:q},{role:'assistant',content:txt});if(aiMsgs.length>12)aiMsgs=aiMsgs.slice(-12);
+ }catch(e){w.className='msg e';w.textContent='Ingen kontakt med AI-tjänsten. Surfplattan behöver internet – anslut kalibratorn till båtens WiFi eller använd mobildata.'}
+ finally{$('aiSend').disabled=false}}
+$('aiQ').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiAsk()}});
+theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
+</script></body></html>
+)rawliteral";
