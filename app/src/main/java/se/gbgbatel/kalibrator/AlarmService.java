@@ -72,6 +72,7 @@ public class AlarmService extends Service {
         try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) { }
         try { if (wfl != null && wfl.isHeld()) wfl.release(); } catch (Exception ignored) { }
         getSystemService(NotificationManager.class).cancel(ID_ALARM);
+        Recorder.get(this).close();
         super.onDestroy();
     }
 
@@ -89,7 +90,10 @@ public class AlarmService extends Service {
                     if (lostShown) { nm.cancel(ID_LOST); lostShown = false; }
                     try {
                         JSONObject o = new JSONObject(r.text());
-                        JSONObject al = o.optJSONObject("alarm");
+                        long tnow = System.currentTimeMillis();
+                        Recorder rec = Recorder.get(this);
+                        if (rec.wanted(tnow) && !o.optString("fw").equals("demo")) rec.add(o, tnow); else rec.close();
+                        JSONObject al = alarmOn() ? o.optJSONObject("alarm") : null;
                         StringBuilder msg = new StringBuilder();
                         if (al != null && al.optBoolean("depOn")) {
                             JSONObject d = o.optJSONObject("dep");
@@ -111,13 +115,28 @@ public class AlarmService extends Service {
                             lastAlarm = 0;
                         }
                     } catch (Exception ignored) { }
-                } else if (!lostShown && System.currentTimeMillis() - lastOk > 60000 && !MainActivity.visible) {
+                } else {
+                    Recorder.get(this).tick(System.currentTimeMillis());
+                }
+                if (r.code != 200 && alarmOn() && !lostShown && System.currentTimeMillis() - lastOk > 60000 && !MainActivity.visible) {
                     nm.notify(ID_LOST, note(CH_RUN, "Ingen kontakt med kalibratorn", "Larmen bevakas inte just nu", false));
                     lostShown = true;
                 }
             }
-            try { Thread.sleep(2000); } catch (InterruptedException ignored) { }
+            updateNote();
+            if (!alarmOn() && !Recorder.get(this).needsService()) { Recorder.get(this).close(); stopSelf(); running = false; break; }
+            try { Thread.sleep(1000); } catch (InterruptedException ignored) { }
         }
+    }
+
+    private boolean alarmOn() { return getSharedPreferences("app", MODE_PRIVATE).getBoolean("alarm", true); }
+
+    private String lastNote = "";
+    private void updateNote() {
+        boolean recActive = !Recorder.get(this).currentName().isEmpty();
+        String t = recActive ? "Loggar turen" : alarmOn() ? "Bevakar larm" : "Väntar på loggning";
+        String x = (alarmOn() ? "Grunt- och vindlarm" : "Larm avstängda") + (recActive ? " · " + Recorder.get(this).currentName() : "");
+        if (!(t + x).equals(lastNote)) { lastNote = t + x; getSystemService(NotificationManager.class).notify(ID_RUN, note(CH_RUN, t, x, false)); }
     }
 
     private Notification note(String ch, String title, String text, boolean alarm) {

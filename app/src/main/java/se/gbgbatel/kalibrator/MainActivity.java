@@ -166,7 +166,7 @@ public class MainActivity extends Activity {
         ui.post(() -> {
             web.clearHistory();
             web.loadUrl(b + "/");
-            if (prefs.getBoolean("alarm", true)) startAlarm();
+            if (prefs.getBoolean("alarm", true) || Recorder.get(this).needsService()) startAlarm();
         });
     }
 
@@ -283,6 +283,19 @@ public class MainActivity extends Activity {
         public void menu() { ui.post(MainActivity.this::showMenu); }
 
         @JavascriptInterface
+        public String recState() { return Recorder.get(MainActivity.this).state().toString(); }
+
+        @JavascriptInterface
+        public String recSet(String json) {
+            try { Recorder.get(MainActivity.this).set(new JSONObject(json)); } catch (Exception ignored) { }
+            ui.post(MainActivity.this::startAlarm);
+            return recState();
+        }
+
+        @JavascriptInterface
+        public void kolv() { ui.post(() -> startActivity(new Intent(MainActivity.this, KolvActivity.class))); }
+
+        @JavascriptInterface
         public void demo() { ui.post(MainActivity.this::startDemo); }
     }
 
@@ -356,12 +369,13 @@ public class MainActivity extends Activity {
                 "Rensa sparade sjökort (" + net.tileCount() + " bitar, " + mb + " MB)",
                 "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej"),
                 "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)",
-                "Demoläge (simulerad båt)"
+                "Demoläge (simulerad båt)",
+                "Kölvatten – turer och analys"
         };
         new AlertDialog.Builder(this).setTitle("Kalibrator-appen").setItems(items, (d, w) -> {
             if (w == 0) {
                 prefs.edit().putBoolean("alarm", !al).apply();
-                if (al) stopService(new Intent(this, AlarmService.class)); else startAlarm();
+                startAlarm();
             } else if (w == 1) {
                 search();
             } else if (w == 2) {
@@ -381,6 +395,8 @@ public class MainActivity extends Activity {
                 checkFirmware();
             } else if (w == 6) {
                 startDemo();
+            } else if (w == 7) {
+                startActivity(new Intent(this, KolvActivity.class));
             }
         }).show();
     }

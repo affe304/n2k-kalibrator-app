@@ -26,6 +26,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".KolvActivity"
+            android:exported="false"
+            android:process=":kolv"
+            android:label="Kölvatten"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
         <service
             android:name=".AlarmService"
             android:exported="false"
