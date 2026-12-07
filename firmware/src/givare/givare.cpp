@@ -1,10 +1,10 @@
-// ESP B – givarbussen. Lyssnar bara, även i hårdvaran (skickar inte ens ACK – helt osynlig) och skickar alla meddelanden
-// över serieporten till ESP A, som kalibrerar och skickar ut på plotterbussen.
-// Ansluter som klient till ESP A:s WiFi "N2K-Kalibrator" för uppdatering över WiFi (kalibrator-givare).
+// ESP RX – givarbussen. Lyssnar bara, även i hårdvaran (skickar inte ens ACK – helt osynlig) och skickar alla meddelanden
+// över serieporten till ESP TX/RX, som kalibrerar och skickar ut på plotterbussen.
+// Ansluter som klient till ESP TX/RX:s WiFi "N2K-Kalibrator" för uppdatering över WiFi (kalibrator-givare).
 //
-// Kopplingar (ESP B):  CAN-kort CTX -> GPIO17, CRX -> GPIO16
-//                      GPIO25 (TX) -> ESP A GPIO26 (RX)
-//                      GPIO26 (RX) <- ESP A GPIO25 (TX)   (används inte ännu, men dra den)
+// Kopplingar (ESP RX):  CAN-kort CTX -> GPIO17, CRX -> GPIO16
+//                      GPIO25 (TX) -> ESP TX/RX GPIO26 (RX)
+//                      GPIO26 (RX) <- ESP TX/RX GPIO25 (TX)   (används inte ännu, men dra den)
 //                      CTX behöver inte kopplas – kortet sänder aldrig.
 //                      GND <-> GND
 #include <Arduino.h>
@@ -23,7 +23,7 @@ static Preferences prefs;
 
 static const char *AP_SSID = "N2K-Kalibrator";
 static const char *AP_PASS_DEFAULT = "segla1234";
-static String apPass;          // sparat lösenord (skickas hit från ESP A när det byts)
+static String apPass;          // sparat lösenord (skickas hit från ESP TX/RX när det byts)
 static bool tryDefault = false; // växlar mellan sparat och fabrikslösenord om anslutningen inte lyckas
 
 tNMEA2000_esp32 Bus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
@@ -115,7 +115,7 @@ void loop() {
   Bus.ParseMessages();
   static uint32_t hb = 0;
   if (!MODULE_CAN->MOD.B.LOM) canHwListenOnly(true);   // om biblioteket startat om styrenheten
-  if (millis() - hb > 1000) {          // livstecken så att ESP A vet att länken finns
+  if (millis() - hb > 1000) {          // livstecken så att ESP TX/RX vet att länken finns
     hb = millis();
     uint8_t hbp[20] = {0}; int hl = 4;
     if (WiFi.status() == WL_CONNECTED) { IPAddress ip = WiFi.localIP(); for (int i = 0; i < 4; i++) hbp[i] = ip[i]; }

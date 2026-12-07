@@ -11,7 +11,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
-/** Firmware som följer med appen (byggs av GitHub tillsammans med appen) och uppladdning till ESP A och B. */
+/** Firmware som följer med appen (byggs av GitHub tillsammans med appen) och uppladdning till ESP TX/RX och ESP RX. */
 public class Updater {
     public interface Progress { void on(int percent); }
 

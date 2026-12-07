@@ -53,7 +53,7 @@ const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 0};
 
 WebServer web(80);
 
-// Lägen: bara lyssna (skickar inget på bussen) och delad buss via ESP B på serieporten
+// Lägen: bara lyssna (skickar inget på bussen) och delad buss via ESP RX på serieporten
 bool listenOnly = false, listenPref = false, busOpen = false;
 #if defined(LINK_RX) && defined(LINK_TX)
 #define HAS_LINK 1
@@ -61,7 +61,7 @@ bool listenOnly = false, listenPref = false, busOpen = false;
 #define HAS_LINK 0
 #endif
 uint32_t linkT = 0, linkMsgs = 0;
-char bIp[16] = "", bVer[16] = "";   // ESP B:s adress och version (från livstecknet)
+char bIp[16] = "", bVer[16] = "";   // ESP RX:s adress och version (från livstecknet)
 #ifndef FW_VER
 #define FW_VER "dev"
 #endif
@@ -111,7 +111,7 @@ static bool isManagementPGN(unsigned long p) {
   return false;
 }
 static void passthrough(const tN2kMsg &m) {
-  // Bara när givarna sitter på en egen buss (MCP2515 eller ESP B) ska övrig data skickas vidare
+  // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
   if (listenOnly || !busOpen || !splitActive()) return;
   if (m.Destination != 0xFF || isManagementPGN(m.PGN)) return;
   tN2kMsg copy = m; if (MainBus.SendMsg(copy)) live.pass++;
@@ -279,7 +279,7 @@ void onMainMsg(const tN2kMsg &m) {
   }
 }
 
-// ---------- Länk från ESP B (givarbussen) över serieport ----------
+// ---------- Länk från ESP RX (givarbussen) över serieport ----------
 // Ram: A5 5A | PGN (3 byte LE) | källa | prio | reserv | längd (2 byte LE) | data | XOR-summa över huvud och data
 #if HAS_LINK
 static void linkPoll() {
@@ -445,7 +445,7 @@ void handleWifi() {
 }
 
 
-// Byt lösenord på kalibratorns WiFi. ESP B får det nya lösenordet först (över WiFi), sedan startar A om.
+// Byt lösenord på kalibratorns WiFi. ESP RX får det nya lösenordet först (över WiFi), sedan startar A om.
 void handleApPass() {
   JsonDocument d;
   if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
@@ -546,11 +546,11 @@ void setup() {
   prefs.end();
 
 #if HAS_LINK
-  // Är ESP B (givarbussen) ansluten? Då sitter plottern bara på vår buss och vi måste skicka,
+  // Är ESP RX (givarbussen) ansluten? Då sitter plottern bara på vår buss och vi måste skicka,
   // så "bara lyssna" gäller bara när kalibratorn sitter ensam på en odelad buss.
   Serial2.setRxBufferSize(4096);
   Serial2.begin(921600, SERIAL_8N1, LINK_RX, LINK_TX);
-  gpio_pullup_en((gpio_num_t)LINK_RX);   // håll ingången stilla när ESP B inte är inkopplad
+  gpio_pullup_en((gpio_num_t)LINK_RX);   // håll ingången stilla när ESP RX inte är inkopplad
   for (uint32_t t0 = millis(); millis() - t0 < 3500 && !linkT; ) { linkPoll(); delay(5); }
   if (linkT) listenOnly = false;
 #endif
@@ -604,7 +604,7 @@ void loop() {
   ArduinoOTA.handle();
 #if HAS_LINK
   linkPoll();
-  if (listenOnly && linkT && millis() > 10000) ESP.restart();   // ESP B kopplades in: starta om som sändande nod
+  if (listenOnly && linkT && millis() > 10000) ESP.restart();   // ESP RX kopplades in: starta om som sändande nod
 #endif
 
   static uint32_t t10 = 0, t1 = 0, tPol = 0;

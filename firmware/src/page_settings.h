@@ -93,7 +93,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 
 <div class="card"><h2>Läge</h2>
  <label><input type="checkbox" id="listenOnly"> Bara lyssna – skickar inget på bussen</label>
- <p class="hint">För en ensam kalibrator på den vanliga, odelade bussen. Den syns inte för plottern och påverkar inget, men du ser kalibrerade värden, statistik och kalibreringsförslag i appen. När ESP B på givarbussen är ansluten gäller inte läget: då är plottern beroende av kalibratorn, så den skickar alltid.</p>
+ <p class="hint">För en ensam kalibrator på den vanliga, odelade bussen. Den syns inte för plottern och påverkar inget, men du ser kalibrerade värden, statistik och kalibreringsförslag i appen. När ESP RX på givarbussen är ansluten gäller inte läget: då är plottern beroende av kalibratorn, så den skickar alltid.</p>
  <p class="hint" id="linkSt"></p>
  <button onclick="saveMode()">Spara och starta om</button>
 </div>
@@ -102,7 +102,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <p id="apInfo" style="margin:4px 0 8px;opacity:.8"></p>
  <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <button onclick="saveApPass()">Byt och starta om</button>
- <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP B får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
+ <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
 </div>
 <div class="card"><h2>Båtens WiFi</h2>
  <label>Nätverksnamn<input type="text" id="staSsid" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
@@ -180,13 +180,13 @@ async function saveMode(){
  $('msg').textContent='Startar om…';setTimeout(()=>location.reload(),6000);
 }
 async function loadMode(){try{const l=await (await fetch('/api/live')).json();$('listenOnly').checked=!!l.listen;
- $('linkSt').textContent=l.dual?'Delad buss via MCP2515.':l.link?'ESP B (givarbussen) är ansluten – delad buss aktiv, '+l.linkMsgs+' meddelanden mottagna.'+(l.listen?' Bara lyssna gäller inte nu.':''):'Ingen ESP B ansluten – kör på en buss.'}catch(e){}}
+ $('linkSt').textContent=l.dual?'Delad buss via MCP2515.':l.link?'ESP RX (givarbussen) är ansluten – delad buss aktiv, '+l.linkMsgs+' meddelanden mottagna.'+(l.listen?' Bara lyssna gäller inte nu.':''):'Ingen ESP RX ansluten – kör på en buss.'}catch(e){}}
 async function saveApPass(){
  const p=$('apPass').value;
  if(p.length<8||p.length>63){alert('Lösenordet måste ha 8–63 tecken');return;}
  if(!confirm('Byta lösenord på N2K-Kalibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
  const r=await fetch('/api/appass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:p})}).then(r=>r.json()).catch(()=>null);
- alert(r&&r.ok?('Bytt. '+(r.b?'ESP B fick också det nya lösenordet.':'ESP B var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
+ alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
 }
 async function saveWifi(){
  if(!confirm('Spara WiFi och starta om kalibratorn?'))return;
