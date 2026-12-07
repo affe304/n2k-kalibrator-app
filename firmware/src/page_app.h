@@ -234,6 +234,51 @@ function drawTiles(){TILES.forEach(t=>{const e=$('T'+t.id);e.children[1].textCon
 function focusTile(id){focusId=id;$('focus').style.display=id?'flex':'none';drawTiles()}
 
 // ---- Data ----
+// ---------------- Demoläge: simulerad båt utanför Vinga, inga data från kalibratorn ----------------
+const DEMO=/[?&]demo/.test(location.search);
+if(DEMO){
+ const DR=Math.PI/180;
+ const T0=Date.now(),rnd=(v,d)=>Math.round(v*10**d)/10**d,nz=a=>(Math.random()-.5)*a,w180=a=>((a+540)%360)-180,w360=a=>(a%360+360)%360;
+ const pol=(tws,twa)=>{const a=Math.abs(twa),k=Math.min(1,Math.sqrt(tws/12));if(a<30)return 0;const b=a<45?4.2+(a-30)*.12:a<100?6.0+(a-45)*.015:a<140?6.8:6.8-(a-140)*.02;return rnd(b*k*(tws<4?tws/4:1),2)};
+ const B={lat:57.632,lon:11.712,t:Date.now(),leg:0,legT:0};
+ const LEGS=[42,-42,42,-42,150,-150];
+ const ais=[{m:265123450,n:'SKAGERACK',cl:'A',la:57.66,lo:11.62,c:200,s:13.5},{m:265777120,n:'STENA DANICA',cl:'A',la:57.60,lo:11.60,c:35,s:17.2},
+  {m:265551230,n:'LADY B',cl:'B',la:57.625,lo:11.74,c:300,s:6.1},{m:265998812,n:'ZEPHYR',cl:'B',la:57.645,lo:11.70,c:250,s:5.4},{m:265400002,n:'',cl:'B',la:57.615,lo:11.68,c:80,s:4.2}];
+ let live={},hdgS=0;
+ const step=()=>{const now=Date.now(),dt=Math.min(2,(now-B.t)/1000);B.t=now;const t=(now-T0)/1000;
+  if(t-B.legT>200){B.legT=t;B.leg=(B.leg+1)%LEGS.length}
+  const twd=w360(220+12*Math.sin(t/420)+nz(3)),tws=Math.max(3,12+3.5*Math.sin(t/260)+nz(1.2));
+  const twa=LEGS[B.leg]+nz(4),hdg=w360(twd-twa);
+  const stw=Math.max(0.5,pol(tws,twa)*0.97+nz(.15));
+  const ar=twa*DR,ax=tws*Math.cos(ar)+stw,ay=tws*Math.sin(ar),aws=Math.hypot(ax,ay),awa=Math.atan2(ay,ax)/DR;
+  const cs=0.45,cd=30,hr=hdg*DR,cr=cd*DR,vn=stw*Math.cos(hr)+cs*Math.cos(cr),ve=stw*Math.sin(hr)+cs*Math.sin(cr);
+  const sog=Math.hypot(vn,ve),cog=w360(Math.atan2(ve,vn)/DR);
+  B.lat+=vn*dt/3600/60;B.lon+=ve*dt/3600/60/Math.cos(B.lat*DR);
+  for(const a of ais){a.la+=a.s*Math.cos(a.c*DR)*dt/216000;a.lo+=a.s*Math.sin(a.c*DR)*dt/216000/Math.cos(a.la*DR)}
+  const heel=Math.abs(twa)<100?-Math.sign(twa)*Math.min(28,tws*1.5):-Math.sign(twa)*3;
+  const dep=9+5*Math.sin(t/90)+nz(.3),vmg=stw*Math.cos(ar),tgt=pol(tws,twa);
+  const V=(c,r,s)=>({r:rnd(r,2),c:rnd(c,2),s:s,a:100});
+  live={awa:V(awa,awa-2.5,10),aws:V(aws,aws/0.92,10),stw:V(stw,stw/1.06,20),hdg:V(hdg,w360(hdg+1.5),30),dep:V(dep,dep-0.4,35),heel:V(heel,heel,20),
+   sog:V(sog,sog,40),cog:V(cog,cog,40),var:6,
+   tw:{sr:rnd(tws*1.04,1),ar:Math.round(twa+2),s:rnd(tws,1),a:Math.round(twa),d:Math.round(twd),vmg:rnd(vmg,2),sS:rnd(tws,1),aS:Math.round(twa),dS:Math.round(twd),stwS:rnd(stw,2),vmgS:rnd(vmg,2),
+    pol:tgt,perf:tgt?Math.round(100*stw/tgt):0,upA:42,upS:pol(tws,42),dnA:150,dnS:pol(tws,150),shift:Math.round(12*Math.sin(t/420)),lift:Math.round(12*Math.sin(t/420))*Math.sign(twa)},
+   rsw:{s:rnd(tws*1.1,1),src:50,a:Math.round(twa)},sendTrue:false,enWind:true,awsF:0.92,heelF:1.0,alarm:{},swing:false,tx:Math.round(t*40),pass:Math.round(t*120),
+   pos:[rnd(B.lat,6),rnd(B.lon,6)],addr:'demo',fw:'demo',link:false,listenEff:false};
+ };
+ const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180];return{tws:tw,twa:ta,v:tw.map(s=>ta.map(a=>pol(s,a)))}};
+ const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
+  hdgOffset:-1.5,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false};
+ const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
+ setInterval(step,500);step();
+ const realFetch=window.fetch.bind(window);
+ window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
+  let j={ok:true};
+  if(s.startsWith('/api/live'))j=live;else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
+  else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
+  else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
+  else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
+  return Promise.resolve(new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}}))};
+}
 async function getJ(u){const r=await fetch(u,{cache:'no-store'});return r.json()}
 async function pollLive(){
  try{L=await getJ('/api/live')}catch(e){$('stat').textContent='ingen kontakt';return}
@@ -241,7 +286,7 @@ async function pollLive(){
  const a=g(L,'tw','aS');$('mode').textContent=a===undefined?'–':Math.abs(a)<70?'Kryss':Math.abs(a)>120?'Läns':'Slör';
  const lf=g(L,'tw','lift'),lp=$('liftp');
  if(lf!==undefined&&Math.abs(lf)>=2){lp.style.display='';lp.className='pill '+(lf>0?'lift':'ras');lp.textContent=(lf>0?'Lyft ':'Ras ')+Math.abs(lf)+'°'}else lp.style.display='none';
- $('stat').textContent=(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
+ $('stat').textContent=(DEMO?'DEMO · simulerad båt · ':'')+(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
  // larm
  const al=L.alarm||{},msgs=[];if(al.depOn)msgs.push('GRUNT '+f(L.dep.c,1)+' m');if(al.twsOn)msgs.push('HÅRD VIND '+f(L.tw.sS,1)+' kn');
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();

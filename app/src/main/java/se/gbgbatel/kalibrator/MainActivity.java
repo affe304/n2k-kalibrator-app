@@ -124,7 +124,8 @@ public class MainActivity extends Activity {
                 + "align-items:center;justify-content:center;height:90vh;text-align:center;margin:0'>"
                 + "<div style='font-size:28px;margin-bottom:14px'>Kalibrator</div>"
                 + "<div style='font-size:18px;color:#8aa0b6;max-width:520px;padding:0 20px'>" + msg + "</div>"
-                + "<button onclick='NativeNet.menu()' style='margin-top:26px;font-size:17px;padding:12px 20px;border:0;border-radius:10px;background:#1b3149;color:#e8eef4'>Meny</button>"
+                + "<div><button onclick='NativeNet.menu()' style='margin:26px 6px 0;font-size:17px;padding:12px 20px;border:0;border-radius:10px;background:#1b3149;color:#e8eef4'>Meny</button>"
+                + "<button onclick='NativeNet.demo()' style='margin:26px 6px 0;font-size:17px;padding:12px 20px;border:0;border-radius:10px;background:#1b3149;color:#e8eef4'>Prova demoläge</button></div>"
                 + "</body></html>";
         web.loadDataWithBaseURL("about:blank", html, "text/html", "utf-8", null);
     }
@@ -280,6 +281,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void menu() { ui.post(MainActivity.this::showMenu); }
+
+        @JavascriptInterface
+        public void demo() { ui.post(MainActivity.this::startDemo); }
     }
 
     // ---------------- Uppdatera ESP A och B med firmware som följer med appen ----------------
@@ -333,6 +337,15 @@ public class MainActivity extends Activity {
 
     private void info(String msg) { new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show(); }
 
+    // ---------------- Demoläge: appen körs med simulerad båt utan kalibrator ----------------
+    private void startDemo() {
+        searching = false;
+        base = null;
+        stopService(new Intent(this, AlarmService.class));
+        web.clearHistory();
+        web.loadUrl("file:///android_asset/app.html?demo=1");
+    }
+
     private void showMenu() {
         boolean al = prefs.getBoolean("alarm", true);
         String mb = String.format(Locale.ROOT, "%.1f", net.tileBytes() / 1048576.0);
@@ -342,7 +355,8 @@ public class MainActivity extends Activity {
                 "Ange adress manuellt",
                 "Rensa sparade sjökort (" + net.tileCount() + " bitar, " + mb + " MB)",
                 "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej"),
-                "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)"
+                "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)",
+                "Demoläge (simulerad båt)"
         };
         new AlertDialog.Builder(this).setTitle("Kalibrator-appen").setItems(items, (d, w) -> {
             if (w == 0) {
@@ -365,6 +379,8 @@ public class MainActivity extends Activity {
                 net.clearTiles();
             } else if (w == 5) {
                 checkFirmware();
+            } else if (w == 6) {
+                startDemo();
             }
         }).show();
     }

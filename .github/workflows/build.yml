@@ -31,6 +31,7 @@ jobs:
           cp firmware/.pio/build/devkit/firmware.bin app/src/main/assets/fw/devkit.bin
           cp firmware/.pio/build/givare/firmware.bin app/src/main/assets/fw/givare.bin
           echo "{\"ver\":\"${GITHUB_RUN_NUMBER}\"}" > app/src/main/assets/fw/fw.json
+          cp firmware/src/app.html app/src/main/assets/app.html
           cp app/src/main/assets/fw/devkit.bin firmware-espA-devkit.bin
           cp app/src/main/assets/fw/givare.bin firmware-espB-givare.bin
       - uses: gradle/actions/setup-gradle@v5
