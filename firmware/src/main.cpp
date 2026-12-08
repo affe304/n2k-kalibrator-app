@@ -1040,10 +1040,10 @@ void setup() {
 #endif
   loadCal();
   // Spår och filsystem tas först, sedan får loggen det som blir över.
-  // Lämna minst 160 kB till WiFi, webbserver och SD-kortet (v1.0.30-32 tog spåret efter loggen och WiFi svalt)
+  // Lämna minst 200 kB till WiFi, webbserver och SD-kortet (v1.0.30-32 tog spåret efter loggen och WiFi svalt)
   LittleFS.begin(true);
   trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
-  long room = ((long)ESP.getFreeHeap() - 160000L) / (long)sizeof(LogRec);
+  long room = ((long)ESP.getFreeHeap() - 200000L) / (long)sizeof(LogRec);
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
 
