@@ -732,9 +732,11 @@ function aisPick(x,y){if(!MAP.c||!AIS.list.length)return false;const z=MAP.z,box
  AIS.sel=best?best.m:null;aisCardDraw();drawMap();return!!best}
 
 // ---- Prognos: modellval efter verkligheten ----
-const FC_MODELS=[['metno_nordic','MET Nordic','1 km'],['dmi_harmonie_arome_europe','DMI Harmonie','2 km'],['icon_d2','ICON D2','2 km'],['knmi_harmonie_arome_europe','KNMI Harmonie','5,5 km']];
+const FC_MODELS=[['metno_nordic','MET Nordic','1 km'],['dmi_harmonie_arome_europe','DMI Harmonie','2 km'],['icon_d2','ICON D2','2 km'],['knmi_harmonie_arome_europe','KNMI Harmonie','5,5 km'],
+ ['icon_eu','ICON EU','7 km'],['ecmwf_ifs','ECMWF IFS HRES','9 km'],['ukmo_global_deterministic_10km','UK Met Office','10 km'],['meteofrance_arpege_europe','ARPEGE Europa','11 km'],
+ ['gfs_seamless','NOAA GFS','13 km'],['ecmwf_aifs025_single','ECMWF AIFS (AI)','25 km'],['gem_global','GEM Kanada','15 km']];
 const FC={sel:'auto',on:FC_MODELS.map(m=>m[0]),long:{},cover:{},pt:{},ptT:0,ptPos:null,grid:null,gridKey:'',gridT:0,h:0,rank:[],best:null};
-try{FC.sel=localStorage.getItem('fcSel')||'auto';const o=JSON.parse(localStorage.getItem('fcOn')||'null');if(o)FC.on=o;FC.long=JSON.parse(localStorage.getItem('fcLong')||'{}')}catch(e){}
+try{FC.sel=localStorage.getItem('fcSel')||'auto';const o=JSON.parse(localStorage.getItem('fcOn')||'null'),kn=JSON.parse(localStorage.getItem('fcKnown')||'null');if(o)FC.on=o.concat(kn?FC_MODELS.map(m=>m[0]).filter(id=>!kn.includes(id)&&!o.includes(id)):FC_MODELS.slice(4).map(m=>m[0]).filter(id=>!o.includes(id)));localStorage.setItem('fcKnown',JSON.stringify(FC_MODELS.map(m=>m[0])));FC.long=JSON.parse(localStorage.getItem('fcLong')||'{}')}catch(e){}
 function fcSelFill(){$('fcSel').innerHTML='<option value="auto">Auto – bäst betyg just nu</option>'+FC_MODELS.filter(m=>FC.on.includes(m[0])).map(m=>`<option value="${m[0]}">${m[1]} ${m[2]}</option>`).join('');if(FC.sel!=='auto'&&!FC.on.includes(FC.sel))FC.sel='auto';$('fcSel').value=FC.sel}
 function fcOnDraw(){$('fcOn').innerHTML=FC_MODELS.map(m=>`<button data-m="${m[0]}" style="${FC.on.includes(m[0])?'outline:2px solid var(--cal)':'opacity:.5'}">${m[1]} ${m[2]}${FC.cover[m[0]]===false?' · täcker ej här':''}</button>`).join('');
  $('fcOn').querySelectorAll('button').forEach(b=>b.onclick=()=>{const id=b.dataset.m;FC.on=FC.on.includes(id)?FC.on.filter(x=>x!==id):FC.on.concat(id);if(!FC.on.length)FC.on=[id];try{localStorage.setItem('fcOn',JSON.stringify(FC.on))}catch(e){}fcSelFill();fcOnDraw();fcScore();FC.gridKey='';fcGrid()})}
