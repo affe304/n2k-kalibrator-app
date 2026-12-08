@@ -47,7 +47,7 @@ using namespace core;
 
 static const char *AP_SSID = "N2K-Kalibrator";
 static const char *AP_PASS_DEFAULT = "segla1234";   // fabriksläge – byt under Inställningar
-static String apPass;
+static String apPass, staSsid;   // staSsid = båtens nät som är inlagt
 static const int LOG_RECORDS = 3600;   // 1 h vid 1 Hz (halveras automatiskt om minnet inte räcker)
 
 tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
@@ -528,6 +528,15 @@ void handleLive() {
   o["fw"] = FW_VER; o["bIp"] = bIp; o["bVer"] = bVer;
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
+  {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Kalibrator
+    JsonObject w = o["wifi"].to<JsonObject>();
+    wl_status_t st = WiFi.status();
+    w["ssid"] = staSsid;
+    w["on"] = st == WL_CONNECTED;
+    if (st == WL_CONNECTED) { w["ip"] = WiFi.localIP().toString(); w["rssi"] = WiFi.RSSI(); w["ch"] = WiFi.channel(); }
+    else if (staSsid.length()) w["err"] = st == WL_NO_SSID_AVAIL ? "hittar inte nätet" : st == WL_CONNECT_FAILED ? "fel lösenord?" : "ansluter…";
+    w["ap"] = AP_SSID; w["apIp"] = WiFi.softAPIP().toString(); w["apN"] = WiFi.softAPgetStationNum();
+  }
   JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes;
   sendJson(d);
 }
@@ -1014,6 +1023,7 @@ void setup() {
 
   SdLog::begin(MainBus.GetN2kSource());
   prefs.begin("wifi", true); String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", ""); prefs.end();
+  staSsid = ssid;
   WiFi.mode(ssid.length() ? WIFI_AP_STA : WIFI_AP);
   prefs.begin("wifi", true); apPass = prefs.getString("apPass", AP_PASS_DEFAULT); prefs.end();
   if (apPass.length() < 8) apPass = AP_PASS_DEFAULT;

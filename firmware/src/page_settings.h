@@ -129,11 +129,13 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <button onclick="showQR()">Visa QR-kod för att ansluta</button>
  <p class="hint">Andra telefoner och plattor skannar koden med kameran och ansluter direkt till N2K-Kalibrator. Visas bara när du själv är ansluten till N2K-Kalibrator.</p>
  <p id="apInfo" style="margin:12px 0 8px;opacity:.8"></p>
+ <p id="apNow" style="margin:0 0 8px;opacity:.8"></p>
  <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <button onclick="saveApPass()">Byt och starta om</button>
  <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
 </div>
 <div class="card"><h2>Båtens WiFi</h2>
+ <p id="staInfo" style="margin:0 0 10px;font-weight:600">–</p>
  <button id="scanBtn" style="display:none" onclick="NativeNet.scanWifi()">Skanna routerns QR-kod</button>
  <label>Nätverksnamn<input type="text" id="staSsid" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <label>Lösenord<input type="password" id="staPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
@@ -187,7 +189,8 @@ async function poll(){
   if(L.tmp)row('l-temp',[box('Givaren',L.tmp.r,1,'°C'),box('Kalibrerad',L.tmp.c,1,'°C','cal'),box('Källa',L.tmp.s,0,'')],L.tmp.a);
   row('l-heel',[box('Krängning',L.heel.c,1,'°'),box('Källa',L.heel.s,0,''),box('Variation',L.var,1,'°')],L.heel.a);
   $('bandNowTxt').textContent=L.bands&&L.band!==undefined?'Gäller nu: '+BNAME[L.band].toLowerCase()+' vind':'';
-  $('stat').textContent=(L.sta?L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
+  wifiShow(L.wifi);
+  $('stat').textContent=(L.sta?(L.wifi&&L.wifi.ssid?L.wifi.ssid+' ':'')+L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
  }catch(e){$('stat').textContent='ingen kontakt'}
 }
 
@@ -243,6 +246,15 @@ async function saveApPass(){
  if(!confirm('Byta lösenord på N2K-Kalibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
  const r=await fetch('/api/appass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:p})}).then(r=>r.json()).catch(()=>null);
  alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
+}
+function sig(r){return r>=-60?'stark':r>=-70?'bra':r>=-80?'svag':'mycket svag'}
+function wifiShow(w){
+ if(!w)return;
+ const e=$('staInfo');
+ if(w.on){e.textContent='✓ Ansluten till '+w.ssid+' · '+w.ip+' · signal '+sig(w.rssi)+' ('+w.rssi+' dBm, kanal '+w.ch+')';e.style.color='var(--ok,#3fb950)'}
+ else if(w.ssid){e.textContent='✕ Inte ansluten till '+w.ssid+' – '+(w.err||'');e.style.color='var(--bad,#f85149)'}
+ else{e.textContent='Inget båtnät inlagt. Kalibratorn har bara sitt eget nät.';e.style.color=''}
+ $('apNow').textContent='Eget nät '+w.ap+' ('+w.apIp+'): '+w.apN+' '+(w.apN==1?'enhet ansluten':'enheter anslutna');
 }
 async function saveWifi(){
  if(!confirm('Spara WiFi och starta om kalibratorn?'))return;

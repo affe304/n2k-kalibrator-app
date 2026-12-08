@@ -408,7 +408,7 @@ if(DEMO){
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
-  if(s.startsWith('/api/live'))j=live;else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
+  if(s.startsWith('/api/live'))j=Object.assign({sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2}},live);else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
@@ -425,7 +425,7 @@ async function pollLive(){
  const a=g(L,'tw','aS');$('mode').textContent=a===undefined?'–':Math.abs(a)<70?'Kryss':Math.abs(a)>120?'Läns':'Slör';
  const lf=g(L,'tw','lift'),lp=$('liftp');
  if(lf!==undefined&&Math.abs(lf)>=2){lp.style.display='';lp.className='pill '+(lf>0?'lift':'ras');lp.textContent=(lf>0?'Lyft ':'Ras ')+Math.abs(lf)+'°'}else lp.style.display='none';
- $('stat').textContent=(DEMO?'DEMO · simulerad båt · ':'')+(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
+ $('stat').textContent=(DEMO?'DEMO · simulerad båt · ':'')+(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?'WiFi '+(L.wifi&&L.wifi.ssid?L.wifi.ssid+' ':'')+L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
  // larm
  const al=L.alarm||{},msgs=[];if(al.depOn)msgs.push('GRUNT '+f(L.dep.c,1)+' m');if(al.twsOn)msgs.push('HÅRD VIND '+f(L.tw.sS,1)+' kn');
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
