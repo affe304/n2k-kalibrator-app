@@ -3,7 +3,7 @@ name: Demo på webben
 on:
   push:
     branches: [main]
-    paths: ['firmware/src/app.html', '.github/workflows/pages.yml']
+    paths: ['firmware/src/app.html', 'firmware/src/page_*.h', 'firmware/tools/demo_site.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,11 +22,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Bygg demosidan
         run: |
-          mkdir -p site
-          # samma app som i kalibratorn, men alltid i demoläge (simulerad båt, ingen hårdvara)
-          sed 's#<head><meta charset="utf-8">#<head><meta charset="utf-8"><script>window.KAL_DEMO=1</script>#' firmware/src/app.html > site/index.html
-          sed -i 's#<title>Segling</title>#<title>Spruce Hill Calibrator – demo</title>#' site/index.html
-          grep -q 'KAL_DEMO=1' site/index.html
+          # appen och kalibratorns egna sidor (Inställningar, Enheter, Testsida), alla med den simulerade båten
+          python3 firmware/tools/demo_site.py firmware/src site
+          grep -q 'KAL_DEMO' site/index.html site/installningar.html site/enheter.html site/test.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

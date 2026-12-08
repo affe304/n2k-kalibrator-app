@@ -349,8 +349,40 @@ if(DEMO){
  };
  const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180];return{tws:tw,twa:ta,v:tw.map(s=>ta.map(a=>pol(s,a)))}};
  const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
-  hdgOffset:-1.5,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,enTemp:true,tempOffset:0.3,srcTemp:255,staSsid:'',apDefault:false};
+  hdgOffset:-1.5,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,enTemp:true,tempOffset:0,srcTemp:255,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,
+  twsBands:false,bandTws:[6,11,17],awaCorrB:[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],awsB:[[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1]],
+  srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false};
  const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
+ // ---- Enheter, NMEA-flöde och testsidan (för demosidorna) ----
+ const hx=n=>Array.from({length:n},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join('').toUpperCase();
+ // riktiga N2K-fält av den simulerade båten, så att Enheter och Flöde avkodar rimliga värden
+ const H=a=>a.map(x=>(x&255).toString(16).padStart(2,'0')).join('').toUpperCase(),u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+ const rad=d=>Math.round(((d%360+360)%360)*DR*1e4),ms=k=>Math.round(k/1.943844*100);
+ const enc=(pg,raw)=>{const L2=live,f=raw?'r':'c';if(!L2.awa)return hx(8);switch(pg){
+  case 130306:return H([1,...u16(ms(L2.aws[f])),...u16(rad(L2.awa[f])),0xFA,0xFF,0xFF]);
+  case 128259:return H([1,...u16(ms(L2.stw[f])),0xFF,0xFF,0,0xFF,0xFF]);
+  case 127250:return H([1,...u16(rad(L2.hdg[f])),0xFF,0x7F,0xFF,0x7F,0xFD]);
+  case 128267:return H([1,...u32(Math.round(L2.dep[f]*100)),...u16(raw?400:0),0xFF]);
+  case 127257:return H([1,0xFF,0x7F,0xFF,0x7F,...u16(Math.round(L2.heel.c*DR*1e4)),0xFF]);
+  case 129025:return H([...u32(Math.round(L2.pos[0]*1e7)),...u32(Math.round(L2.pos[1]*1e7))]);
+  case 129026:return H([1,0xFC,...u16(rad(L2.cog.c)),...u16(ms(L2.sog.c)),0xFF,0xFF]);
+  case 130312:return H([1,1,0,...u16(Math.round((12.4+273.15)*100)),0xFF,0xFF,0xFF]);
+  case 126992:{const n=Date.now();return H([1,0xF0,...u16(Math.floor(n/864e5)),...u32((n%864e5)*10)])}
+  case 126993:return H([0x60,0xEA,0,0xFF,0xFF,0xFF,0xFF,0xFF]);
+  default:return hx(8)}};
+ const DEV=[{b:1,a:10,m:'RSW Smart Wind',sw:'1.04',p:[[130306,8],[127257,8]]},{b:1,a:20,m:'DST810',sw:'2.1',p:[[128259,8],[128267,8],[130312,8],[127257,8]]},
+  {b:1,a:30,m:'EV-1 Course Computer',sw:'4.07',p:[[127250,8],[65379,8]]},{b:1,a:40,m:'Axiom 12',sw:'4.8',p:[[129025,8],[129026,8],[126992,8],[129029,43]]},
+  {b:0,a:50,m:'Axiom 9',sw:'4.8',p:[[126993,8]]},{b:0,a:60,m:'Alpha 9',sw:'1.1',p:[[126993,8]]},{b:0,a:61,m:'Alpha 9',sw:'1.1',p:[[126993,8]]},
+  {b:2,a:100,m:'Spruce Hill Calibrator',sw:'demo',p:[[130306,8],[128259,8],[127250,8],[128267,8]]}];
+ const T0d=Date.now();let FSEQ=0,TEST={q:null,until:0};
+ const QK=['awa','aws','stw','hdg','dep','tmp'],OFS={awa:10,aws:5,stw:1,hdg:10,dep:-1,tmp:2};
+ const devices=()=>{const t=(Date.now()-T0d)/1000;return{split:true,dual:false,listen:false,own:100,devs:DEV.map(d=>({b:d.b===2?0:d.b,a:d.a,age:200,n:Math.round(t*(d.p.length*2)),m:d.m,sw:d.sw,sn:String(100000+d.a),
+  p:d.p.map(q=>[q[0],Math.round(t*(q[0]===126993?0.02:2)),300,q[1],enc(q[0],d.b===1)])}))}};
+ const flow=since=>{const now=Date.now(),n=8+Math.floor(Math.random()*6),m=[];for(let i=0;i<n;i++){const d=DEV[Math.floor(Math.random()*DEV.length)],q=d.p[Math.floor(Math.random()*d.p.length)];FSEQ++;
+  m.push([FSEQ,Math.floor(Math.random()*900),d.b===2?0:d.b,d.a,255,q[0],q[1],enc(q[0],d.b===1)])}return{seq:FSEQ,lost:0,own:100,m}};
+ const verify=()=>{const val={awa:live.awa,aws:live.aws,stw:live.stw,hdg:live.hdg,dep:live.dep,tmp:{r:12.4,c:12.4}};const left=Math.max(0,Math.ceil((TEST.until-Date.now())/1000));
+  return{split:true,listen:false,own:100,test:left?QK.indexOf(TEST.q):-1,testLeft:left,q:QK.map(k=>{const v=val[k]||{};const c=v.c,o=c==null?null:c+(left&&TEST.q===k?OFS[k]:0);
+   return{k,en:true,ofs:OFS[k],ra:100,src:{awa:10,aws:10,stw:20,hdg:30,dep:20,tmp:20}[k],r:v.r==null?null:rnd(v.r,2),c:c==null?null:rnd(c,2),o:o==null?null:rnd(o,2),oa:200,on:Math.round((Date.now()-T0d)/100),op:false,others:[]}})}};
  setInterval(step,500);step();
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
@@ -359,6 +391,10 @@ if(DEMO){
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
+  else if(s.startsWith('/api/devices'))j=devices();else if(s.startsWith('/api/flow'))j=flow();else if(s.startsWith('/api/verify'))j=verify();
+  else if(s.startsWith('/api/action')){const q=(s.match(/q=(\w+)/)||[])[1];if(/do=testStop/.test(s))TEST.until=0;else if(/do=test/.test(s)&&q){TEST.q=q;TEST.until=Date.now()+30000}}
+  else if(s.startsWith('/api/apqr'))j={ssid:'N2K-Kalibrator',pass:'segla1234'};
+  else if(s.startsWith('/api/info'))j={fw:'demo',tx:true,sent:0,dropped:0};
   return Promise.resolve(new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}}))};
 }
 async function getJ(u){const r=await fetch(u,{cache:'no-store'});return r.json()}
@@ -890,7 +926,6 @@ function rtDraw(c,P){if(RT.dest){const q=P(RT.dest[0],RT.dest[1]);c.strokeStyle=
  let lastH=null;c.font='bold 11px system-ui';for(const n of r.pts){const hh=Math.floor((n.t-r.t0)/3600);if(hh!==lastH&&hh>0){lastH=hh;const q=P(n.p[0],n.p[1]);c.fillStyle='#2bb673';c.beginPath();c.arc(q[0],q[1],4,0,7);c.fill();c.fillStyle='#fff';c.fillText('+'+hh+' h',q[0]+6,q[1]-6)}}
  c.restore()}
 if(RT.dest)setTimeout(()=>{if(L.pos)rtRun()},8000);
-if(DEMO&&window.KAL_DEMO)document.querySelectorAll('.noDemo').forEach(b=>b.style.display='none');
 theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
 </script></body></html>
 )rawliteral";
