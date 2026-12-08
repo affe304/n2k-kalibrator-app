@@ -119,9 +119,9 @@ body.red nav button.on{background:var(--card2)}
 <section class="tab on" id="t-sail">
  <div class="grid" id="tiles"></div>
  <div class="card" id="winCard"><h3>Vinner eller tappar <small id="winSub">mot polaren</small></h3>
-  <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div><div><b id="winRiv">–</b><span id="winRivL">mot båt – välj en båt i kartan</span></div><div><b id="winLead">–</b><span id="winLeadL">ledning</span></div><div><b id="winRiv10">–</b><span>mot båten, 10 min</span></div></div>
-  <p class="hint" id="winH">Jämförelsen räknas längs vindriktningen: på kryss mot vinden, på läns med vinden. Har du en rutt räknas den mot målet.</p>
-  <div class="btns" id="winBtns" style="display:none"><button onclick="rivStop()">Sluta jämföra</button></div></div>
+  <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div></div>
+  <div class="rivbox"></div>
+  <p class="hint" id="winH">Markera båtar i kartan (tryck på en båt → Markera för jämförelse). Höjd = vinkeln mellan kursen över grund och vinden: lägre vinkel går högre. Ledning och m/min räknas längs vinden (mot vinden på kryss, med vinden på läns), eller mot ruttens mål.</p></div>
  <div class="card"><h3>Sann vind, 10 min <small>grå = rå · blå = kalibrerad · skuggat = läns</small></h3><div class="chart"><canvas id="cvTws"></canvas></div></div>
 </section>
 <!-- VIND -->
@@ -238,8 +238,9 @@ body.red nav button.on{background:var(--card2)}
   <div class="kv" id="rtKv" style="display:none"><div><b id="rtEta">–</b><span>beräknad ankomst</span></div><div><b id="rtTime">–</b><span>seglingstid</span></div><div><b id="rtDist">–</b><span>distans, nm</span></div><div><b id="rtMan">–</b><span>slag / gippar</span></div><div><b id="rtHdg">–</b><span>styr nu (sann kurs)</span></div><div><b id="rtTwa">–</b><span>TWA / fart enligt rutt</span></div></div>
   <div class="btns"><button class="pri" id="rtPickB" onclick="rtPick()">Välj mål i kartan</button><button onclick="rtRun()">Räkna om</button><button onclick="rtClear()">Ta bort rutten</button></div>
   <p class="hint">Rutten räknas med isokroner: prognosmodellen med bäst betyg, din polar (lärd ombord, annars en standardpolar) och land från sjökortet. Den undviker land men känner inte till grund, bojar eller farleder – kontrollera alltid mot sjökortet.</p></div>
+ <div class="card" id="rivMapCard" style="display:none"><h3>Markerade båtar <small>jämfört med oss</small></h3><div class="rivbox"></div></div>
  <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
-  <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivStart(AIS.sel)">Jämför löpande mot oss</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
+  <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivToggle(AIS.sel)">Markera för jämförelse</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
  <div class="card"><div class="kv">
   <div><b id="mTw">–</b><span>sann vind TWD / TWS</span></div><div><b id="mCur">–</b><span>ström sätter mot / fart</span></div>
   <div><b id="mPos">–</b><span>position</span></div><div><b id="mTrk">–</b><span>spår</span></div></div>
@@ -686,7 +687,7 @@ function simAisStep(){
  const dt=(now-SIM.t)/3600000;SIM.t=now;
  SIM.la+=SIM.s*dt/60*Math.cos(SIM.c*D2R);SIM.lo+=SIM.s*dt/60*Math.sin(SIM.c*D2R)/Math.cos(SIM.la*D2R);
  return{m:'TEST',n:'TESTMÅL (simulerat)',la:SIM.la,lo:SIM.lo,c:SIM.c,s:SIM.s,h:SIM.c,a:0,cl:1,sim:true}}
-async function aisPoll(){if(tab!=='map'&&!RIV.m)return;let list=[];try{list=await getJ('/api/ais')}catch(e){list=AIS.list.filter(t=>!t.sim)}
+async function aisPoll(){if(tab!=='map'&&!Object.keys(RIVS).length)return;let list=[];try{list=await getJ('/api/ais')}catch(e){list=AIS.list.filter(t=>!t.sim)}
  const st=simAisStep();if(st)list=list.concat(st);AIS.list=list;AIS.t=Date.now();rivTick();if(tab==='map'){aisCardDraw();drawMap()}}
 simAisBtn();
 setInterval(aisPoll,3000);
@@ -698,6 +699,7 @@ function cpa(t){const p=L.pos;if(!p||!fresh(L.sog)||!fresh(L.cog)||t.s==null||t.
  const tc=v2<1e-6?0:Math.max(0,-(dx*vx+dy*vy)/v2);return{d:Math.hypot(dx+vx*tc,dy+vy*tc),t:tc*60}}
 function aisDraw(c,P){const now=Date.now();
  for(const t of AIS.list){const q=P(t.la,t.lo),sel=AIS.sel===t.m,dir=(t.h!=null&&t.h<360?t.h:(t.c??0));
+  if(typeof RIVS!=='undefined'&&RIVS[t.m]){c.strokeStyle='#5ad1ff';c.lineWidth=3;c.beginPath();c.arc(q[0],q[1],16,0,7);c.stroke()}
   if(t.s>0.3&&t.c!=null){const nm=t.s*0.1,e=P(t.la+nm/60*Math.cos(t.c*D2R),t.lo+nm/60*Math.sin(t.c*D2R)/Math.cos(t.la*D2R));
    c.strokeStyle=t.sim?'#ffd166':'#ff6b9a';c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(e[0],e[1]);c.stroke();c.setLineDash([])}
   c.save();c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.sim?'#ffd166':t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':t.sim?'#6b4e00':'#5a1030';c.lineWidth=sel?3:1.5;
@@ -712,6 +714,7 @@ function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard
   const k=cpa(t);if(k)rows.push(['Närmast (CPA)',f(k.d,2)+' nm',k.t>0.5?'om '+Math.round(k.t)+' min':'nu'])}
  if(t.h!=null&&t.h<360)rows.push(['Stäv',deg(t.h),'']);
  $('aisKv').innerHTML=rows.map(r=>`<div><b>${r[1]}</b><span>${r[0]}${r[2]?' – '+r[2]:''}</span></div>`).join('');
+ $('aisRiv').textContent=RIVS[t.m]?'Avmarkera':'Markera för jämförelse';
  $('aisH').textContent=t.sim?'Simulerat mål för att prova kartan och CPA. Det skickas inte till plottern. Stäng av med knappen AIS-test på kartan.':'Senast hörd för '+t.a+' s sedan. Fartjämförelsen är fart över grund för båda båtarna.'}
 function aisPick(x,y){if(!MAP.c||!AIS.list.length)return false;const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ox=cx-box.clientWidth/2,oy=cy-box.clientHeight/2;
  let best=null,bd=28;for(const t of AIS.list){const q=ll2px(t.la,t.lo,z),d=Math.hypot(q[0]-ox-x,q[1]-oy-y);if(d<bd){bd=d;best=t}}
@@ -827,34 +830,47 @@ if(window.NativeNet&&NativeNet.kolv)$('kolvBtn').style.display='';
 
 // ================= Vinner eller tappar =================
 // Avstånd längs en axel: mot vinden på kryss, med vinden på läns, eller mot ruttens mål.
-const RIV={m:null,name:'',h:[]};
-try{const o=JSON.parse(localStorage.getItem('riv')||'null');if(o){RIV.m=o.m;RIV.name=o.name}}catch(e){}
-function winAxis(){if(RT.dest&&L.pos)return{b:brg(L.pos,RT.dest),why:'mot ruttens mål'};
- const tw=L.tw;if(!tw||tw.dS===undefined)return null;const up=Math.abs(tw.aS!==undefined?tw.aS:tw.a)<90;return{b:up?tw.dS:(tw.dS+180)%360,why:up?'mot vinden (kryss)':'med vinden (läns)'}}
+var RIVS={};   // mmsi -> {name,h:[{t,v,b}]}
+try{for(const o of JSON.parse(localStorage.getItem('rivs')||'[]'))RIVS[o.m]={name:o.name,h:[]}}catch(e){}
+const RIV={get m(){return Object.keys(RIVS).length?1:null}};
+function rivSave(){try{localStorage.setItem('rivs',JSON.stringify(Object.entries(RIVS).map(([m,o])=>({m:isNaN(+m)?m:+m,name:o.name}))))}catch(e){}}
+function winAxis(){if(RT.dest&&L.pos)return{b:brg(L.pos,RT.dest),why:'mot ruttens mål',up:null};
+ const tw=L.tw;if(!tw||tw.dS===undefined)return null;const up=Math.abs(tw.aS!==undefined?tw.aS:tw.a)<90;return{b:up?tw.dS:(tw.dS+180)%360,why:up?'mot vinden (kryss)':'med vinden (läns)',up}}
 function projM(p,o,b){const dy=(p[0]-o[0])*1852*60,dx=(p[1]-o[1])*1852*60*Math.cos(o[0]*D2R);return dx*Math.sin(b*D2R)+dy*Math.cos(b*D2R)}
 function slope(h,sec){const t0=Date.now()-sec*1000,a=h.filter(x=>x.t>=t0);if(a.length<3||a[a.length-1].t-a[0].t<sec*400)return null;
  let n=a.length,st=0,sv=0,stt=0,stv=0;for(const x of a){const t=(x.t-a[0].t)/60000;st+=t;sv+=x.v;stt+=t*t;stv+=t*x.v}const d=n*stt-st*st;return d?(n*stv-st*sv)/d:null}
-function rivStart(m){const t=AIS.list.find(x=>x.m===m);if(!t)return;RIV.m=m;RIV.name=t.n||('MMSI '+m);RIV.h=[];try{localStorage.setItem('riv',JSON.stringify({m:RIV.m,name:RIV.name}))}catch(e){}toast('Jämför mot '+RIV.name+' – se Segling');winDraw()}
-function rivStop(){RIV.m=null;RIV.h=[];try{localStorage.removeItem('riv')}catch(e){}winDraw()}
-function rivTick(){if(!RIV.m||!L.pos)return;const t=AIS.list.find(x=>x.m===RIV.m),ax=winAxis();if(!t||!ax)return;
- const age=Math.max(0,t.a||0),d=(t.s||0)*age/3600,cr=(t.c||0)*D2R,tp=[t.la+d*Math.cos(cr)/60,t.lo+d*Math.sin(cr)/60/Math.cos(t.la*D2R)];
- const o=L.pos,v=projM(o,tp,ax.b);RIV.h.push({t:Date.now(),v,b:ax.b});if(RIV.h.length>400)RIV.h.shift();
- // byte av axel (slag till läns, ny rutt) gör historiken ojämförbar
- if(RIV.h.length>1&&Math.abs(((RIV.h[RIV.h.length-2].b-ax.b+540)%360)-180)>60)RIV.h=RIV.h.slice(-1);winDraw()}
+function rivToggle(m){if(m==null)return;if(RIVS[m]){delete RIVS[m];toast('Avmarkerad')}else{const t=AIS.list.find(x=>x.m===m);if(!t)return;RIVS[m]={name:t.n||('MMSI '+m),h:[]};toast('Markerad – jämförs i Segling och under kartan')}
+ rivSave();aisCardDraw();winDraw();drawMap()}
+function rivStop(m){delete RIVS[m];rivSave();winDraw();drawMap()}
+function tpos(t){const age=Math.max(0,t.a||0),d=(t.s||0)*age/3600,cr=(t.c||0)*D2R;return[t.la+d*Math.cos(cr)/60,t.lo+d*Math.sin(cr)/60/Math.cos(t.la*D2R)]}
+function rivTick(){const ax=winAxis();if(!L.pos||!ax)return;
+ for(const m in RIVS){const t=AIS.list.find(x=>String(x.m)===m);if(!t)continue;const R=RIVS[m],v=projM(L.pos,tpos(t),ax.b);
+  if(R.h.length&&Math.abs(((R.h[R.h.length-1].b-ax.b+540)%360)-180)>60)R.h=[];R.h.push({t:Date.now(),v,b:ax.b});if(R.h.length>400)R.h.shift()}winDraw()}
 const fm=v=>v==null?'–':(v>0?'+':'')+Math.round(v);
+const col=v=>v==null?'':v>=0?'color:var(--ok)':'color:var(--bad)';
+function angW(c,twd){return Math.abs(((c-twd+540)%360)-180)}
 function winDraw(){const ax=winAxis();$('winSub').textContent=ax?ax.why:'väntar på sann vind';
- // mot polaren: (VMG – mål-VMG) omräknat till meter per minut
  const tw=L.tw;let pv=null;if(tw&&tw.vmgS!==undefined){const up=Math.abs(tw.aS??tw.a)<90,tg=up?tw.upS*Math.cos((tw.upA||42)*D2R):-tw.dnS*Math.cos((tw.dnA||150)*D2R);if(tg>0)pv=(Math.abs(tw.vmgS)-tg)*1852/60}
  $('winPol').textContent=fm(pv);$('winPol').style.color=pv==null?'':pv>=0?'var(--ok)':'var(--bad)';
- $('winBtns').style.display=RIV.m?'':'none';
- if(!RIV.m){$('winRivL').textContent='mot båt – välj en båt i kartan';['winRiv','winRiv10','winLead'].forEach(i=>$(i).textContent='–');return}
- const a=slope(RIV.h,180),b=slope(RIV.h,600),last=RIV.h[RIV.h.length-1];
- $('winRivL').textContent='mot '+RIV.name+', m/min senaste 3 min';
- $('winRiv').textContent=fm(a);$('winRiv').style.color=a==null?'':a>=0?'var(--ok)':'var(--bad)';
- $('winRiv10').textContent=fm(b);$('winRiv10').style.color=b==null?'':b>=0?'var(--ok)':'var(--bad)';
- $('winLead').textContent=last?(last.v>=0?'+':'')+(Math.abs(last.v)>=1852?(last.v/1852).toFixed(2)+' nm':Math.round(last.v)+' m'):'–';
- $('winLeadL').textContent=last?(last.v>=0?'vi leder ':'vi ligger efter ')+ (ax?ax.why:''):'ledning';
- if(!AIS.list.find(x=>x.m===RIV.m))$('winRivL').textContent=RIV.name+' syns inte på AIS just nu'}
+ const ms=Object.keys(RIVS);$('rivMapCard').style.display=ms.length?'':'none';
+ const twd=tw&&tw.dS!==undefined?tw.dS:null,us={s:fresh(L.sog)?L.sog.c:null,c:fresh(L.cog)?L.cog.c:null};
+ const ua=us.c!=null&&twd!=null?angW(us.c,twd):null,up=ua!=null?ua<90:true,uv=ua!=null&&us.s!=null?us.s*Math.abs(Math.cos(ua*D2R)):null;
+ let h='';
+ if(!ms.length)h='<p class="hint">Inga markerade båtar än.</p>';
+ else{h='<div class="scroll"><table><thead><tr><th>Båt</th><th>Fart (SOG)</th><th>Kurs (COG)</th><th>Höjd mot vinden</th><th>VMG</th><th>m/min 3 min</th><th>10 min</th><th>Ledning</th><th></th></tr></thead><tbody>';
+  if(uv!=null)h+=`<tr style="color:var(--cal)"><td>Vi</td><td>${f(us.s,1)} kn</td><td>${deg(us.c)}</td><td>${Math.round(ua)}°</td><td>${f(uv,2)} kn</td><td></td><td></td><td></td><td></td></tr>`;
+  for(const m of ms){const R=RIVS[m],t=AIS.list.find(x=>String(x.m)===m),nm=esc(R.name);
+   if(!t){h+=`<tr><td>${nm}</td><td colspan="7" class="hint">syns inte på AIS just nu</td><td><button onclick="rivStop('${m}')">✕</button></td></tr>`;continue}
+   const ta=t.c!=null&&twd!=null?angW(t.c,twd):null,tv=ta!=null&&t.s!=null?t.s*Math.abs(Math.cos(ta*D2R)):null;
+   const dh=ua!=null&&ta!=null?ta-ua:null,ds=us.s!=null&&t.s!=null?us.s-t.s:null,dv=uv!=null&&tv!=null?uv-tv:null;
+   const hTxt=ta==null?'–':Math.round(ta)+'° '+(dh==null?'':`<span style="${col(up?dh:-dh)}">(${up?(dh>=0?'vi '+Math.round(dh)+'° högre':'de '+Math.round(-dh)+'° högre'):(dh<=0?'vi '+Math.round(-dh)+'° djupare':'de '+Math.round(dh)+'° djupare')})</span>`);
+   const a3=slope(R.h,180),a10=slope(R.h,600),last=R.h[R.h.length-1];
+   h+=`<tr><td>${nm}</td><td>${f(t.s,1)} kn <span style="${col(ds)}">${ds==null?'':'('+(ds>=0?'+':'')+f(ds,1)+')'}</span></td><td>${t.c!=null?deg(t.c):'–'}</td><td>${hTxt}</td>`+
+    `<td>${tv!=null?f(tv,2):'–'} <span style="${col(dv)}">${dv==null?'':'('+(dv>=0?'+':'')+f(dv,2)+')'}</span></td><td style="${col(a3)}">${fm(a3)}</td><td style="${col(a10)}">${fm(a10)}</td>`+
+    `<td style="${col(last&&last.v)}">${last?(last.v>=0?'+':'')+(Math.abs(last.v)>=1852?(last.v/1852).toFixed(2)+' nm':Math.round(last.v)+' m'):'–'}</td><td><button onclick="rivStop('${m}')">✕</button></td></tr>`}
+  h+='</tbody></table></div><p class="hint">Grönt = vi vinner. Plus i fart och VMG = vi är snabbare. m/min och ledning räknas '+(ax?ax.why:'längs vinden')+'. Kurs och höjd är över grund för båda båtarna, så strömmen påverkar alla lika.</p>'}
+ document.querySelectorAll('.rivbox').forEach(e=>e.innerHTML=h)}
+function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 setInterval(winDraw,2000);
 
 // ================= Rutt med isokroner =================
