@@ -117,7 +117,6 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <button id="snd" onclick="sound()">Ljud av</button>
  <button onclick="theme()">Tema</button>
  <button class="noDemo" onclick="location.href='/enheter'">Enheter</button>
- <button class="noDemo" onclick="location.href='/victron'">Victron</button>
  <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
  </div>
@@ -417,10 +416,6 @@ if(DEMO){
   else if(s.startsWith('/api/action')){const q=(s.match(/q=(\w+)/)||[])[1];if(/do=testStop/.test(s))TEST.until=0;else if(/do=test/.test(s)&&q){TEST.q=q;TEST.until=Date.now()+30000}}
   else if(s.startsWith('/api/apqr'))j={ssid:'N2K-Kalibrator',pass:'segla1234'};
   else if(s.startsWith('/api/info'))j={fw:'demo',tx:true,sent:0,dropped:0};
-  else if(s.startsWith('/api/victron')){const t=(Date.now()-T0d)/1000;j={gw:{on:true,addr:39,tx:Math.round(t*4),link:true,bIp:'192.168.4.2'},on:true,adv:Math.round(t*30),vadv:Math.round(t*3),addr:38,
-   devs:[{name:'SmartShunt husbatteri',mac:'C0A1B2C3D4E5',key:'00112233445566778899AABBCCDDEEFF',inst:0,en:true,n:Math.round(t),bad:0,sent:Math.round(t*2),rec:2,pid:0xA389,rssi:-62,age:800,v:12.94,a:-4.3,soc:87.5,t:14.2,cah:-23.4,ttg:1820},
-    {name:'SmartSolar 100/30',mac:'D1E2F3A4B5C6',key:'FFEEDDCCBBAA99887766554433221100',inst:1,en:true,n:Math.round(t),bad:0,sent:Math.round(t*2),rec:1,pid:0xA060,rssi:-71,age:1200,v:13.62,a:6.8,pv:96,y:0.42,st:3,err:0}],
-   seen:[{mac:'E4F5A6B7C8D9',pid:0xA3A5,rec:4,rssi:-80,age:9000}]}}
   return Promise.resolve(new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}}))};
 }
 async function getJ(u){const r=await fetch(u,{cache:'no-store'});return r.json()}

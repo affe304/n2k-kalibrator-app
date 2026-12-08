@@ -6,7 +6,7 @@ out.mkdir(parents=True, exist_ok=True)
 app = (src / 'app.html').read_text(encoding='utf-8')
 a, b = app.index('// ---------------- Demoläge'), app.index('async function getJ(u){')
 shim = '<script>window.KAL_DEMO=1;{\n' + app[a:b] + '\n}</script>'
-LINKS = {'/': 'index.html', '/installningar': 'installningar.html', '/enheter': 'enheter.html', '/test': 'test.html', '/victron': 'victron.html', '/ota': 'index.html', '/api/log.csv': 'index.html'}
+LINKS = {'/': 'index.html', '/installningar': 'installningar.html', '/enheter': 'enheter.html', '/test': 'test.html', '/ota': 'index.html', '/api/log.csv': 'index.html'}
 def fix(html, title):
     for k, v in LINKS.items():
         html = html.replace(f'href="{k}"', f'href="{v}"').replace(f"href='{k}'", f"href='{v}'").replace(f"location.href='{k}'", f"location.href='{v}'")
@@ -14,7 +14,7 @@ def fix(html, title):
     return html
 # appen: har redan demokoden, behöver bara flaggan
 (out / 'index.html').write_text(fix(app.replace('<head><meta charset="utf-8">', '<head><meta charset="utf-8"><script>window.KAL_DEMO=1</script>', 1), 'Segling'), encoding='utf-8')
-for hdr, name, title in [('page_settings.h', 'installningar.html', 'Inställningar'), ('page_victron.h', 'victron.html', 'Victron'), ('page_devices.h', 'enheter.html', 'Enheter'), ('page_test.h', 'test.html', 'Testsida')]:
+for hdr, name, title in [('page_settings.h', 'installningar.html', 'Inställningar'), ('page_devices.h', 'enheter.html', 'Enheter'), ('page_test.h', 'test.html', 'Testsida')]:
     t = (src / hdr).read_text(encoding='utf-8')
     m = re.search(r'R"rawliteral\((.*?)\)rawliteral"', t, re.S)
     html = m.group(1).replace('<head>', '<head>' + shim, 1)
