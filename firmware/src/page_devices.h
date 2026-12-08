@@ -36,7 +36,7 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 #flow td.hx{font-family:ui-monospace,monospace;color:var(--mut);word-break:break-all}
 .b0{color:var(--acc)}.b1{color:#c77dff}.b2{color:var(--warn)}
 </style></head><body>
-<header><span>Enheter och NMEA <small id="stat">–</small></span><span><a href="/installningar">Inställningar</a><a href="/">← Segling</a></span></header>
+<header><span>Enheter och NMEA <small id="stat">–</small></span><span><a href="/test">Test in och ut</a><a href="/installningar">Inställningar</a><a href="/">← Segling</a></span></header>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">

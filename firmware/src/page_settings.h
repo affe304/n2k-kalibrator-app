@@ -29,7 +29,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 #msg{color:var(--ok);font-size:13px;height:16px}
 .stale{opacity:.35}
 </style></head><body>
-<header><span>N2K Kalibrator <small id="stat">–</small></span><span><a href="/enheter" style="color:var(--acc);font-size:14px;margin-right:14px">Enheter och NMEA</a><a href="/ota" style="color:var(--acc);font-size:14px;margin-right:14px">Uppdatera</a><a href="/" style="color:var(--acc);font-size:14px">← Segling</a></span></header>
+<header><span>N2K Kalibrator <small id="stat">–</small></span><span><a href="/enheter" style="color:var(--acc);font-size:14px;margin-right:14px">Enheter och NMEA</a><a href="/test" style="color:var(--acc);font-size:14px;margin-right:14px">Test</a><a href="/ota" style="color:var(--acc);font-size:14px;margin-right:14px">Uppdatera</a><a href="/" style="color:var(--acc);font-size:14px">← Segling</a></span></header>
 
 <div class="card"><h2>Vind (skenbar) <label><input type="checkbox" id="enWind">på</label></h2>
  <div class="live" id="l-wind"></div>

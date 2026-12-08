@@ -208,6 +208,10 @@ body.red nav button.on{background:var(--card2)}
   <div class="aiset" style="margin-top:8px"><span>Offset (°C)</span><input type="number" step="0.1" id="tpOff" oninput="this.dataset.ed=1"></div>
   <div class="aiset" style="margin-top:8px"><span>eller rätt temperatur (°C)</span><input type="number" step="0.1" id="tpKnown" oninput="tpFromKnown()"></div>
   <div class="btns"><button onclick="tempReset()">Nollställ</button><button class="pri" onclick="tempUse()">Använd</button></div></div></div></div>
+
+ <div class="card"><h3>Kontrollera mot plottern</h3>
+  <p class="hint">Se vad som går ut till plottern för varje värde, och skicka ett testvärde i 30 sekunder för att se att plottern verkligen använder kalibratorn.</p>
+  <div class="btns"><button class="pri" onclick="location.href='/test'">Öppna testsidan</button></div></div>
 </section>
 <!-- KARTA -->
 <section class="tab" id="t-map">

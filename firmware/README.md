@@ -57,6 +57,10 @@ Den sparar bästa 10-sekundersfarten per TWS (4–24 kn) och TWA (30–180°), m
 - **Enheter:** alla enheter som hörs, per buss, med tillverkare och typ (adressanspråk 60928), modell, program och serienummer (produktinfo 126996) och varje PGN de skickar med avkodat värde och takt. På plotterbussen frågar kalibratorn själv efter namn och produktinfo medan sidan är öppen. Givarbussen hörs bara, så där syns modellnamn först när plottern på den bussen frågar, och annars gissas typen av datan.
 - **Flöde:** de senaste meddelandena med tid, buss, avsändare, PGN, avkodat värde och rådata. Filter, paus och val av buss. "Skickat" är det kalibratorn själv skickar.
 
+## Test in och ut (/test)
+För varje värde (AWA, AWS, STW, kurs, djup, vattentemperatur): råvärdet från givaren, det kalibrerade värdet, vad som senast gick ut till plottern och ändringen. Sidan säger om det kalibrerade värdet går ut, och varnar om plottern får samma värde från en annan källa (välj då N2K Kalibrator som källa i plottern).
+**Testa i plottern** lägger på en tydlig avvikelse i 30 s (vind och kurs +15°, AWS +5 kn, STW +1 kn, vattentemperatur +3 °C, djup 1 m grundare) och går sedan tillbaka av sig själv. Samma ändring ska synas på plottern. Testa inte med autopiloten inkopplad. Finns också under Kalibrering → Kontrollera mot plottern.
+
 ## Simulerat AIS-mål
 Knappen **AIS** på kartan slår av och på ett gult testmål ("TESTMÅL (simulerat)") som kör förbi båten, för att prova kartan och CPA. Det finns bara i appen och skickas aldrig till plottern.
 
@@ -71,7 +75,7 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
 
 ## API
-`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N).
+`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N), `/api/verify` (testsidan), `/api/action?do=test&q=awa|aws|stw|hdg|dep|tmp` och `do=testStop`.
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.

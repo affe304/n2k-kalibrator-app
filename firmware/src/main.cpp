@@ -39,6 +39,7 @@ static void apNoGateway();
 #include "page_app.h"
 #include "page_settings.h"
 #include "page_devices.h"
+#include "page_test.h"
 
 using namespace core;
 
@@ -216,7 +217,7 @@ static void canHwListenOnly(bool on) {
 }
 
 // ---------- Skicka ----------
-static void sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); } }
+static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); return true; } return false; }
 static bool isManagementPGN(unsigned long p) {
   switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
@@ -228,12 +229,26 @@ static bool isManagementPGN(unsigned long p) {
 static bool isProprietaryPGN(unsigned long p) {
   return p == 61184L || (p >= 65280L && p <= 65535L) || p == 126720L || (p >= 130816L && p <= 131071L);
 }
-static void passthrough(const tN2kMsg &m) {
+static bool passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
-  if (listenOnly || !busOpen || !splitActive()) return;
-  if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return;
-  tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); }
+  if (listenOnly || !busOpen || !splitActive()) return false;
+  if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return false;
+  tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); return true; }
+  return false;
 }
+
+// ---------- Testsidan (/test): vad går faktiskt ut till plottern ----------
+// Senast skickade värde per storhet (pass = skickat vidare oförändrat). Testläget lägger på en tydlig
+// avvikelse i 30 s så att man ser på plottern att den visar kalibratorns värden. Djupet visas då grundare.
+enum { Q_AWA, Q_AWS, Q_STW, Q_HDG, Q_DEP, Q_TMP, Q_N };
+static const char *const QKEY[Q_N] = {"awa", "aws", "stw", "hdg", "dep", "tmp"};
+static const double TEST_OFS[Q_N] = {15, 5, 1.0, 15, -1.0, 3};   // ° , kn, kn, °, m, °C
+struct OutVal { double v = NAN; uint32_t t = 0, n = 0; bool pass = false; };
+static OutVal outv[Q_N];
+static int testQ = -1; static uint32_t testUntil = 0;
+static inline bool testOn(int q) { return testQ == q && (int32_t)(testUntil - millis()) > 0; }
+static inline double testOfs(int q) { return testOn(q) ? TEST_OFS[q] : 0; }
+static inline void outNote(int q, double v, bool pass) { OutVal &o = outv[q]; o.v = v; o.t = millis(); o.n++; o.pass = pass; }
 
 
 // ---------- AIS-mål ----------
@@ -283,12 +298,15 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
           double awa = wrap180(toDeg(wa)), aws = toKn(ws);
           live.awa.set(awa, awa, m.Source, now); live.aws.set(aws, aws, m.Source, now);
         }
-        passthrough(m); return;
+        if (passthrough(m) && !N2kIsNA(wa) && !N2kIsNA(ws) && srcOk(cal.srcWind, m.Source)) { outNote(Q_AWA, wrap180(toDeg(wa)), true); outNote(Q_AWS, toKn(ws), true); }
+        return;
       }
       double awa = toDeg(wa), aws = toKn(ws), cAwa, cAws;
       calWind(cal, awa, aws, cAwa, cAws);
       live.awa.set(wrap180(awa), cAwa, m.Source, now); live.aws.set(aws, cAws, m.Source, now);
-      SetN2kPGN130306(out, sid, fromKn(cAws), DegToRad(wrap360(cAwa)), ref); sendMain(out);
+      double sAwa = wrap180(cAwa + testOfs(Q_AWA)), sAws = cAws + testOfs(Q_AWS);
+      SetN2kPGN130306(out, sid, fromKn(sAws), DegToRad(wrap360(sAwa)), ref);
+      if (sendMain(out)) { outNote(Q_AWA, sAwa, false); outNote(Q_AWS, sAws, false); }
       if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden
         double tws, twa; trueWind(cAwa, cAws, live.stw.cal, tws, twa);
         tN2kMsg t1; SetN2kPGN130306(t1, sid, fromKn(tws), DegToRad(wrap360(twa)), N2kWind_True_water); sendMain(t1);
@@ -303,13 +321,15 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!cal.enStw || !srcOk(cal.srcStw, m.Source) || N2kIsNA(stw)) {
         // Fartkorrigering av: visa ändå okorrigerad fart i appen (och använd den till egen sann vind)
         if (!N2kIsNA(stw) && srcOk(cal.srcStw, m.Source)) { double raw = toKn(stw); live.stwPre = raw; live.stw.set(raw, raw, m.Source, now); }
-        passthrough(m); return;
+        if (passthrough(m) && !N2kIsNA(stw) && srcOk(cal.srcStw, m.Source)) outNote(Q_STW, toKn(stw), true);
+        return;
       }
       double raw = toKn(stw);
       live.stwPre = raw * cal.stwFactor;
       double c = calStw(cal, raw, live.heel.cal, live.heel.fresh(now));
       live.stw.set(raw, c, m.Source, now);
-      SetN2kPGN128259(out, sid, fromKn(c), sog, swrt); sendMain(out);
+      double sStw = c + testOfs(Q_STW);
+      SetN2kPGN128259(out, sid, fromKn(sStw), sog, swrt); if (sendMain(out)) outNote(Q_STW, sStw, false);
       return;
     }
     case 127250L: {
@@ -318,11 +338,13 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!N2kIsNA(var)) { live.varBus = toDeg(var); live.varT = now; }
       if (!cal.enHdg || !srcOk(cal.srcHdg, m.Source) || N2kIsNA(h)) {
         if (!N2kIsNA(h) && srcOk(cal.srcHdg, m.Source)) { double raw = toDeg(h); live.hdg.set(raw, raw, m.Source, now); }   // visa ändå
-        passthrough(m); return;
+        if (passthrough(m) && !N2kIsNA(h) && srcOk(cal.srcHdg, m.Source)) outNote(Q_HDG, toDeg(h), true);
+        return;
       }
       double raw = toDeg(h), c = calHdg(cal, raw);
       live.hdg.set(raw, c, m.Source, now);
-      SetN2kPGN127250(out, sid, DegToRad(c), dev, var, ref); sendMain(out);
+      double sHdg = wrap360(c + testOfs(Q_HDG));
+      SetN2kPGN127250(out, sid, DegToRad(sHdg), dev, var, ref); if (sendMain(out)) outNote(Q_HDG, sHdg, false);
       return;
     }
     case 128267L: {
@@ -331,11 +353,14 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!cal.enDepth || !srcOk(cal.srcDepth, m.Source)) {
         if (srcOk(cal.srcDepth, m.Source))   // visa ändå, med givarens egen offset
           live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(off) ? 0 : off), m.Source, now);
-        passthrough(m); return;
+        if (passthrough(m) && !N2kIsNA(d) && srcOk(cal.srcDepth, m.Source)) outNote(Q_DEP, d + (N2kIsNA(off) ? 0 : off), true);
+        return;
       }
       double coff = cal.depthSetOffset ? cal.depthOffset : off;
       live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(coff) ? 0 : coff), m.Source, now);
-      SetN2kPGN128267(out, sid, d, coff, range); sendMain(out);
+      double sOff = testOn(Q_DEP) ? (N2kIsNA(coff) ? 0 : coff) + TEST_OFS[Q_DEP] : coff;
+      SetN2kPGN128267(out, sid, d, sOff, range);
+      if (sendMain(out) && !N2kIsNA(d)) outNote(Q_DEP, d + (N2kIsNA(sOff) ? 0 : sOff), false);
       return;
     }
     // ---- Vattentemperatur: 130312/130316 (källa hav), 130310, 130311 (källa hav) ----
@@ -345,10 +370,11 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!ok || ts != N2kts_SeaTemperature || N2kIsNA(t) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
       double raw = KelvinToC(t), c = cal.enTemp ? raw + cal.tempOffset : raw;
       live.temp.set(raw, c, m.Source, now);
-      if (!cal.enTemp) { passthrough(m); return; }
+      if (!cal.enTemp) { if (passthrough(m)) outNote(Q_TMP, raw, true); return; }
+      c += testOfs(Q_TMP);
       if (m.PGN == 130312L) SetN2kPGN130312(out, sid, inst, ts, CToKelvin(c), set);
       else SetN2kPGN130316(out, sid, inst, ts, CToKelvin(c), set);
-      sendMain(out);
+      if (sendMain(out)) outNote(Q_TMP, c, false);
       return;
     }
     case 130310L: {
@@ -356,8 +382,9 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!ParseN2kPGN130310(m, sid, wt, air, pr) || N2kIsNA(wt) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
       double raw = KelvinToC(wt), c = cal.enTemp ? raw + cal.tempOffset : raw;
       live.temp.set(raw, c, m.Source, now);
-      if (!cal.enTemp) { passthrough(m); return; }
-      SetN2kPGN130310(out, sid, CToKelvin(c), air, pr); sendMain(out);
+      if (!cal.enTemp) { if (passthrough(m)) outNote(Q_TMP, raw, true); return; }
+      c += testOfs(Q_TMP);
+      SetN2kPGN130310(out, sid, CToKelvin(c), air, pr); if (sendMain(out)) outNote(Q_TMP, c, false);
       return;
     }
     case 130311L: {
@@ -365,8 +392,9 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (!ParseN2kPGN130311(m, sid, ts, t, hs, hum, pr) || ts != N2kts_SeaTemperature || N2kIsNA(t) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
       double raw = KelvinToC(t), c = cal.enTemp ? raw + cal.tempOffset : raw;
       live.temp.set(raw, c, m.Source, now);
-      if (!cal.enTemp) { passthrough(m); return; }
-      SetN2kPGN130311(out, sid, ts, CToKelvin(c), hs, hum, pr); sendMain(out);
+      if (!cal.enTemp) { if (passthrough(m)) outNote(Q_TMP, raw, true); return; }
+      c += testOfs(Q_TMP);
+      SetN2kPGN130311(out, sid, ts, CToKelvin(c), hs, hum, pr); if (sendMain(out)) outNote(Q_TMP, c, false);
       return;
     }
     case 127257L: {   // Krängning och stampning – läses, skickas inte om
@@ -587,6 +615,45 @@ void handleFlow() {
   web.sendContent("");
 }
 
+// Testsidan: råvärde från givaren, förväntat kalibrerat värde, vad som senast skickades ut, och
+// vilka andra källor på plotterbussen som skickar samma sak (då måste plottern ställas på kalibratorn).
+static bool sameQuantity(int q, const DevPgn &p) {
+  switch (q) {
+    case Q_AWA: case Q_AWS: return p.pgn == 130306UL && p.len >= 6 && (p.d[5] & 7) == 2;   // skenbar vind
+    case Q_STW: return p.pgn == 128259UL;
+    case Q_HDG: return p.pgn == 127250UL;
+    case Q_DEP: return p.pgn == 128267UL;
+    case Q_TMP: return p.pgn == 130310UL || p.pgn == 130311UL || p.pgn == 130312UL || p.pgn == 130316UL;
+  }
+  return false;
+}
+void handleVerify() {
+  uint32_t now = millis();
+  JsonDocument d;
+  d["split"] = splitActive(); d["listen"] = listenOnly; d["own"] = MainBus.GetN2kSource();
+  d["test"] = testOn(testQ) ? testQ : -1; d["testLeft"] = testOn(testQ) ? (int)((testUntil - now + 999) / 1000) : 0;
+  const Val *lv[Q_N] = {&live.awa, &live.aws, &live.stw, &live.hdg, &live.depth, &live.temp};
+  const bool en[Q_N] = {cal.enWind, cal.enWind, cal.enStw, cal.enHdg, cal.enDepth, cal.enTemp};
+  JsonArray qa = d["q"].to<JsonArray>();
+  for (int i = 0; i < Q_N; i++) {
+    JsonObject o = qa.add<JsonObject>();
+    o["k"] = QKEY[i]; o["en"] = en[i]; o["ofs"] = TEST_OFS[i];
+    const Val &v = *lv[i];
+    if (v.t) { o["ra"] = now - v.t; o["src"] = v.src; }
+    if (!isnan(v.raw)) o["r"] = round(v.raw * 100) / 100;
+    if (!isnan(v.cal)) o["c"] = round(v.cal * 100) / 100;
+    if (outv[i].t) { o["o"] = round(outv[i].v * 100) / 100; o["oa"] = now - outv[i].t; o["on"] = outv[i].n; o["op"] = outv[i].pass; }
+    JsonArray os = o["others"].to<JsonArray>();
+    for (auto &dv : devs) {
+      if (dv.bus != 0) continue;
+      for (auto &p : dv.pg) if (p.n && now - p.t < 10000 && sameQuantity(i, p)) {
+        JsonObject x = os.add<JsonObject>(); x["a"] = dv.addr; if (dv.hasProd) x["m"] = dv.model; break;
+      }
+    }
+  }
+  sendJson(d);
+}
+
 void handleStats() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildStats(o, cal, A, millis()); sendJson(d); }
 void handlePolar() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildPolar(o, A); sendJson(d); }
 
@@ -655,6 +722,12 @@ void handleAction() {
   else if (a == "resetSession") A.resetSession(now);
   else if (a == "savePolar") savePolar();
   else if (a == "resetPolar") { A.polar.clear(); A.polarCells = 0; savePolar(); }
+  else if (a == "test") {
+    String q = web.arg("q"); testQ = -1;
+    for (int i = 0; i < Q_N; i++) if (q == QKEY[i]) testQ = i;
+    ok = testQ >= 0; if (ok) testUntil = now + 30000; else msg = "Okänt värde";
+  }
+  else if (a == "testStop") { testQ = -1; testUntil = 0; }
   else { ok = false; msg = "Okänd åtgärd"; }
   JsonDocument d; d["ok"] = ok; d["msg"] = msg;
   String s; serializeJson(d, s); web.send(ok ? 200 : 409, "application/json", s);
@@ -820,6 +893,8 @@ void setup() {
   web.on("/enheter", HTTP_GET, [] { web.send_P(200, "text/html", DEVICES_HTML); });
   web.on("/api/devices", HTTP_GET, handleDevices);
   web.on("/api/flow", HTTP_GET, handleFlow);
+  web.on("/test", HTTP_GET, [] { web.send_P(200, "text/html", TEST_HTML); });
+  web.on("/api/verify", HTTP_GET, handleVerify);
   web.on("/api/live", HTTP_GET, handleLive);
   web.on("/api/ais", HTTP_GET, handleAis);
   web.on("/api/stats", HTTP_GET, handleStats);
