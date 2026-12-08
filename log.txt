@@ -1,0 +1,196 @@
+Processing devkit (platform: espressif32@6.9.0; board: esp32dev; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32dev.html
+PLATFORM: Espressif 32 (6.9.0) > Espressif ESP32 Dev Module
+HARDWARE: ESP32 240MHz, 320KB RAM, 4MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b 
+ - tool-esptoolpy @ 1.40501.0 (4.5.1) 
+ - toolchain-xtensa-esp32 @ 8.4.0+2021r2-patch5
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 36 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- NMEA2000-library @ 4.25.1
+|-- NMEA2000_esp32 @ 1.0.3
+|-- ArduinoJson @ 7.4.3
+|-- ArduinoOTA @ 2.0.0
+|-- ESPmDNS @ 2.0.0
+|-- HTTPClient @ 2.0.0
+|-- Preferences @ 2.0.0
+|-- Update @ 2.0.0
+|-- WebServer @ 2.0.0
+|-- WiFi @ 2.0.0
+Building in release mode
+Compiling .pio/build/devkit/src/main.cpp.o
+Building .pio/build/devkit/bootloader.bin
+Generating partitions .pio/build/devkit/partitions.bin
+esptool.py v4.5.1
+Creating esp32 image...
+Merged 1 ELF section
+Successfully created esp32 image.
+Compiling .pio/build/devkit/libc68/NMEA2000-library/ActisenseReader.cpp.o
+Compiling .pio/build/devkit/libc68/NMEA2000-library/N2kCZone.cpp.o
+Compiling .pio/build/devkit/libc68/NMEA2000-library/N2kDeviceList.cpp.o
+Compiling .pio/build/devkit/libc68/NMEA2000-library/N2kGroupFunction.cpp.o
+Compiling .pio/build/devkit/libc68/NMEA2000-library/N2kGroupFunctionDefaultHandlers.cpp.o
+Compiling .pio/build/devkit/libc68/NMEA2000-library/N2kMaretron.cpp.o
+src/main.cpp: In function 'void setup()':
+src/main.cpp:582:3: error: 'apNoGateway' was not declared in this scope
+   apNoGateway();
+   ^~~~~~~~~~~
+*** [.pio/build/devkit/src/main.cpp.o] Error 1
+========================== [FAILED] Took 2.42 seconds ==========================
+
+Processing givare (platform: espressif32@6.9.0; board: esp32dev; framework: arduino)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/esp32dev.html
+PLATFORM: Espressif 32 (6.9.0) > Espressif ESP32 Dev Module
+HARDWARE: ESP32 240MHz, 320KB RAM, 4MB Flash
+DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
+PACKAGES: 
+ - framework-arduinoespressif32 @ 3.20017.241212+sha.dcc1105b 
+ - tool-esptoolpy @ 1.40501.0 (4.5.1) 
+ - toolchain-xtensa-esp32 @ 8.4.0+2021r2-patch5
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 35 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- NMEA2000-library @ 4.25.1
+|-- NMEA2000_esp32 @ 1.0.3
+|-- ArduinoOTA @ 2.0.0
+|-- Preferences @ 2.0.0
+|-- Update @ 2.0.0
+|-- WebServer @ 2.0.0
+|-- WiFi @ 2.0.0
+Building in release mode
+Compiling .pio/build/givare/src/givare/givare.cpp.o
+Building .pio/build/givare/bootloader.bin
+Generating partitions .pio/build/givare/partitions.bin
+esptool.py v4.5.1
+Creating esp32 image...
+Merged 1 ELF section
+Successfully created esp32 image.
+Compiling .pio/build/givare/libdc9/NMEA2000-library/ActisenseReader.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kCZone.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kDeviceList.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kGroupFunction.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kGroupFunctionDefaultHandlers.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kMaretron.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kMessages.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kMsg.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kStream.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/N2kTimer.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/NMEA2000.cpp.o
+Compiling .pio/build/givare/libdc9/NMEA2000-library/Seasmart.cpp.o
+Compiling .pio/build/givare/lib1ee/NMEA2000_esp32/NMEA2000_esp32.cpp.o
+Compiling .pio/build/givare/lib4b6/Update/HttpsOTAUpdate.cpp.o
+Compiling .pio/build/givare/lib4b6/Update/Updater.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFi.cpp.o
+Archiving .pio/build/givare/lib1ee/libNMEA2000_esp32.a
+Indexing .pio/build/givare/lib1ee/libNMEA2000_esp32.a
+Compiling .pio/build/givare/lib989/WiFi/WiFiAP.cpp.o
+Archiving .pio/build/givare/libdc9/libNMEA2000-library.a
+Indexing .pio/build/givare/libdc9/libNMEA2000-library.a
+Compiling .pio/build/givare/lib989/WiFi/WiFiClient.cpp.o
+Archiving .pio/build/givare/lib4b6/libUpdate.a
+Indexing .pio/build/givare/lib4b6/libUpdate.a
+Compiling .pio/build/givare/lib989/WiFi/WiFiGeneric.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFiMulti.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFiSTA.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFiScan.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFiServer.cpp.o
+Compiling .pio/build/givare/lib989/WiFi/WiFiUdp.cpp.o
+Compiling .pio/build/givare/lib4b6/ESPmDNS/ESPmDNS.cpp.o
+Compiling .pio/build/givare/lib134/ArduinoOTA/ArduinoOTA.cpp.o
+Compiling .pio/build/givare/libe70/Preferences/Preferences.cpp.o
+Archiving .pio/build/givare/lib989/libWiFi.a
+Indexing .pio/build/givare/lib989/libWiFi.a
+Compiling .pio/build/givare/lib7aa/FS/FS.cpp.o
+Archiving .pio/build/givare/lib4b6/libESPmDNS.a
+Indexing .pio/build/givare/lib4b6/libESPmDNS.a
+Compiling .pio/build/givare/lib7aa/FS/vfs_api.cpp.o
+Archiving .pio/build/givare/lib134/libArduinoOTA.a
+Indexing .pio/build/givare/lib134/libArduinoOTA.a
+Compiling .pio/build/givare/lib1ce/WebServer/Parsing.cpp.o
+Archiving .pio/build/givare/libe70/libPreferences.a
+Indexing .pio/build/givare/libe70/libPreferences.a
+Compiling .pio/build/givare/lib1ce/WebServer/WebServer.cpp.o
+Compiling .pio/build/givare/lib1ce/WebServer/detail/mimetable.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/Esp.cpp.o
+Archiving .pio/build/givare/lib7aa/libFS.a
+Indexing .pio/build/givare/lib7aa/libFS.a
+Compiling .pio/build/givare/FrameworkArduino/FirmwareMSC.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/FunctionalInterrupt.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/HWCDC.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/HardwareSerial.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/IPAddress.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/IPv6Address.cpp.o
+Archiving .pio/build/givare/lib1ce/libWebServer.a
+Indexing .pio/build/givare/lib1ce/libWebServer.a
+Compiling .pio/build/givare/FrameworkArduino/MD5Builder.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/Print.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/Stream.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/StreamString.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/Tone.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/USB.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/USBCDC.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/USBMSC.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/WMath.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/WString.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/base64.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/cbuf.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-adc.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-bt.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-cpu.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-dac.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-gpio.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-i2c-slave.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-i2c.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-ledc.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-matrix.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-misc.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-psram.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-rgb-led.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-rmt.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-sigmadelta.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-spi.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-time.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-timer.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-tinyusb.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-touch.c.o
+Compiling .pio/build/givare/FrameworkArduino/esp32-hal-uart.c.o
+Compiling .pio/build/givare/FrameworkArduino/firmware_msc_fat.c.o
+Compiling .pio/build/givare/FrameworkArduino/libb64/cdecode.c.o
+Compiling .pio/build/givare/FrameworkArduino/libb64/cencode.c.o
+Compiling .pio/build/givare/FrameworkArduino/main.cpp.o
+Compiling .pio/build/givare/FrameworkArduino/stdlib_noniso.c.o
+Compiling .pio/build/givare/FrameworkArduino/wiring_pulse.c.o
+Compiling .pio/build/givare/FrameworkArduino/wiring_shift.c.o
+Archiving .pio/build/givare/libFrameworkArduino.a
+Indexing .pio/build/givare/libFrameworkArduino.a
+Linking .pio/build/givare/firmware.elf
+Retrieving maximum program size .pio/build/givare/firmware.elf
+Checking size .pio/build/givare/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [==        ]  15.1% (used 49488 bytes from 327680 bytes)
+Flash: [====      ]  43.0% (used 846137 bytes from 1966080 bytes)
+Building .pio/build/givare/firmware.bin with action:
+  "$PYTHONEXE" "$OBJCOPY" --chip esp32 elf2image --flash_mode ${__get_board_flash_mode(__env__)} --flash_freq ${__get_board_f_image(__env__)} --flash_size 4MB --elf-sha256-offset 0xb0 -o $TARGET $SOURCES
+Building .pio/build/givare/firmware.bin
+esptool.py v4.5.1
+Creating esp32 image...
+Merged 27 ELF sections
+Successfully created esp32 image.
+========================= [SUCCESS] Took 12.18 seconds =========================
+
+Environment    Status    Duration
+-------------  --------  ------------
+devkit         FAILED    00:00:02.418
+givare         SUCCESS   00:00:12.184
+==================== 1 failed, 1 succeeded in 00:00:14.602 ====================
