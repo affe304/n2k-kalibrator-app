@@ -28,8 +28,10 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 .hint{font-size:12px;color:var(--mut);margin:6px 0 0}
 #msg{color:var(--ok);font-size:13px;height:16px}
 .stale{opacity:.35}
+.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 </style></head><body>
-<header><span>N2K Kalibrator <small id="stat">–</small></span><span><a href="/enheter" style="color:var(--acc);font-size:14px;margin-right:14px">Enheter och NMEA</a><a href="/test" style="color:var(--acc);font-size:14px;margin-right:14px">Test</a><a href="/ota" style="color:var(--acc);font-size:14px;margin-right:14px">Uppdatera</a><a href="/" style="color:var(--acc);font-size:14px">← Segling</a></span></header>
+<header><span>Inställningar <small id="stat">–</small></span></header>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar" class="on">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
 
 <div class="card"><h2>Vind (skenbar) <label><input type="checkbox" id="enWind">på</label></h2>
  <div class="live" id="l-wind"></div>

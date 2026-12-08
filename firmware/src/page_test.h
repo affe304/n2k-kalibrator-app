@@ -27,8 +27,10 @@ main{padding:0 10px 20px}
 button{background:#415a77;color:var(--fg);border:0;border-radius:8px;padding:9px 12px;font-size:14px;margin-top:8px}
 button[disabled]{opacity:.4}
 @media (max-width:520px){.nums{grid-template-columns:repeat(2,1fr)}}
+.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 </style></head><body>
-<header><span>Test: in och ut <small id="stat">–</small></span><span><a href="/enheter">Enheter</a><a href="/installningar">Inställningar</a><a href="/">← Segling</a></span></header>
+<header><span>Test in och ut <small id="stat">–</small></span></header>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
 <main>
  <p class="hint">Här syns vad givaren skickar, vad kalibratorn räknar fram och vad som faktiskt går ut till plottern. För att se att plottern verkligen använder kalibratorns värde: tryck <b>Testa i plottern</b>. Kalibratorn lägger då på en tydlig avvikelse i 30 sekunder, och samma ändring ska synas på plottern. Testa i lugnt läge, inte nära grund, och inte med autopiloten inkopplad.</p>
  <div class="banner" id="ban"><span id="banT"></span><button onclick="stopTest()">Avbryt test</button></div>

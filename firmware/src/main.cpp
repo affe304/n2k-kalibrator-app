@@ -824,8 +824,8 @@ const char OTA_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang="sv"><hea
 <title>Uppdatera</title><style>body{font-family:system-ui,sans-serif;background:#0b1622;color:#e8eef4;margin:0;padding:20px;max-width:640px}
 a{color:#4cc9f0}h1{font-size:22px}.c{background:#14273a;border-radius:14px;padding:16px;margin:14px 0}
 button,input{font:inherit;font-size:17px}button{background:#4cc9f0;color:#000;border:0;border-radius:10px;padding:12px 18px;font-weight:600}
-progress{width:100%;height:22px}.m{color:#8aa0b6;font-size:14px}</style></head><body>
-<a href="/installningar">← Inställningar</a><h1>Uppdatera kalibratorn</h1>
+progress{width:100%;height:22px}.m{color:#8aa0b6;font-size:14px}.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}</style></head><body>
+<nav class="pnav" style="padding:0 0 12px"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" class="on">Uppdatera</a></nav><h1>Uppdatera kalibratorn</h1>
 <div class="c"><div class="m">Nuvarande version byggd</div><b>%BUILD%</b></div>
 <div class="c"><p>Välj filen <b>firmware.bin</b> (finns efter bygget i <code>.pio/build/devkit/</code>).</p>
 <input type="file" id="f" accept=".bin"><p><button onclick="up()">Ladda upp och starta om</button></p>

@@ -35,8 +35,10 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 #flow td{font-size:12px}
 #flow td.hx{font-family:ui-monospace,monospace;color:var(--mut);word-break:break-all}
 .b0{color:var(--acc)}.b1{color:#c77dff}.b2{color:var(--warn)}
+.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 </style></head><body>
-<header><span>Enheter och NMEA <small id="stat">–</small></span><span><a href="/test">Test in och ut</a><a href="/installningar">Inställningar</a><a href="/">← Segling</a></span></header>
+<header><span>Enheter och NMEA <small id="stat">–</small></span></header>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">
