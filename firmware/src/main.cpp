@@ -959,7 +959,7 @@ void handleStatePost() {
 
 // ---------- Spår för alla skärmar: position, sann vind och ström var 10:e sekund, 8 timmar ----------
 struct TrkPt { float la, lo; int16_t twd, tws10, set, drift100; uint32_t t; };
-static const int TRK_N = 2880;
+static const int TRK_N = 1440;   // 4 h var 10:e s (35 kB)
 static TrkPt *trk = nullptr; static int trkHead = 0, trkCount = 0;
 static double curE = 0, curN = 0; static int curK = 0;
 static void trackTick(uint32_t now) {
@@ -1039,8 +1039,11 @@ void setup() {
   pinMode(16, OUTPUT); digitalWrite(16, HIGH);
 #endif
   loadCal();
-  // Loggens storlek: max LOG_RECORDS, men lämna minst 140 kB till WiFi och webbserver
-  long room = ((long)ESP.getFreeHeap() - 140000L) / (long)sizeof(LogRec);
+  // Spår och filsystem tas först, sedan får loggen det som blir över.
+  // Lämna minst 160 kB till WiFi, webbserver och SD-kortet (v1.0.30-32 tog spåret efter loggen och WiFi svalt)
+  LittleFS.begin(true);
+  trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
+  long room = ((long)ESP.getFreeHeap() - 160000L) / (long)sizeof(LogRec);
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
 
@@ -1077,8 +1080,6 @@ void setup() {
   SensorBus.SetMsgHandler(onSensorMsg); SensorBus.Open();
 #endif
 
-  LittleFS.begin(true);
-  trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
   SdLog::begin(MainBus.GetN2kSource());
   prefs.begin("wifi", true); String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", ""); prefs.end();
   WiFi.mode(ssid.length() ? WIFI_AP_STA : WIFI_AP);
@@ -1088,6 +1089,7 @@ void setup() {
   apNoGateway();
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
   MDNS.begin("kalibrator");
+  Serial.printf("Ledigt minne efter start: %u (största block %u)\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
   web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
   web.on("/installningar", HTTP_GET, [] { web.send_P(200, "text/html", SETTINGS_HTML); });
