@@ -30,3 +30,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Skanna routerns QR-kod för båtens WiFi. Skannern körs av Google Play-tjänster, så appen behöver inte kamerabehörighet.
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'
+}

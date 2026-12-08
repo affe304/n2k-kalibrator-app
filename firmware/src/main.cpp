@@ -783,6 +783,19 @@ void handleApPass() {
   delay(500); ESP.restart();
 }
 
+// Namn och lösenord för QR-koden som andra enheter skannar för att ansluta till N2K-Kalibrator.
+// Lämnas bara ut till den som redan är ansluten till kalibratorns eget nät, inte till enheter på båtens WiFi.
+void handleApQr() {
+  IPAddress r = web.client().remoteIP(), ap = WiFi.softAPIP();
+  JsonDocument d;
+  if (!(r[0] == ap[0] && r[1] == ap[1] && r[2] == ap[2])) {
+    web.send(403, "application/json", "{\"err\":\"QR-koden visas bara för enheter som är anslutna till N2K-Kalibrator.\"}");
+    return;
+  }
+  d["ssid"] = AP_SSID; d["pass"] = apPass;
+  sendJson(d);
+}
+
 // ---------- Uppdatering över WiFi (OTA) ----------
 #define FW_BUILD __DATE__ " " __TIME__
 const char OTA_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -907,6 +920,7 @@ void setup() {
   web.on("/api/wifi", HTTP_POST, handleWifi);
   web.on("/api/mode", HTTP_POST, handleMode);
   web.on("/api/appass", HTTP_POST, handleApPass);
+  web.on("/api/apqr", HTTP_GET, handleApQr);
   web.on("/ota", HTTP_GET, handleOtaPage);
   web.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   web.begin();

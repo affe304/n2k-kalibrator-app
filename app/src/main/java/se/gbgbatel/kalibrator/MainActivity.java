@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -15,6 +16,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -26,10 +28,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.Toast;
+
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -52,7 +60,9 @@ public class MainActivity extends Activity {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener disc;
     private ValueCallback<Uri[]> fileCb;
-    private static final int REQ_FILE = 42;
+    private static final int REQ_FILE = 42, REQ_INSTALL = 43;
+    private volatile AppUpdate.Info newApp;    // nyare appversion på GitHub (från kollen vid start)
+    private AppUpdate.Info pendingApp;         // väntar på att Android ska tillåta installation
 
     @Override
     protected void onCreate(Bundle b) {
@@ -91,6 +101,14 @@ public class MainActivity extends Activity {
 
         startNsd();
         search();
+        handleInstall(getIntent());
+        ui.postDelayed(this::quietAppCheck, 8000);   // när mobildatan hunnit komma upp
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        handleInstall(i);
     }
 
     @Override protected void onStart() { super.onStart(); visible = true; net.keepCellular(true); }
@@ -109,6 +127,12 @@ public class MainActivity extends Activity {
         if (req == REQ_FILE && fileCb != null) {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCb = null;
+        }
+        if (req == REQ_INSTALL && pendingApp != null) {
+            AppUpdate.Info p = pendingApp;
+            pendingApp = null;
+            if (getPackageManager().canRequestPackageInstalls()) downloadApp(p);
+            else info("Appen fick inte tillstånd att installera uppdateringar. Slå på \"Tillåt från den här källan\" för Kalibrator och försök igen.");
         }
     }
 
@@ -297,6 +321,44 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void demo() { ui.post(MainActivity.this::startDemo); }
+
+        /** Skanna en WiFi-QR-kod (t.ex. båtrouterns). Svar till window.__wifiQR({ssid, pass, raw} eller {err}). */
+        @JavascriptInterface
+        public void scanWifi() { ui.post(MainActivity.this::scanWifi); }
+    }
+
+    // ---------------- Skanna WiFi-QR-kod med Googles kodskanner ----------------
+    private void scanWifi() {
+        GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build();
+        try {
+            GmsBarcodeScanning.getClient(this, o).startScan()
+                    .addOnSuccessListener(b -> {
+                        JSONObject r = new JSONObject();
+                        try {
+                            r.put("raw", b.getRawValue() == null ? "" : b.getRawValue());
+                            Barcode.WiFi w = b.getWifi();
+                            if (w != null) {
+                                r.put("ssid", w.getSsid() == null ? "" : w.getSsid());
+                                r.put("pass", w.getPassword() == null ? "" : w.getPassword());
+                            }
+                        } catch (Exception ignored) { }
+                        wifiResult(r);
+                    })
+                    .addOnFailureListener(e -> wifiError("Skannern kunde inte starta: " + e.getMessage()));
+        } catch (Exception e) {
+            wifiError("Skannern finns inte på den här enheten (kräver Google Play-tjänster).");
+        }
+    }
+
+    private void wifiError(String msg) {
+        JSONObject r = new JSONObject();
+        try { r.put("err", msg); } catch (Exception ignored) { }
+        wifiResult(r);
+    }
+
+    private void wifiResult(JSONObject r) {
+        web.evaluateJavascript("window.__wifiQR&&window.__wifiQR(" + r + ")", null);
     }
 
     // ---------------- Uppdatera ESP TX/RX och ESP RX med firmware som följer med appen ----------------
@@ -350,6 +412,92 @@ public class MainActivity extends Activity {
 
     private void info(String msg) { new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show(); }
 
+    // ---------------- Uppdatera appen själv från GitHub ----------------
+    /** Kollar tyst en gång vid start. Finns en nyare version visas en kort notis och menyraden säger det. */
+    private void quietAppCheck() {
+        new Thread(() -> {
+            AppUpdate.Info i = AppUpdate.latest(net);
+            if (i.err == null && i.code > AppUpdate.installedCode(this)) {
+                newApp = i;
+                ui.post(() -> Toast.makeText(this, "Ny version av appen finns (" + i.name + "). Tryck App → Uppdatera appen.", Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    private void checkApp() {
+        final String cur = AppUpdate.installedName(this);
+        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("Kollar senaste versionen…").setCancelable(false).show();
+        new Thread(() -> {
+            AppUpdate.Info i = AppUpdate.latest(net);
+            boolean newer = i.err == null && i.code > AppUpdate.installedCode(this);
+            if (newer) newApp = i;
+            ui.post(() -> {
+                wait.dismiss();
+                if (i.err != null) { info("Kunde inte kolla efter uppdatering.\n\n" + i.err); return; }
+                if (!newer) { info("Appen är redan senaste versionen (" + cur + ")."); return; }
+                String mb = i.size > 0 ? String.format(Locale.ROOT, " (%.1f MB)", i.size / 1048576.0) : "";
+                new AlertDialog.Builder(this).setTitle("Uppdatera appen")
+                        .setMessage("Version " + i.name + " finns. Du har " + cur + ".\n\nAppen laddas ner över internet" + mb
+                                + " och Android frågar sedan om du vill installera.\n\nEfteråt kan du uppdatera kalibratorn med den nya firmwaren under Uppdatera kalibratorn.")
+                        .setPositiveButton("Ladda ner och installera", (d, w) -> startAppUpdate(i))
+                        .setNegativeButton("Avbryt", null).show();
+            });
+        }).start();
+    }
+
+    private void startAppUpdate(AppUpdate.Info i) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            pendingApp = i;
+            new AlertDialog.Builder(this).setTitle("Tillstånd behövs en gång")
+                    .setMessage("Android måste tillåta att Kalibrator installerar sina egna uppdateringar. Slå på \"Tillåt från den här källan\" och gå sedan tillbaka.")
+                    .setPositiveButton("Öppna inställningen", (d, w) -> {
+                        try {
+                            startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), REQ_INSTALL);
+                        } catch (Exception e) { pendingApp = null; info("Kunde inte öppna inställningen: " + e.getMessage()); }
+                    })
+                    .setNegativeButton("Avbryt", (d, w) -> pendingApp = null).show();
+            return;
+        }
+        downloadApp(i);
+    }
+
+    private void downloadApp(AppUpdate.Info i) {
+        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Uppdaterar appen").setMessage("Laddar ner " + i.name + "…").setCancelable(false).show();
+        new Thread(() -> {
+            File f = new File(getCacheDir(), "update.apk");
+            String e = AppUpdate.download(net, i.url, f, pc -> ui.post(() -> dlg.setMessage("Laddar ner " + i.name + ": " + pc + " %")));
+            if (e == null) {
+                ui.post(() -> dlg.setMessage("Lämnar över till Android…"));
+                e = AppUpdate.install(this, f);
+            }
+            f.delete();
+            final String err = e;
+            ui.post(() -> {
+                dlg.dismiss();
+                if (err != null) info("Uppdateringen misslyckades.\n\n" + err);
+            });
+        }).start();
+    }
+
+    /** Svar från Androids paketinstallerare (se AppUpdate.install). */
+    private void handleInstall(Intent i) {
+        if (i == null || !AppUpdate.ACTION.equals(i.getAction())) return;
+        int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm;
+            if (Build.VERSION.SDK_INT >= 33) confirm = i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            else confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try { startActivity(confirm); } catch (Exception e) { info("Kunde inte visa installationen: " + e.getMessage()); }
+            }
+        } else if (st == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            Toast.makeText(this, "Uppdateringen avbröts.", Toast.LENGTH_SHORT).show();
+        } else if (st != PackageInstaller.STATUS_SUCCESS) {
+            String m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            info("Installationen misslyckades." + (m != null ? "\n\n" + m : ""));
+        }
+    }
+
     // ---------------- Demoläge: appen körs med simulerad båt utan kalibrator ----------------
     private void startDemo() {
         searching = false;
@@ -370,7 +518,9 @@ public class MainActivity extends Activity {
                 "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej"),
                 "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)",
                 "Demoläge (simulerad båt)",
-                "Kölvatten – turer och analys"
+                "Kölvatten – turer och analys",
+                "Uppdatera appen (har " + AppUpdate.installedName(this) + (newApp != null ? ", ny " + newApp.name + " finns" : "") + ")",
+                "Visa QR-kod för kalibratorns WiFi"
         };
         new AlertDialog.Builder(this).setTitle("Kalibrator-appen").setItems(items, (d, w) -> {
             if (w == 0) {
@@ -397,6 +547,11 @@ public class MainActivity extends Activity {
                 startDemo();
             } else if (w == 7) {
                 startActivity(new Intent(this, KolvActivity.class));
+            } else if (w == 8) {
+                checkApp();
+            } else if (w == 9) {
+                if (base == null) info("Kalibratorn är inte hittad ännu.");
+                else web.loadUrl(base + "/installningar?qr=1");
             }
         }).show();
     }
