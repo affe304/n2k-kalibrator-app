@@ -263,6 +263,9 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <section class="tab" id="t-kolv">
  <div class="card" style="padding:10px 12px"><h3>Kölvatten <small><a id="kolvExt" href="https://affe304.github.io/kolvatten/" target="_blank" rel="noopener" style="color:var(--acc)">öppna i egen flik</a></small></h3>
   <p class="hint" id="kolvHint" style="margin:0">Analys av loggade turer, samma som på affe304.github.io/kolvatten. Kräver internet.</p></div>
+ <div class="card" id="sdCard" style="display:none"><h3>Loggar i kalibratorn <small id="sdSum"></small></h3><div id="sdList"></div>
+  <p class="hint">Kalibratorn loggar all NMEA-trafik från båda bussarna och sina kalibrerade värden till SD-kortet. Alla som är anslutna till kalibratorn kan öppna turerna här.</p></div>
+ <div class="btns" id="kolvNat" style="display:none"><button class="pri" onclick="NativeNet.kolv()">Öppna Kölvatten med surfplattans loggar</button></div>
  <iframe class="kolvfr" id="kolvFr" title="Kölvatten" loading="lazy" allow="fullscreen"></iframe>
 </section>
 <!-- FRÅGA AI -->
@@ -284,12 +287,15 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <div class="focus" id="focus" onclick="focusTile(null)"><div class="l" id="fL"></div><div class="v" id="fV"></div><div class="r" id="fR"></div></div>
 <div class="sheet" id="recSheet" onclick="if(event.target===this)recClose()"><div>
  <h2>Loggning</h2>
+ <div id="sdPart" style="display:none"><div class="hint" id="sdInfo"></div><div class="opts" id="sdBtns"></div></div>
+ <div id="recNative">
  <div class="hint" id="recInfo"></div>
  <div class="opts" id="recNow"></div>
  <div class="hint">Logga en bestämd tid:</div>
  <div class="opts"><button onclick="recFor(1)">1 h</button><button onclick="recFor(2)">2 h</button><button onclick="recFor(4)">4 h</button><button onclick="recFor(8)">8 h</button></div>
  <label><input type="checkbox" id="recSched" onchange="recSchedSave()"> Logga varje dag mellan <input type="time" id="recFrom" value="09:00" onchange="recSchedSave()"> och <input type="time" id="recTo" value="18:00" onchange="recSchedSave()"></label>
  <div class="hint">Loggen sparas på surfplattan med både råa och kalibrerade värden, även med skärmen släckt. Öppna den i Kölvatten för analys och för att spara i molnet.</div>
+ </div>
  <div class="opts"><button onclick="kolvOpen()">Öppna Kölvatten</button><button onclick="recClose()">Stäng</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
@@ -617,7 +623,7 @@ const THEMES=['','day','red'];let th=+(localStorage.getItem('th')||0);
 function theme(t){th=t===undefined?(th+1)%3:t;document.body.className=THEMES[th];try{localStorage.setItem('th',th)}catch(e){};drawTiles()}
 function sound(){sndOn=!sndOn;$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
 function beep(force){if(!sndOn||!actx)return;const now=Date.now();if(!force&&now-(beep.t||0)<1500)return;beep.t=now;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;gn.gain.value=.25;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}
-document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='kolv'){if(window.NativeNet&&NativeNet.kolv){NativeNet.kolv();return}kolvLoad()}tab=b.dataset.t;document.querySelectorAll('nav button[data-t]').forEach(x=>x.classList.toggle('on',x===b));
+document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='kolv')kolvLoad();tab=b.dataset.t;document.querySelectorAll('nav button[data-t]').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid();aisPoll()}});
 window.addEventListener('resize',()=>{if(tab==='map')drawMap();if(tab==='sail')drawTws();if(tab==='wind')drawTwd()});
 // ---- I Android-appen: internetanrop via appens mobildata ----
@@ -640,7 +646,7 @@ function curCalc(){const s=L.stw,h=L.hdg,sg=L.sog,cg=L.cog;if(!(fresh(s)&&fresh(
  const ht=(h.c+(L.var||0))*D2R,cr=cg.c*D2R,e=sg.c*Math.sin(cr)-s.c*Math.sin(ht),n=sg.c*Math.cos(cr)-s.c*Math.cos(ht);
  if(!CUR)CUR={e,n};else{CUR.e+=(e-CUR.e)*0.04;CUR.n+=(n-CUR.n)*0.04}
  CUR.d=Math.hypot(CUR.e,CUR.n);CUR.set=((Math.atan2(CUR.e,CUR.n)/D2R)+360)%360}
-function mapTick(){curCalc();const p=L.pos;if(!p)return;const now=Date.now();if(now-MAP.lastPt<5000)return;MAP.lastPt=now;
+function mapTick(){curCalc();const p=L.pos;if(!p||(typeof ET!=='undefined'&&ET.ok))return;const now=Date.now();if(now-MAP.lastPt<5000)return;MAP.lastPt=now;
  const tw=L.tw;MAP.track.push([+p[0].toFixed(6),+p[1].toFixed(6),tw&&tw.dS!==undefined?tw.dS:null,tw?tw.sS:null,CUR?Math.round(CUR.set):null,CUR?Math.round(CUR.d*100)/100:null,now]);
  if(MAP.track.length>4320)MAP.track.shift();if(MAP.track.length%12===0)mapSave()}
 function mapZoom(d){MAP.z=Math.max(3,Math.min(18,MAP.z+d));drawMap();fcGridSoon()}
@@ -769,7 +775,7 @@ function fcScore(){const now=Date.now(),bins={};
   if(n>=3){r.err=Math.sqrt(se/n);r.rel=r.err/Math.max(ss/n,3);r.ds=ds/n;r.dd=dd/n}
   if(ln>=3){r.lrel=Math.sqrt(le/ln)/Math.max(lm/ln,3);r.lh=Math.round(ln/6)}
   if(r.err!==undefined||r.lrel!==undefined)FC.rank.push(r)}
- if(dirty){try{localStorage.setItem('fcLong',JSON.stringify(FC.long))}catch(e){}}
+ if(dirty){try{localStorage.setItem('fcLong',JSON.stringify(FC.long))}catch(e){}if(typeof shFcSoon==='function')shFcSoon()}
  FC.rank.sort((a,b)=>(a.rel??a.lrel??9)-(b.rel??b.lrel??9));
  const best=FC.rank.find(r=>r.on&&r.rel!==undefined)||FC.rank.find(r=>r.on&&r.lrel!==undefined);const nb=best?best.id:null;
  if(nb!==FC.best){FC.best=nb;if(FC.sel==='auto'){FC.gridKey='';fcGrid()}}fcRankDraw()}
@@ -839,7 +845,7 @@ function recClose(){$('recSheet').style.display='none'}
 function recFor(h){recSet({on:true,until:Date.now()+h*3600000});toast('Loggar i '+h+' h')}
 function recSchedSave(){recSet({sched:$('recSched').checked,from:toMin($('recFrom').value),to:toMin($('recTo').value)})}
 if(REC&&!DEMO){$('recBtn').style.display='flex';recGet();recShow();setInterval(()=>{recGet();recShow()},3000)}
-function kolvLoad(){const fr=$('kolvFr'),u='https://affe304.github.io/kolvatten/'+(DEMO?'?demo=1':'');if(!fr.src)fr.src=u;$('kolvExt').href=u;
+function kolvLoad(){sdList();const nat=!!(window.NativeNet&&NativeNet.kolv);$('kolvNat').style.display=nat?'':'none';$('kolvFr').style.display=nat?'none':'';if(nat)return;const fr=$('kolvFr'),u='https://affe304.github.io/kolvatten/'+(DEMO?'?demo=1':'');if(!fr.src)fr.src=u;$('kolvExt').href=u;
  if(DEMO)$('kolvHint').textContent='Demotur från kalibratorn med råa och kalibrerade värden. Växla Kalibrerad / Rå högst upp i Kölvatten.'}
 function kolvOpen(){if(window.NativeNet&&NativeNet.kolv)NativeNet.kolv();else document.querySelector('nav button[data-t="kolv"]').click()}
 
@@ -848,7 +854,7 @@ function kolvOpen(){if(window.NativeNet&&NativeNet.kolv)NativeNet.kolv();else do
 var RIVS={};   // mmsi -> {name,h:[{t,v,b}]}
 try{for(const o of JSON.parse(localStorage.getItem('rivs')||'[]'))RIVS[o.m]={name:o.name,h:[]}}catch(e){}
 const RIV={get m(){return Object.keys(RIVS).length?1:null}};
-function rivSave(){try{localStorage.setItem('rivs',JSON.stringify(Object.entries(RIVS).map(([m,o])=>({m:isNaN(+m)?m:+m,name:o.name}))))}catch(e){}}
+function rivSave(){const l=Object.entries(RIVS).map(([m,o])=>({m:isNaN(+m)?m:+m,name:o.name}));try{localStorage.setItem('rivs',JSON.stringify(l))}catch(e){}if(typeof shPut==='function')shPut('rivs',l)}
 function winAxis(){if(RT.dest&&L.pos)return{b:brg(L.pos,RT.dest),why:'mot ruttens mål',up:null};
  const tw=L.tw;if(!tw||tw.dS===undefined)return null;const up=Math.abs(tw.aS!==undefined?tw.aS:tw.a)<90;return{b:up?tw.dS:(tw.dS+180)%360,why:up?'mot vinden (kryss)':'med vinden (läns)',up}}
 function projM(p,o,b){const dy=(p[0]-o[0])*1852*60,dx=(p[1]-o[1])*1852*60*Math.cos(o[0]*D2R);return dx*Math.sin(b*D2R)+dy*Math.cos(b*D2R)}
@@ -893,8 +899,8 @@ const RT={dest:null,pick:false,route:null,busy:false,land:{},wind:null,msg:''};
 try{RT.dest=JSON.parse(localStorage.getItem('rtDest')||'null')}catch(e){}
 function rtPick(){if(tab!=='map'){document.querySelector('nav button[data-t="map"]').click()}RT.pick=true;$('rtInfo').textContent='tryck i kartan där du vill segla';$('mRt').style.outline='2px solid var(--cal)';toast('Tryck på målet i kartan')}
 function rtSetDest(x,y){const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z);RT.dest=px2ll(cx-box.clientWidth/2+x,cy-box.clientHeight/2+y,z);RT.pick=false;$('mRt').style.outline='';
- try{localStorage.setItem('rtDest',JSON.stringify(RT.dest))}catch(e){}rtRun()}
-function rtClear(){RT.dest=null;RT.route=null;RT.pick=false;$('mRt').style.outline='';try{localStorage.removeItem('rtDest')}catch(e){}$('rtKv').style.display='none';$('rtInfo').textContent='välj ett mål i kartan';drawMap()}
+ try{localStorage.setItem('rtDest',JSON.stringify(RT.dest))}catch(e){}shPut('route',{dest:RT.dest});rtRun()}
+function rtClear(){RT.dest=null;RT.route=null;RT.pick=false;shPut('route',{dest:null});$('mRt').style.outline='';try{localStorage.removeItem('rtDest')}catch(e){}$('rtKv').style.display='none';$('rtInfo').textContent='välj ett mål i kartan';drawMap()}
 // standardpolar för en ~40 fots cruiser-racer när den lärda saknar värde
 function polDef(tws,twa){const a=Math.abs(twa);if(a<34||tws<1)return 0;const k=Math.min(1,Math.sqrt(tws/12))*(tws<5?tws/5:1);
  const b=a<45?4.6+(a-34)*.14:a<100?6.1+(a-45)*.017:a<140?7.0:7.0-(a-140)*.025;return b*k*1.0}
@@ -957,5 +963,59 @@ function rtDraw(c,P){if(RT.dest){const q=P(RT.dest[0],RT.dest[1]);c.strokeStyle=
  let lastH=null;c.font='bold 11px system-ui';for(const n of r.pts){const hh=Math.floor((n.t-r.t0)/3600);if(hh!==lastH&&hh>0){lastH=hh;const q=P(n.p[0],n.p[1]);c.fillStyle='#2bb673';c.beginPath();c.arc(q[0],q[1],4,0,7);c.fill();c.fillStyle='#fff';c.fillText('+'+hh+' h',q[0]+6,q[1]-6)}}
  c.restore()}
 if(RT.dest)setTimeout(()=>{if(L.pos)rtRun()},8000);
+
+// ================= SD-kortet i kalibratorn =================
+const SDX={list:null};
+const mb=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.round(b/1024)+' kB';
+async function sdList(){if(DEMO)return;let j;try{const r=await fetch('/api/sd');if(!r.ok)throw 0;j=await r.json()}catch(e){$('sdCard').style.display='none';return}
+ SDX.list=j;$('sdCard').style.display='';
+ if(!j.ok){$('sdSum').textContent='inget SD-kort';$('sdList').innerHTML='<p class="hint">Inget SD-kort i kalibratorn. Sätt i ett microSD-kort (FAT32, 4–32 GB) så börjar den logga av sig själv.</p>';return}
+ $('sdSum').textContent=(j.on?'loggar':'loggning av')+' · '+mb(j.total-j.used)+' ledigt';
+ const fs=(j.files||[]).sort((a,b)=>b.n<a.n?-1:1);
+ $('sdList').innerHTML=fs.length?'<div class="scroll"><table><thead><tr><th>Logg</th><th>Storlek</th><th>Senast</th><th></th></tr></thead><tbody>'+fs.map(x=>`<tr><td>${esc(x.n)}${x.n===j.cur?' <span style="color:var(--acc)">● loggar nu</span>':''}</td><td>${mb(x.size)}</td><td>${x.t>1e9?new Date(x.t*1000).toLocaleString('sv-SE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–'}</td>`+
+  `<td style="white-space:nowrap"><button class="pri" onclick="sdOpen('${esc(x.n)}')">Öppna</button> <a href="/api/sdfile?n=${encodeURIComponent(x.n)}" download><button>Ladda ner</button></a>${x.n===j.cur?'':` <button onclick="sdDel('${esc(x.n)}')">Ta bort</button>`}</td></tr>`).join('')+'</tbody></table></div>':'<p class="hint">Inga loggar än.</p>'}
+async function sdDel(n){if(!confirm('Ta bort '+n+' från SD-kortet?'))return;try{await fetch('/api/sddel?n='+encodeURIComponent(n),{method:'POST'})}catch(e){}sdList()}
+async function sdSet(on){try{await fetch('/api/sd',{method:'POST',body:JSON.stringify({on})})}catch(e){}sdList();setTimeout(sdShow,500)}
+async function sdOpen(n){
+ if(window.NativeNet&&NativeNet.sdOpen){toast('Hämtar '+n+' …');NativeNet.sdOpen(n);return}
+ toast('Hämtar '+n+' …');let buf;try{const r=await fetch('/api/sdfile?n='+encodeURIComponent(n));if(!r.ok)throw 0;buf=await r.arrayBuffer()}catch(e){toast('Kunde inte hämta loggen');return}
+ const fr=$('kolvFr');kolvLoad();
+ const send=()=>{try{fr.contentWindow.postMessage({type:'kolv-open',name:n,buf},'*',[buf])}catch(e){toast('Kölvatten kunde inte ta emot loggen')}};
+ if(KV.ready)send();else KV.queue=send}
+const KV={ready:false,queue:null};
+addEventListener('message',e=>{if(e.data&&e.data.type==='kolv-ready'){KV.ready=true;if(KV.queue){const q=KV.queue;KV.queue=null;q()}}});
+function sdShow(){const sd=L.sd;const has=!!(sd&&sd.ok);$('sdPart').style.display=has?'':'none';$('recNative').style.display=REC?'':'none';
+ if(!REC){$('recBtn').style.display=has?'flex':'none';if(has){$('recBtn').classList.toggle('on',!!sd.on&&!!sd.cur);$('recTxt').textContent=sd.on?(sd.cur?'SD '+mb(sd.bytes):'SD väntar'):'SD av'}}
+ if(has){$('sdInfo').innerHTML=sd.on?(sd.cur?'<b>Kalibratorn loggar till SD-kortet</b> – '+esc(sd.cur)+', '+mb(sd.bytes):'<b>SD-loggning på</b> – väntar på NMEA-trafik'):'SD-loggning är avstängd';
+  $('sdBtns').innerHTML=(sd.on?'<button class="pri" onclick="sdSet(false)">Stäng av SD-loggning</button>':'<button class="pri" onclick="sdSet(true)">Slå på SD-loggning</button>')+'<button onclick="recClose();kolvOpen()">Visa loggarna</button>'}}
+if(!DEMO)setInterval(sdShow,3000);
+if(!REC)$('recBtn').onclick=()=>{$('recSheet').style.display='flex';sdShow()};
+
+// ================= Delat läge i kalibratorn: rutt, markerade båtar, prognosbetyg =================
+const SH={ver:{},fcT:null};
+async function shGet(k){try{const r=await fetch('/api/state?k='+k);if(!r.ok)return undefined;return await r.json()}catch(e){return undefined}}
+function shPut(k,v){if(DEMO)return;fetch('/api/state?k='+k,{method:'POST',body:JSON.stringify(v)}).then(r=>r.json()).then(j=>{if(j&&j.ver)SH.ver[k]=j.ver}).catch(()=>{})}
+function shFcSoon(){clearTimeout(SH.fcT);SH.fcT=setTimeout(()=>shPut('fcLong',FC.long),60000)}
+function shApply(k,d){
+ if(k==='route'){if(d==null)return;const nd=d.dest||null;if(JSON.stringify(nd)===JSON.stringify(RT.dest))return;
+  RT.dest=nd;try{nd?localStorage.setItem('rtDest',JSON.stringify(nd)):localStorage.removeItem('rtDest')}catch(e){}if(nd){if(L.pos)rtRun()}else{RT.route=null;$('rtKv').style.display='none';$('rtInfo').textContent='välj ett mål i kartan'}if(tab==='map')drawMap()}
+ if(k==='rivs'){if(!Array.isArray(d))return;const keep={};for(const o of d)keep[o.m]=RIVS[o.m]||{name:o.name,h:[]};for(const m in RIVS)delete RIVS[m];Object.assign(RIVS,keep);try{localStorage.setItem('rivs',JSON.stringify(d))}catch(e){}winDraw()}
+ if(k==='fcLong'){if(!d||typeof d!=='object')return;for(const id in d){FC.long[id]=Object.assign({},d[id],FC.long[id]||{})}try{localStorage.setItem('fcLong',JSON.stringify(FC.long))}catch(e){}fcScore()}}
+async function shPoll(){if(DEMO)return;let v;try{const r=await fetch('/api/state');if(!r.ok)return;v=await r.json()}catch(e){return}if(!v||typeof v!=='object'||Array.isArray(v))return;
+ for(const k of ['route','rivs','fcLong']){if(v[k]===undefined||v[k]===SH.ver[k])continue;const first=SH.ver[k]===undefined;SH.ver[k]=v[k];const d=await shGet(k);
+  if(d==null&&first){ // kalibratorn har inget än: lämna det den här skärmen har
+   if(k==='route'&&RT.dest)shPut('route',{dest:RT.dest});if(k==='rivs'&&Object.keys(RIVS).length)rivSave();if(k==='fcLong'&&Object.keys(FC.long).length)shPut('fcLong',FC.long);continue}
+  shApply(k,d)}}
+if(!DEMO){setTimeout(shPoll,1500);setInterval(shPoll,10000)}
+
+// ================= Spåret från kalibratorn (samma för alla skärmar) =================
+const ET={ok:null,t:0};
+async function trkPoll(){if(DEMO)return;const now=Date.now(),since=ET.t?now-ET.t+15000:0;let a;
+ try{const r=await fetch('/api/track'+(since?'?since='+since:''));if(!r.ok)throw 0;a=await r.json()}catch(e){ET.ok=false;return}
+ if(!Array.isArray(a))return;ET.ok=true;
+ const pts=a.map(p=>[p[0],p[1],p[2],p[3],p[4],p[5],Math.round(now-p[6])]);
+ if(!ET.t){if(pts.length)MAP.track=pts}else{const last=MAP.track.length?MAP.track[MAP.track.length-1][6]:0;for(const p of pts)if(p[6]>last+3000)MAP.track.push(p)}
+ if(MAP.track.length>4320)MAP.track.splice(0,MAP.track.length-4320);ET.t=now;mapSave()}
+if(!DEMO){setTimeout(trkPoll,2000);setInterval(trkPoll,10000)}
 theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
 </script></body></html>

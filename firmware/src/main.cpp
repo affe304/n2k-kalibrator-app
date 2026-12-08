@@ -40,6 +40,8 @@ static void apNoGateway();
 #include "page_settings.h"
 #include "page_devices.h"
 #include "page_test.h"
+#include <LittleFS.h>
+#include "sdlog.h"
 
 using namespace core;
 
@@ -219,7 +221,7 @@ static void canHwListenOnly(bool on) {
 }
 
 // ---------- Skicka ----------
-static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); return true; } return false; }
+static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); SdLog::rec(m, MainBus.GetN2kSource()); return true; } return false; }
 static bool isManagementPGN(unsigned long p) {
   switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
@@ -461,6 +463,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
 
 void onMainMsg(const tN2kMsg &m) {
   devNote(m, 0);
+  SdLog::rec(m, m.Source);
   if (m.Source == MainBus.GetN2kSource()) return;
   if (splitActive()) {
     // Givarna sitter på sensorbussen; huvudbussen ger GPS, variation och krängning om de finns där
@@ -504,6 +507,7 @@ static void linkPoll() {
         for (int i = 0; i < need; i++) m.AddByte(buf[8 + i]);
         linkMsgs++;
         devNote(m, 1);
+        SdLog::rec(m, buf[3]);
         handleMsg(m, true);
       } break;
     }
@@ -511,7 +515,7 @@ static void linkPoll() {
 }
 #endif
 #if DUAL_BUS
-void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); handleMsg(m, true); }
+void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); handleMsg(m, true); }
 #endif
 
 // ---------- Webb ----------
@@ -524,6 +528,7 @@ void handleLive() {
   o["fw"] = FW_VER; o["bIp"] = bIp; o["bVer"] = bVer;
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
+  JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes;
   sendJson(d);
 }
 void handleAis() {
@@ -841,6 +846,95 @@ function up(){const f=document.getElementById('f').files[0],s=document.getElemen
 </script></body></html>)rawliteral";
 
 static String otaErr;
+
+// ---------- SD-loggar ----------
+static bool safeName(const String &n) { if (n.length() < 5 || n.length() > 20) return false; for (char c : n) if (!isalnum((unsigned char)c) && c != '.' && c != '_' && c != '-') return false; return true; }
+void handleSdList() {
+  JsonDocument d; d["ok"] = SdLog::ok; d["on"] = SdLog::on; d["cur"] = SdLog::cur;
+  if (SdLog::ok) {
+    d["total"] = (double)SD.totalBytes(); d["used"] = (double)SD.usedBytes();
+    JsonArray a = d["files"].to<JsonArray>();
+    File dir = SD.open("/logs");
+    if (dir) { for (File e = dir.openNextFile(); e; e = dir.openNextFile()) { if (!e.isDirectory()) { JsonObject o = a.add<JsonObject>(); o["n"] = e.name(); o["size"] = (double)e.size(); o["t"] = (double)e.getLastWrite(); } e.close(); } dir.close(); }
+  }
+  sendJson(d);
+}
+void handleSdSet() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  if (d["on"].is<bool>()) SdLog::setOn(d["on"]);
+  handleSdList();
+}
+void handleSdFile() {
+  String n = web.arg("n"); if (!SdLog::ok || !safeName(n)) { web.send(404, "text/plain", "Finns inte"); return; }
+  if (n == SdLog::cur) { SdLog::flushBuf(); if (SdLog::f) SdLog::f.flush(); }
+  File f = SD.open(String("/logs/") + n, FILE_READ); if (!f) { web.send(404, "text/plain", "Finns inte"); return; }
+  web.sendHeader("Content-Disposition", String("attachment; filename=\"") + n + "\"");
+  web.sendHeader("Cache-Control", "no-store");
+  web.streamFile(f, "application/octet-stream"); f.close();
+}
+void handleSdDel() {
+  String n = web.arg("n"); if (!SdLog::ok || !safeName(n) || n == SdLog::cur) { web.send(400, "text/plain", "Kan inte ta bort"); return; }
+  SD.remove(String("/logs/") + n); handleSdList();
+}
+
+// ---------- Delat läge för alla skärmar: rutt, markerade båtar, prognosbetyg ----------
+static const char *ST_KEYS[] = {"route", "rivs", "fcLong", "recPlan"};
+static uint32_t stVer[4] = {0, 0, 0, 0};
+static int stKey(const String &k) { for (int i = 0; i < 4; i++) if (k == ST_KEYS[i]) return i; return -1; }
+void handleStateGet() {
+  String k = web.arg("k"); int i = stKey(k);
+  if (i < 0) { JsonDocument d; for (int j = 0; j < 4; j++) d[ST_KEYS[j]] = stVer[j]; sendJson(d); return; }
+  web.sendHeader("Cache-Control", "no-store"); web.sendHeader("X-Ver", String(stVer[i]));
+  File f = LittleFS.open(String("/st_") + k + ".json", "r");
+  if (!f) { web.send(200, "application/json", "null"); return; }
+  web.streamFile(f, "application/json"); f.close();
+}
+void handleStatePost() {
+  String k = web.arg("k"); int i = stKey(k); const String &b = web.arg("plain");
+  if (i < 0 || b.length() > 120000) { web.send(400, "text/plain", "Fel nyckel eller för stort"); return; }
+  File f = LittleFS.open(String("/st_") + k + ".json", "w"); if (!f) { web.send(500, "text/plain", "Kan inte spara"); return; }
+  f.print(b); f.close(); stVer[i]++;
+  web.send(200, "application/json", String("{\"ok\":true,\"ver\":") + stVer[i] + "}");
+}
+
+// ---------- Spår för alla skärmar: position, sann vind och ström var 10:e sekund, 8 timmar ----------
+struct TrkPt { float la, lo; int16_t twd, tws10, set, drift100; uint32_t t; };
+static const int TRK_N = 2880;
+static TrkPt *trk = nullptr; static int trkHead = 0, trkCount = 0;
+static double curE = 0, curN = 0; static int curK = 0;
+static void trackTick(uint32_t now) {
+  // ström = rörelse över grund minus rörelse genom vattnet längs sann kurs, medel över intervallet
+  double var = variation(cal, live, now); if (isnan(var)) var = 0;
+  if (live.sog.t && live.cog.t && live.stw.t && live.hdg.t && now - live.sog.t < 3000 && now - live.stw.t < 3000 && now - live.hdg.t < 3000) {
+    double ht = d2r(live.hdg.cal + var), cr = d2r(live.cog.cal);
+    curE += live.sog.cal * sin(cr) - live.stw.cal * sin(ht); curN += live.sog.cal * cos(cr) - live.stw.cal * cos(ht); curK++;
+  }
+  static uint32_t last = 0; if (now - last < 10000) return; last = now;
+  if (!trk || isnan(live.lat) || !live.posT || now - live.posT > 10000) { curE = curN = 0; curK = 0; return; }
+  TrkPt &p = trk[trkHead]; p.la = live.lat; p.lo = live.lon; p.t = now;
+  double d = A.twdS(), sp = A.twsS;
+  p.twd = (isnan(d) || isnan(sp)) ? -1 : (int16_t)lround(fmod(d + 360, 360)); p.tws10 = isnan(sp) ? -1 : (int16_t)lround(sp * 10);
+  if (curK) { double e = curE / curK, n = curN / curK; p.drift100 = (int16_t)lround(sqrt(e * e + n * n) * 100); p.set = (int16_t)lround(fmod(r2d(atan2(e, n)) + 360, 360)); }
+  else { p.drift100 = -1; p.set = -1; }
+  curE = curN = 0; curK = 0;
+  trkHead = (trkHead + 1) % TRK_N; if (trkCount < TRK_N) trkCount++;
+}
+void handleTrack() {
+  // [lat, lon, TWD, TWS, strömmen sätter mot, strömfart, ålder i ms] – äldst först; ?since=ms ger bara nyare punkter
+  uint32_t now = millis(), since = web.hasArg("since") ? strtoul(web.arg("since").c_str(), nullptr, 10) : 0;
+  chunkStart(); String s; s.reserve(1500); s = "[";
+  int k = 0;
+  for (int i = 0; i < trkCount; i++) {
+    const TrkPt &p = trk[(trkHead - trkCount + i + TRK_N) % TRK_N];
+    uint32_t age = now - p.t; if (since && age >= since) continue;
+    if (k++) s += ',';
+    char b[110]; snprintf(b, sizeof(b), "[%.6f,%.6f,%s,%s,%s,%s,%lu]", p.la, p.lo,
+      p.twd < 0 ? "null" : String(p.twd).c_str(), p.tws10 < 0 ? "null" : String(p.tws10 / 10.0, 1).c_str(),
+      p.set < 0 ? "null" : String(p.set).c_str(), p.drift100 < 0 ? "null" : String(p.drift100 / 100.0, 2).c_str(), (unsigned long)age);
+    s += b; if (s.length() > 1200) { web.sendContent(s); s = ""; }
+  }
+  s += "]"; web.sendContent(s); web.sendContent("");
+}
 void handleOtaPage() { String h = FPSTR(OTA_HTML); char vb[64]; snprintf(vb, sizeof(vb), "version %s · %s", FW_VER, FW_BUILD); h.replace("%BUILD%", vb); web.send(200, "text/html", h); }
 void handleOtaUpload() {
   HTTPUpload &u = web.upload();
@@ -915,6 +1009,9 @@ void setup() {
   SensorBus.SetMsgHandler(onSensorMsg); SensorBus.Open();
 #endif
 
+  LittleFS.begin(true);
+  trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
+  SdLog::begin(MainBus.GetN2kSource());
   prefs.begin("wifi", true); String ssid = prefs.getString("ssid", ""), pass = prefs.getString("pass", ""); prefs.end();
   WiFi.mode(ssid.length() ? WIFI_AP_STA : WIFI_AP);
   prefs.begin("wifi", true); apPass = prefs.getString("apPass", AP_PASS_DEFAULT); prefs.end();
@@ -943,6 +1040,13 @@ void setup() {
   web.on("/api/mode", HTTP_POST, handleMode);
   web.on("/api/appass", HTTP_POST, handleApPass);
   web.on("/api/apqr", HTTP_GET, handleApQr);
+  web.on("/api/sd", HTTP_GET, handleSdList);
+  web.on("/api/sd", HTTP_POST, handleSdSet);
+  web.on("/api/sdfile", HTTP_GET, handleSdFile);
+  web.on("/api/sddel", HTTP_POST, handleSdDel);
+  web.on("/api/state", HTTP_GET, handleStateGet);
+  web.on("/api/state", HTTP_POST, handleStatePost);
+  web.on("/api/track", HTTP_GET, handleTrack);
   web.on("/ota", HTTP_GET, handleOtaPage);
   web.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   web.begin();
@@ -990,6 +1094,9 @@ void loop() {
   uint32_t now = millis();
   if (now - t10 >= 100) { t10 = now; update10Hz(A, cal, live, now); }
   if (now - t1 >= 1000) { t1 = now; update1Hz(A, cal, live, now); }
+  { static uint32_t tT = 0; if (now - tT >= 1000) { tT = now; trackTick(now); } }
+  SdLog::tick();
+  if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
 
   if (MainBus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addrM", MainBus.GetN2kSource()); prefs.end(); }
