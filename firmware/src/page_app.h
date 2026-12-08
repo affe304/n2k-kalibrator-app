@@ -62,7 +62,7 @@ svg text{font-family:system-ui,sans-serif}
 .msg{padding:10px 14px;border-radius:14px;max-width:88%;white-space:pre-wrap;line-height:1.45;font-size:16px;user-select:text;-webkit-user-select:text}
 .msg.u{align-self:flex-end;background:var(--cal);color:#000}.msg.a{align-self:flex-start;background:var(--card2)}.msg.e{align-self:flex-start;background:var(--card2);color:var(--bad)}
 .ask{display:flex;gap:8px;margin-top:8px}.ask textarea{flex:1;font:inherit;font-size:16px;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 12px;resize:none;user-select:text;-webkit-user-select:text}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:14px;padding:8px 12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:14px;padding:8px 12px}.chips button.sel{background:var(--cal);color:#000;font-weight:600}
 .aiset{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.aiset input,.aiset select{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 12px;user-select:text;-webkit-user-select:text}
 
 /* ---------- uppfräschning ---------- */
@@ -70,8 +70,8 @@ svg text{font-family:system-ui,sans-serif}
 body{background:radial-gradient(1200px 600px at 80% -10%,#10304d 0%,transparent 60%),var(--bg);font-family:"Inter","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;letter-spacing:.1px}
 body.day{background:var(--bg)}body.red{background:#000}
 button{border-radius:12px;transition:transform .08s,background .15s}button:active{transform:scale(.97)}
-.top{padding:10px 12px 8px;gap:8px}
-.top button{padding:8px 12px;font-size:14px;background:color-mix(in srgb,var(--card2) 80%,transparent);border:1px solid var(--line)}
+.top{padding:calc(8px + env(safe-area-inset-top)) 10px 8px;gap:8px;flex-wrap:wrap}
+.top button{min-height:48px;min-width:48px;padding:10px 16px;font-size:16px;font-weight:600;background:color-mix(in srgb,var(--card2) 80%,transparent);border:1px solid var(--line)}
 .pill{background:linear-gradient(135deg,var(--card2),var(--card));border:1px solid var(--line);letter-spacing:.3px}
 #stat{font-size:13px;opacity:.9}
 .tile,.card{border-radius:var(--rad);background:linear-gradient(180deg,color-mix(in srgb,var(--card) 92%,#fff 8%),var(--card));border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.18)}
@@ -97,17 +97,21 @@ body.red nav button.on{background:var(--card2)}
 .sheet h2{margin:0;font-size:20px}.sheet .opts{display:flex;flex-wrap:wrap;gap:8px}.sheet .opts button{flex:1;min-width:90px}
 .sheet label{display:flex;align-items:center;gap:10px;font-size:16px}.sheet input[type=time]{font:inherit;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px}
 .sheet input[type=checkbox]{width:22px;height:22px}
+.topbtns{display:flex;gap:8px;margin-left:auto}
+@media (max-width:980px){.topbtns{width:100%}.topbtns button{flex:1;padding:10px 6px}}
 @media (orientation:portrait){.grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <div class="top">
  <span class="pill" id="mode">–</span><span class="pill" id="liftp" style="display:none"></span>
  <span id="stat"></span><span class="sp"></span>
+ <div class="topbtns">
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
  <button id="snd" onclick="sound()">Ljud av</button>
  <button onclick="theme()">Tema</button>
  <button onclick="location.href='/enheter'">Enheter</button>
  <button onclick="location.href='/installningar'">Inställningar</button>
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
+ </div>
 </div>
 <div class="alarm" id="alarm"></div>
 <main>
@@ -183,18 +187,23 @@ body.red nav button.on{background:var(--card2)}
   <div class="kv"><div><b id="zA">–</b><span>AWA rå nu</span></div><div><b id="zO">–</b><span>nuvarande offset</span></div></div>
   <div class="btns"><button class="pri" onclick="zeroAwa()">Nolla AWA nu</button></div></div></div></div>
 
+ <div class="card" id="bandCard" style="display:none"><div class="step"><div class="num">≈</div><div style="flex:1">
+  <h3>Vindstyrka <span class="status" id="bandNow">–</span></h3>
+  <p class="hint">Avancerat läge: lätt, medel och hård vind har egna tabeller. Mätningarna hamnar av sig själva i den vindstyrka som gäller just nu. Välj här vilken vindstyrka steg 5 och 6 visar och sparar. Slås av och på under Inställningar.</p>
+  <div class="chips" id="bandSel"></div></div></div></div>
+
  <div class="card"><div class="step"><div class="num">5</div><div style="flex:1">
   <h3>TWA på kryss <span class="status" id="cs5">–</span></h3>
   <p class="hint">Om vindriktningen (TWD) hoppar när du slår visar TWA fel. Segla kryss minst en minut på varje bog, gärna flera slag. Undvik pendlande vind i takt med slagen.</p>
   <div class="kv"><div><b id="twP">–</b><span id="twPl">TWD babords bog</span></div><div><b id="twS">–</b><span id="twSl">TWD styrbords bog</span></div><div><b id="twJ">–</b><span>hopp vid slag</span></div><div><b id="twG">–</b><span>förslag |AWA|</span></div></div>
-  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyTwa','TWA-korrektion sparad')">Använd</button></div></div></div></div>
+  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyTwa'+bandArg(),'TWA-korrektion sparad'+bandTxt())">Använd</button></div></div></div></div>
 
  <div class="card"><div class="step"><div class="num">6</div><div style="flex:1">
   <h3>Vindstyrka kryss mot läns <span class="status" id="cs6">–</span></h3>
   <p class="hint">TWS ska vara lika oavsett kurs. Segla kryss och läns minst en minut vardera.</p>
   <table><thead><tr><th>Medel-TWS</th><th>rå</th><th>kal</th><th>min</th></tr></thead><tbody id="binT"></tbody></table>
   <div class="kv" style="margin-top:8px"><div><b id="bD">–</b><span>kryss mot läns</span></div><div><b id="bS">–</b><span id="bSl">förslag AWS-faktor kryss</span></div></div>
-  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyAws','AWS-faktor sparad')">Använd</button></div></div></div></div>
+  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyAws'+bandArg(),'AWS-faktor sparad'+bandTxt())">Använd</button></div></div></div></div>
 
  <div class="card"><div class="step"><div class="num">7</div><div style="flex:1">
   <h3>Djup <span class="status" id="cs7">–</span></h3>
@@ -474,6 +483,9 @@ function drawPolar(){
 // ---- Kalibrering ----
 function st(id,txt,cls){const e=$(id);e.textContent=txt;e.className='status'+(cls?' '+cls:'')}
 function drawCalLive(){$('zA').textContent=ang(g(L,'awa','r'));if(C)$('zO').textContent=f(C.awaOffset,1)+'°'}
+const BN=['Lätt','Medel','Hård'];let BSEL=-1;   // vald vindstyrka i det avancerade läget
+function bandArg(){return S.bands&&BSEL>=0?'&band='+BSEL:''}
+function bandTxt(){return S.bands&&BSEL>=0?' ('+BN[BSEL].toLowerCase()+' vind)':''}
 function drawCal(){
  if(!C)return;
  // 1 kompass
@@ -486,15 +498,22 @@ function drawCal(){
  drawHeel();st('cs3',S.heelOn?'aktiv':'mäter',S.heelOn?'ok':'');
  // 4 AWA
  st('cs4',C.awaOffset?'gjord':'ej gjord',C.awaOffset?'ok':'');
+ // Vindstyrka (avancerat läge): steg 5 och 6 visar vald vindstyrka
+ if(S.bands&&S.bands.length===3){
+  $('bandCard').style.display='';if(BSEL<0)BSEL=L.band!==undefined?L.band:1;
+  $('bandSel').innerHTML=S.bands.map((x,i)=>`<button class="${i===BSEL?'sel':''}" onclick="BSEL=${i};drawCal()">${BN[i]} ${f(x.tws,0)} kn</button>`).join('');
+  $('bandNow').textContent=L.band!==undefined?'nu: '+BN[L.band].toLowerCase():'–';
+ }else{$('bandCard').style.display='none';BSEL=-1}
+ const W=S.bands&&S.bands[BSEL]?S.bands[BSEL]:S;
  // 5 TWA
- const t=S.twa||{};$('twP').textContent=t.dP!==undefined?deg(t.dP):'–';$('twS').textContent=t.dS!==undefined?deg(t.dS):'–';
+ const t=W.twa||{};$('twP').textContent=t.dP!==undefined?deg(t.dP):'–';$('twS').textContent=t.dS!==undefined?deg(t.dS):'–';
  $('twPl').textContent='TWD babords bog · '+Math.round((t.nP||0)/60)+' min';$('twSl').textContent='TWD styrbords bog · '+Math.round((t.nS||0)/60)+' min';
  $('twJ').textContent=t.jump!==undefined?sgn(t.jump)+'°':'–';$('twG').textContent=t.sug!==undefined?(t.sug>0?'+':'')+f(t.sug,1)+'°':'–';
  st('cs5',t.jump===undefined?'samlar data':Math.abs(t.jump)<2?'bra':'kan förbättras',t.jump===undefined?'':Math.abs(t.jump)<2?'ok':'warn');
  // 6 TWS
- const b=S.bins||[];$('binT').innerHTML=['Kryss','Slör','Läns'].map((n,i)=>`<tr><td>${n}</td><td>${f(b[i]&&b[i].r,1)}</td><td>${f(b[i]&&b[i].c,1)}</td><td>${b[i]?(b[i].n/60).toFixed(1):'–'}</td></tr>`).join('');
+ const b=W.bins||[];$('binT').innerHTML=['Kryss','Slör','Läns'].map((n,i)=>`<tr><td>${n}</td><td>${f(b[i]&&b[i].r,1)}</td><td>${f(b[i]&&b[i].c,1)}</td><td>${b[i]?(b[i].n/60).toFixed(1):'–'}</td></tr>`).join('');
  const u=b[0],d=b[2];if(u&&d&&u.n>=60&&d.n>=60){const pc=(u.c/d.c-1)*100;$('bD').textContent=(pc>0?'+':'')+pc.toFixed(1)+' %';$('bD').style.color=Math.abs(pc)<3?css('--ok'):css('--warn');st('cs6',Math.abs(pc)<3?'bra':'kan förbättras',Math.abs(pc)<3?'ok':'warn')}else{$('bD').textContent='–';st('cs6','samlar data')}
- $('bS').textContent=S.awsSug?f(S.awsSug,3):'–';$('bSl').textContent='förslag AWS-faktor kryss'+(S.awsAt?' (vid '+S.awsAt+'°)':'');
+ $('bS').textContent=W.awsSug?f(W.awsSug,3):'–';$('bSl').textContent='förslag AWS-faktor kryss'+(W.awsAt?' (vid '+W.awsAt+'°)':'');
  // 7 djup
  const dR=g(L,'dep','r'),dC=g(L,'dep','c');$('dpR').textContent=dR!==undefined?f(dR,2)+' m':'–';$('dpC').textContent=dC!==undefined?f(dC,2)+' m':'–';
  $('dpO').textContent=C.depthSetOffset?(C.depthOffset>0?'+':'')+f(C.depthOffset,2)+' m':'givarens egen';
@@ -713,7 +732,7 @@ setInterval(()=>{fcPoint();fcScore();if(tab==='map')fcGrid()},60000);
 const AI_SYS=`Du är seglingsanalytiker i en NMEA 2000-kalibrator ombord på en segelbåt. Användaren läser på en surfplatta i sittbrunnen, ofta under segling.
 Svara på svenska, kort och konkret: först svaret i en eller två meningar, sedan högst några punkter. Ingen markdown-rubrik, inga tabeller.
 Bygg svaren på datan i <data>. Hitta inte på värden. Saknas data eller är den för tunn (få minuter, få slag, gammal data), säg det och säg vad som behöver seglas eller mätas.
-Ordlista: tmp = vattentemperatur °C. c = kalibrerat värde, r = rått värde från givaren, a = ålder i ms (över 3000 = inaktuellt), suffix S = utjämnat. tw = sann vind (s/sr = TWS kal/rå, a/ar = TWA kal/rå, dS = TWD, vmgS = VMG, upA/upS och dnA/dnS = mål-TWA/fart kryss och läns från polaren, perf = % av polaren, shift = vindskift mot 15-minutersmedel, lift = lyft/ras på bogen). aws/awa = skenbar vind, stw = fart genom vattnet, hdg = kurs, dep = djup, heel = krängning, sog/cog = GPS. stats innehåller kalibreringsförslag (sug), statistik per kurs (bins), TWD per bog (dP/dS, jump), RSW-jämförelse (rsw: tdPct = TWS-skillnad kryss mot läns), slag/gippar (man), passet (sess). cfg = sparade kalibreringar (awaOffset, awaCorr, aws-faktorer per vinkel, stwFactor, heel-tabell, hdgOffset, dev per 45°). prognos = högupplösta kustmodeller med betyg A–E (relativt vektorfel) för senaste 3 h och för alla sparade pass; riktnings- och styrkefel = uppmätt minus prognos. Vid kustsegling: tänk på sjöbris, landeffekter och att en modell kan vara bra i en vindriktning och sämre i en annan. current = beräknad ström (GPS minus fart genom vattnet, inkluderar avdrift). hist = senaste 10 min var 5:e sekund [TWS rå, TWS kal, |TWA|].
+Ordlista: tmp = vattentemperatur °C. c = kalibrerat värde, r = rått värde från givaren, a = ålder i ms (över 3000 = inaktuellt), suffix S = utjämnat. tw = sann vind (s/sr = TWS kal/rå, a/ar = TWA kal/rå, dS = TWD, vmgS = VMG, upA/upS och dnA/dnS = mål-TWA/fart kryss och läns från polaren, perf = % av polaren, shift = vindskift mot 15-minutersmedel, lift = lyft/ras på bogen). aws/awa = skenbar vind, stw = fart genom vattnet, hdg = kurs, dep = djup, heel = krängning, sog/cog = GPS. stats innehåller kalibreringsförslag (sug), statistik per kurs (bins), TWD per bog (dP/dS, jump), RSW-jämförelse (rsw: tdPct = TWS-skillnad kryss mot läns), bands = samma statistik och förslag per vindstyrka (lätt/medel/hård) när det avancerade läget med vindtabeller per vindstyrka är på, slag/gippar (man), passet (sess). cfg = sparade kalibreringar (awaOffset, awaCorr, aws-faktorer per vinkel, stwFactor, heel-tabell, hdgOffset, dev per 45°). prognos = högupplösta kustmodeller med betyg A–E (relativt vektorfel) för senaste 3 h och för alla sparade pass; riktnings- och styrkefel = uppmätt minus prognos. Vid kustsegling: tänk på sjöbris, landeffekter och att en modell kan vara bra i en vindriktning och sämre i en annan. current = beräknad ström (GPS minus fart genom vattnet, inkluderar avdrift). hist = senaste 10 min var 5:e sekund [TWS rå, TWS kal, |TWA|].
 Kalibreringsmetod: sann vind ska inte ändras med kursen. Ordning: kompass, logg, krängning, AWA-nolla, TWA (TWD-hopp vid slag), TWS (kryss mot läns). Rekommendera nästa steg när det passar. Ge aldrig råd som äventyrar säkerheten.`;
 let aiMsgs=[];
 const AI_CHIPS=['Hur bra är kalibreringen nu?','Vad ska jag kalibrera härnäst?','Varför skiljer TWS mellan kryss och läns?','Litar jag på RSW:n?','Sammanfatta passet','Seglar jag på polaren?'];

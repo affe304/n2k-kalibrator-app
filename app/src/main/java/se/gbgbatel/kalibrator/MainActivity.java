@@ -48,6 +48,24 @@ import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
+
+    /** Android 15 ritar appen under status- och navigeringsfältet. Lägg WebView innanför dem (och ovanför tangentbordet). */
+    static android.view.View insetFrame(Activity a, WebView w) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(a);
+        f.setBackgroundColor(android.graphics.Color.rgb(7, 18, 29));
+        f.addView(w, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        f.setOnApplyWindowInsetsListener((v, ins) -> {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets s = ins.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                android.graphics.Insets k = ins.getInsets(android.view.WindowInsets.Type.ime());
+                v.setPadding(s.left, s.top, s.right, Math.max(s.bottom, k.bottom));
+            } else {
+                v.setPadding(ins.getSystemWindowInsetLeft(), ins.getSystemWindowInsetTop(), ins.getSystemWindowInsetRight(), ins.getSystemWindowInsetBottom());
+            }
+            return ins;
+        });
+        return f;
+    }
     static volatile boolean visible = false;
 
     private WebView web;
@@ -76,7 +94,7 @@ public class MainActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#0B1622"));
-        setContentView(web);
+        setContentView(insetFrame(this, web));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

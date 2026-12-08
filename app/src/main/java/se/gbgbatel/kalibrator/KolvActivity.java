@@ -49,7 +49,7 @@ public class KolvActivity extends Activity {
         }
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(11, 22, 34));
-        setContentView(web);
+        setContentView(MainActivity.insetFrame(this, web));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

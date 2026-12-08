@@ -67,8 +67,8 @@ svg text{font-family:system-ui,sans-serif}
 body{background:radial-gradient(1200px 600px at 80% -10%,#10304d 0%,transparent 60%),var(--bg);font-family:"Inter","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;letter-spacing:.1px}
 body.day{background:var(--bg)}body.red{background:#000}
 button{border-radius:12px;transition:transform .08s,background .15s}button:active{transform:scale(.97)}
-.top{padding:10px 12px 8px;gap:8px}
-.top button{padding:8px 12px;font-size:14px;background:color-mix(in srgb,var(--card2) 80%,transparent);border:1px solid var(--line)}
+.top{padding:calc(8px + env(safe-area-inset-top)) 10px 8px;gap:8px;flex-wrap:wrap}
+.top button{min-height:48px;min-width:48px;padding:10px 16px;font-size:16px;font-weight:600;background:color-mix(in srgb,var(--card2) 80%,transparent);border:1px solid var(--line)}
 .pill{background:linear-gradient(135deg,var(--card2),var(--card));border:1px solid var(--line);letter-spacing:.3px}
 #stat{font-size:13px;opacity:.9}
 .tile,.card{border-radius:var(--rad);background:linear-gradient(180deg,color-mix(in srgb,var(--card) 92%,#fff 8%),var(--card));border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.18)}
@@ -94,17 +94,21 @@ body.red nav button.on{background:var(--card2)}
 .sheet h2{margin:0;font-size:20px}.sheet .opts{display:flex;flex-wrap:wrap;gap:8px}.sheet .opts button{flex:1;min-width:90px}
 .sheet label{display:flex;align-items:center;gap:10px;font-size:16px}.sheet input[type=time]{font:inherit;color:var(--fg);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px}
 .sheet input[type=checkbox]{width:22px;height:22px}
+.topbtns{display:flex;gap:8px;margin-left:auto}
+@media (max-width:980px){.topbtns{width:100%}.topbtns button{flex:1;padding:10px 6px}}
 @media (orientation:portrait){.grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <div class="top">
  <span class="pill" id="mode">–</span><span class="pill" id="liftp" style="display:none"></span>
  <span id="stat"></span><span class="sp"></span>
+ <div class="topbtns">
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
  <button id="snd" onclick="sound()">Ljud av</button>
  <button onclick="theme()">Tema</button>
  <button onclick="location.href='/enheter'">Enheter</button>
  <button onclick="location.href='/installningar'">Inställningar</button>
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
+ </div>
 </div>
 <div class="alarm" id="alarm"></div>
 <main>
