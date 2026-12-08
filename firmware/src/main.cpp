@@ -871,7 +871,7 @@ void handleMode() {
 // ---------- Setup / loop ----------
 void setupBus(tNMEA2000 &bus, const char *model, int addr, uint32_t unique, bool tx) {
   bus.SetN2kCANSendFrameBufSize(250); bus.SetN2kCANReceiveFrameBufSize(250);
-  bus.SetProductInformation("VAGA-CAL-3", 100, model, "3.0.0", "3.0.0");
+  bus.SetProductInformation("VAGA-CAL-3", 100, model, "3.0.0", model);  // plottern visar sista fältet som namn
   bus.SetDeviceInformation(unique, 130, 25, 2046);
   bus.SetMode(listenOnly ? tNMEA2000::N2km_ListenOnly : tNMEA2000::N2km_ListenAndNode, addr);
   bus.EnableForward(false);
@@ -907,7 +907,7 @@ void setup() {
   for (uint32_t t0 = millis(); millis() - t0 < 3500 && !linkT; ) { linkPoll(); delay(5); }
   if (linkT) listenOnly = false;
 #endif
-  setupBus(MainBus, "N2K Kalibrator", addrMain, unique, true);
+  setupBus(MainBus, "Spruce Hill Calibrator", addrMain, unique, true);
   MainBus.SetMsgHandler(onMainMsg); MainBus.Open(); busOpen = true;
   if (listenOnly) canHwListenOnly(true);
 #if DUAL_BUS
