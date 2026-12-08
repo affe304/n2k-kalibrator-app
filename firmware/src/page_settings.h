@@ -34,6 +34,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 <div class="card"><h2>Vind (skenbar) <label><input type="checkbox" id="enWind">på</label></h2>
  <div class="live" id="l-wind"></div>
  <label>AWA-offset (°)<input type="number" step="0.5" id="awaOffset"></label>
+ <p class="hint" id="bandsOnHint" style="display:none;color:var(--warn)">Vindtabeller per vindstyrka är på (se Avancerat nedan). Tabellerna här används inte då.</p>
  <p class="hint">AWS-faktor per skenbar vindvinkel (interpoleras). Kryss brukar behöva lägre värde än läns:</p>
  <div class="dev" id="awsT"></div>
  <p class="hint">AWA-korrektion (°) som läggs till |AWA| per vinkel. Fylls i av steg 5 i appens kalibrering:</p>
@@ -41,6 +42,20 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <label>Källadress (255 = alla)<input type="number" id="srcWind"></label>
  <button onclick="zeroAWA()">Nolla AWA nu (rakt mot vinden)</button>
  <p class="hint">Motora rakt mot vinden och tryck. Kontrollera sedan att AWA blir lika på babord och styrbord bog.</p>
+</div>
+
+<div class="card"><h2>Avancerat: vindtabeller per vindstyrka <label><input type="checkbox" id="twsBands" onchange="bandsUi()">på</label></h2>
+ <p class="hint">Störningen från masttoppen ändras med vindstyrkan. Här får lätt, medel och hård vind egna AWS- och AWA-tabeller. Mellan mittpunkterna vägs tabellerna ihop efter TWS, så att inget hoppar. Första gången det slås på kopieras de vanliga tabellerna till alla tre, så inget ändras i stunden. Kalibrera sedan varje vindstyrka i appens steg 5 och 6.</p>
+ <div id="bandBox" style="display:none">
+  <p class="hint">Mittpunkt för varje vindstyrka (TWS, kn):</p>
+  <div class="dev" id="bandTwsT"></div>
+  <div style="margin:10px 0 4px" id="bandTabs"></div>
+  <p class="hint" id="bandNowTxt"></p>
+  <p class="hint">AWS-faktor per skenbar vindvinkel:</p>
+  <div class="dev" id="bAwsT"></div>
+  <p class="hint">AWA-korrektion (°) som läggs till |AWA|:</p>
+  <div class="dev" id="bAwaT"></div>
+ </div>
 </div>
 
 <div class="card"><h2>Fart genom vatten <label><input type="checkbox" id="enStw">på</label></h2>
@@ -123,7 +138,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 
 <div class="save"><div id="msg"></div><button class="pri" onclick="save()">Spara</button></div>
 
-<div id="qrBox" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center">
+<div id="qrBox" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:99;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center">
  <div id="qrImg" style="width:min(80vw,340px)"></div>
  <p id="qrTxt" style="margin:14px 0 0;font-size:16px"></p>
  <p class="hint">Skanna med kameran. Tryck för att stänga.</p>
@@ -136,10 +151,20 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 <script>
 const $=id=>document.getElementById(id);
 const nums=['awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
-const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp'];
+const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
 const AWSA=[30,45,60,90,120,150,180],at=$('awsT'),ac=$('awaT'),ht=$('heelT');AWSA.forEach((a,i)=>{at.innerHTML+=`<label>${a}°<input type="number" step="0.01" id="aws${i}"></label>`;ac.innerHTML+=`<label>${a}°<input type="number" step="0.5" id="awc${i}"></label>`});
+// Avancerat: vindtabeller per vindstyrka. BT håller alla tre, rutorna visar den valda.
+const BNAME=['Lätt','Medel','Hård'];let BT={aws:[[1,1,1,1,1,1,1],[1,1,1,1,1,1,1],[1,1,1,1,1,1,1]],awc:[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]]},BI=1;
+BNAME.forEach((n,b)=>$('bandTwsT').innerHTML+=`<label>${n}<input type="number" step="0.5" id="btws${b}"></label>`);
+AWSA.forEach((a,i)=>{$('bAwsT').innerHTML+=`<label>${a}°<input type="number" step="0.01" id="baws${i}" oninput="BT.aws[BI][${i}]=parseFloat(this.value)||1"></label>`;
+ $('bAwaT').innerHTML+=`<label>${a}°<input type="number" step="0.5" id="bawc${i}" oninput="BT.awc[BI][${i}]=parseFloat(this.value)||0"></label>`});
+function bandsUi(){
+ const on=$('twsBands').checked;$('bandBox').style.display=on?'':'none';$('bandsOnHint').style.display=on?'':'none';
+ $('bandTabs').innerHTML=BNAME.map((n,b)=>`<button class="${b===BI?'pri':''}" onclick="BI=${b};bandsUi()">${n}</button>`).join('');
+ AWSA.forEach((_,i)=>{$('baws'+i).value=BT.aws[BI][i];$('bawc'+i).value=BT.awc[BI][i]});
+}
 for(let i=0;i<13;i++){const h=-30+i*5;ht.innerHTML+=`<label>${h?Math.abs(h)+(h<0?' B':' S'):'0'}°<input type="number" step="0.01" id="hl${i}"></label>`}
 
 function f(v,d){return v===undefined?'–':v.toFixed(d)}
@@ -156,6 +181,7 @@ async function poll(){
   row('l-depth',[box('Under givare',L.dep.r,1,'m'),box('Med offset',L.dep.c,1,'m','cal'),box('Källa',L.dep.s,0,'')],L.dep.a);
   if(L.tmp)row('l-temp',[box('Givaren',L.tmp.r,1,'°C'),box('Kalibrerad',L.tmp.c,1,'°C','cal'),box('Källa',L.tmp.s,0,'')],L.tmp.a);
   row('l-heel',[box('Krängning',L.heel.c,1,'°'),box('Källa',L.heel.s,0,''),box('Variation',L.var,1,'°')],L.heel.a);
+  $('bandNowTxt').textContent=L.bands&&L.band!==undefined?'Gäller nu: '+BNAME[L.band].toLowerCase()+' vind':'';
   $('stat').textContent=(L.sta?L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
  }catch(e){$('stat').textContent='ingen kontakt'}
 }
@@ -168,6 +194,9 @@ async function load(){
  c.awaCorr.forEach((v,i)=>$('awc'+i).value=v);
  c.heel.forEach((v,i)=>$('hl'+i).value=v);
  $('staSsid').value=c.staSsid||'';
+ if(c.awsB&&c.awaCorrB){BT={aws:c.awsB.map(r=>r.slice()),awc:c.awaCorrB.map(r=>r.slice())}}
+ (c.bandTws||[6,11,17]).forEach((v,b)=>$('btws'+b).value=v);
+ bandsUi();
  $('apInfo').textContent=c.apDefault?'Fabrikslösenordet används – byt det innan du är i gästhamn.':'Eget lösenord är satt.';
 }
 async function save(){
@@ -176,6 +205,7 @@ async function save(){
  c.aws=AWSA.map((_,i)=>parseFloat($('aws'+i).value)||1);
  c.awaCorr=AWSA.map((_,i)=>parseFloat($('awc'+i).value)||0);
  c.heel=[...Array(13)].map((_,i)=>parseFloat($('hl'+i).value)||1);
+ c.bandTws=[0,1,2].map(b=>parseFloat($('btws'+b).value)||[6,11,17][b]);c.awsB=BT.aws;c.awaCorrB=BT.awc;
  const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});
  $('msg').textContent=r.ok?'Sparat ✓':'Fel vid sparning';setTimeout(()=>$('msg').textContent='',2500);
  load();

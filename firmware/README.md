@@ -29,6 +29,12 @@ Kalibrerar vind, logg, kurs och djup på NMEA 2000 och skickar ut de rättade v�
 
 Steg 5 och 6 påverkar varandra lite. Ta två omgångar så att det landar.
 
+### Avancerat: vindtabeller per vindstyrka
+Störningen från masttoppen ändras med vindstyrkan, så en enda tabell kan bli rätt i medelvind men fel i lätt och hård vind. Under **Inställningar → Avancerat: vindtabeller per vindstyrka** får lätt, medel och hård vind (mittpunkter 6, 11 och 17 kn, går att ändra) egna AWS- och AWA-tabeller. Mellan mittpunkterna vägs tabellerna ihop efter kalibratorns utjämnade TWS, så att inget hoppar när vinden ändras.
+- Första gången läget slås på kopieras de vanliga tabellerna till alla tre, så inget ändras i stunden.
+- Mätningarna hamnar av sig själva i den vindstyrka som gäller just nu. I appens steg 5 och 6 väljer du vilken vindstyrka som visas och sparas med **Använd**.
+- Simuleringen i `test/sim.cpp` visar skillnaden: med fel som beror på vindstyrkan blir en tabell kalibrerad i medelvind ca +4 % fel i 6 kn och −5 % i 17 kn. Per vindstyrka blir alla under 0,3 %.
+
 Ordningen spelar roll. Kompassfel ger falska TWD-hopp, och loggfel ger falsk TWS-skillnad. Testet i `test/sim.cpp` visar att förslagen hittar inlagda fel och att TWS-skillnad och TWD-hopp krymper mot noll efter två omgångar.
 
 ## RSW-test (Vind-fliken)
@@ -76,7 +82,7 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
 
 ## API
-`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N), `/api/verify` (testsidan), `/api/action?do=test&q=awa|aws|stw|hdg|dep|tmp` och `do=testStop`.
+`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N), `/api/verify` (testsidan), `/api/action?do=test&q=awa|aws|stw|hdg|dep|tmp` och `do=testStop`. `do=applyAws` och `do=applyTwa` tar `&band=0|1|2` i det avancerade läget. `/api/apqr` ger namn och lösenord för QR-koden (bara till enheter på N2K-Kalibrator).
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.

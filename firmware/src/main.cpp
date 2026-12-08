@@ -91,10 +91,11 @@ void loadCal() {
   size_t n = prefs.getBytesLength("c");
   if (n == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
   else if (n > 0 && n < sizeof(cal)) {
-    // Version 5 (före vattentemperatur): samma fält fram till och med sendTrue. Behåll kalibreringen.
-    const size_t v5 = offsetof(Cal, sendTrue) + sizeof(bool);
+    // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
+    // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna).
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    if (n >= v5 && buf[0] == 5) { Cal t; memcpy(&t, buf, v5); t.version = CAL_VERSION; cal = t; migrated = true; }
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : (buf[0] == 6 ? offsetof(Cal, twsBands) : 0);
+    if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
   if (migrated) saveCal();
@@ -303,7 +304,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
         return;
       }
       double awa = toDeg(wa), aws = toKn(ws), cAwa, cAws;
-      calWind(cal, awa, aws, cAwa, cAws);
+      calWind(cal, awa, aws, cAwa, cAws, A.twOk ? A.twsS : NAN);   // TWS väljer vindstyrka i det avancerade läget
       live.awa.set(wrap180(awa), cAwa, m.Source, now); live.aws.set(aws, cAws, m.Source, now);
       double sAwa = wrap180(cAwa + testOfs(Q_AWA)), sAws = cAws + testOfs(Q_AWS);
       SetN2kPGN130306(out, sid, fromKn(sAws), DegToRad(wrap360(sAwa)), ref);
@@ -673,6 +674,10 @@ void handleGetConfig() {
   d["varMode"] = cal.varMode; d["varManual"] = cal.varManual;
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
+  d["twsBands"] = cal.twsBands;
+  JsonArray bt = d["bandTws"].to<JsonArray>(); for (float v : cal.bandTws) bt.add(v);
+  JsonArray bc = d["awaCorrB"].to<JsonArray>(); for (auto &r : cal.awaCorrB) { JsonArray x = bc.add<JsonArray>(); for (float v : r) x.add(v); }
+  JsonArray bw = d["awsB"].to<JsonArray>(); for (auto &r : cal.awsB) { JsonArray x = bw.add<JsonArray>(); for (float v : r) x.add(v); }
   d["srcWind"] = cal.srcWind; d["srcStw"] = cal.srcStw; d["srcHdg"] = cal.srcHdg; d["srcDepth"] = cal.srcDepth; d["srcHeel"] = cal.srcHeel;
   prefs.begin("wifi", true); d["staSsid"] = prefs.getString("ssid", ""); d["apDefault"] = !prefs.isKey("apPass"); prefs.end();
   sendJson(d);
@@ -680,6 +685,11 @@ void handleGetConfig() {
 
 template <size_t N> static void readArr(JsonDocument &d, const char *k, float (&dst)[N], float lo, float hi) {
   if (d[k].is<JsonArray>() && d[k].size() == N) for (size_t i = 0; i < N; i++) dst[i] = clampd(d[k][i] | dst[i], lo, hi);
+}
+template <size_t M, size_t N> static void readArr2(JsonDocument &d, const char *k, float (&dst)[M][N], float lo, float hi) {
+  if (!d[k].is<JsonArray>() || d[k].size() != M) return;
+  for (size_t j = 0; j < M; j++) if (d[k][j].is<JsonArray>() && d[k][j].size() == N)
+    for (size_t i = 0; i < N; i++) dst[j][i] = clampd(d[k][j][i] | dst[j][i], lo, hi);
 }
 
 void handlePostConfig() {
@@ -703,6 +713,13 @@ void handlePostConfig() {
   c.srcWind = d["srcWind"] | c.srcWind; c.srcStw = d["srcStw"] | c.srcStw; c.srcHdg = d["srcHdg"] | c.srcHdg;
   c.srcDepth = d["srcDepth"] | c.srcDepth; c.srcHeel = d["srcHeel"] | c.srcHeel;
   c.sendTrue = d["sendTrue"] | c.sendTrue;
+  // Avancerat: vindtabeller per vindstyrka
+  readArr(d, "bandTws", c.bandTws, 2, 40);
+  for (int b = 1; b < NB; b++) if (c.bandTws[b] < c.bandTws[b - 1] + 1) c.bandTws[b] = c.bandTws[b - 1] + 1;   // stigande, minst 1 kn isär
+  readArr2(d, "awaCorrB", c.awaCorrB, -15, 15);
+  readArr2(d, "awsB", c.awsB, 0.6, 1.4);
+  c.twsBands = d["twsBands"] | c.twsBands;
+  if (c.twsBands && !cal.twsBands && bandsUntouched(c)) bandsFromSingle(c);   // slås på första gången: börja från de vanliga tabellerna
   cal = c; saveCal();
   web.send(200, "application/json", "{\"ok\":true}");
 }
@@ -710,8 +727,13 @@ void handlePostConfig() {
 // POST /api/action?do=...
 void handleAction() {
   String a = web.arg("do"); uint32_t now = millis(); bool ok = true; String msg = "ok";
-  if (a == "applyAws") { ok = applyAws(cal, A); if (ok) saveCal(); else msg = "För lite data – segla kryss och läns minst en minut vardera"; }
-  else if (a == "applyTwa") { ok = applyTwa(cal, A); if (ok) saveCal(); else msg = "För lite data – segla kryss minst en minut på varje bog"; }
+  // band = vindstyrka (0 lätt, 1 medel, 2 hård) i det avancerade läget
+  int band = web.hasArg("band") ? web.arg("band").toInt() : -1;
+  if (!cal.twsBands) band = -1;
+  const char *inBand = band >= 0 ? " i den här vindstyrkan" : "";
+  if ((a == "applyAws" || a == "applyTwa") && cal.twsBands && (band < 0 || band >= NB)) { ok = false; msg = "Välj vindstyrka"; }
+  else if (a == "applyAws") { ok = applyAws(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss och läns minst en minut vardera"; }
+  else if (a == "applyTwa") { ok = applyTwa(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss minst en minut på varje bog"; }
   else if (a == "applyHeel") { ok = applyHeel(cal, A); if (ok) saveCal(); else msg = "För lite data – behöver mätning både rak och krängd"; }
   else if (a == "heelOff") { cal.heelOn = false; saveCal(); }
   else if (a == "swingStart") { for (auto &s : A.swing) s.reset(); A.swingOn = true; A.swingUntil = now + 15 * 60000UL; }

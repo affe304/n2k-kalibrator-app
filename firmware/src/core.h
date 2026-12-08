@@ -27,10 +27,11 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 6                // 6: vattentemperatur. Version 5 läses in och flyttas över (loadCal)
+#define CAL_VERSION 7                // 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
+static const int NB = 3;             // vindstyrkor i det avancerade läget: lätt, medel, hård
 
 struct Cal {
   uint8_t version = CAL_VERSION;
@@ -55,6 +56,13 @@ struct Cal {
   bool  enTemp = true;
   float tempOffset = 0;                             // °C som läggs till vattentemperaturen
   uint8_t srcTemp = 255;
+  // --- version 7: vindtabeller per vindstyrka (avancerat val) ---
+  // Störningen från masttoppen ändras med vindstyrkan. Med twsBands har lätt, medel och hård vind egna
+  // AWA- och AWS-tabeller. Mellan mittpunkterna vägs tabellerna ihop efter TWS, så att inget hoppar.
+  bool  twsBands = false;
+  float bandTws[NB] = {6, 11, 17};                  // mittpunkt för varje vindstyrka, kn
+  float awaCorrB[NB][7] = {};                        // som awaCorr, per vindstyrka
+  float awsB[NB][7] = {{1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1}};   // som aws, per vindstyrka
 };
 
 inline double interp7(const float *t, double a) {
@@ -73,12 +81,49 @@ inline double devAt(const Cal &c, double hdg) {
   double x = wrap360(hdg) / 45.0; int i = (int)floor(x) % 8; double f = x - floor(x);
   return c.dev[i] + (c.dev[(i + 1) % 8] - c.dev[i]) * f;
 }
-// awa 0..360 (eller ±180) in, kalibrerad AWA ±180 ut
-inline void calWind(const Cal &c, double awa, double aws, double &cAwa, double &cAws) {
+// Vikt för varje vindstyrka vid en viss TWS: linjärt mellan mittpunkterna, helt den yttersta utanför dem
+inline void bandWeights(const Cal &c, double tws, double w[NB]) {
+  for (int b = 0; b < NB; b++) w[b] = 0;
+  if (isnan(tws)) { w[1] = 1; return; }
+  if (tws <= c.bandTws[0]) { w[0] = 1; return; }
+  if (tws >= c.bandTws[NB - 1]) { w[NB - 1] = 1; return; }
+  int i = 0; while (i < NB - 2 && tws > c.bandTws[i + 1]) i++;
+  double span = c.bandTws[i + 1] - c.bandTws[i], f = span > 0.1 ? (tws - c.bandTws[i]) / span : 0;
+  w[i] = 1 - f; w[i + 1] = f;
+}
+// Den vindstyrka vars mittpunkt ligger närmast (för statistiken och förslagen)
+inline int bandOf(const Cal &c, double tws) {
+  int b = 0; for (int i = 1; i < NB; i++) if (fabs(tws - c.bandTws[i]) < fabs(tws - c.bandTws[b])) b = i;
+  return b;
+}
+inline double awaCorrAt(const Cal &c, double awaAbs, double tws) {
+  if (!c.twsBands) return interp7(c.awaCorr, awaAbs);
+  double w[NB], v = 0; bandWeights(c, tws, w);
+  for (int b = 0; b < NB; b++) if (w[b] > 0) v += w[b] * interp7(c.awaCorrB[b], awaAbs);
+  return v;
+}
+inline double awsFactorAt(const Cal &c, double awaAbs, double tws) {
+  if (!c.twsBands) return interp7(c.aws, awaAbs);
+  double w[NB], v = 0; bandWeights(c, tws, w);
+  for (int b = 0; b < NB; b++) if (w[b] > 0) v += w[b] * interp7(c.awsB[b], awaAbs);
+  return v;
+}
+// Slå på vindtabeller per vindstyrka: börjar som kopior av de vanliga, så att inget ändras i stunden
+inline void bandsFromSingle(Cal &c) {
+  for (int b = 0; b < NB; b++) for (int i = 0; i < 7; i++) { c.awaCorrB[b][i] = c.awaCorr[i]; c.awsB[b][i] = c.aws[i]; }
+}
+inline bool bandsUntouched(const Cal &c) {
+  for (int b = 0; b < NB; b++) for (int i = 0; i < 7; i++) if (c.awaCorrB[b][i] != 0 || c.awsB[b][i] != 1) return false;
+  return true;
+}
+// awa 0..360 (eller ±180) in, kalibrerad AWA ±180 ut. tws väljer tabell i det avancerade läget
+// (kalibratorns utjämnade TWS); okänd TWS → AWS används i stället (rimligt när båten ligger still).
+inline void calWind(const Cal &c, double awa, double aws, double &cAwa, double &cAws, double tws = NAN) {
   double s = wrap180(awa + c.awaOffset), m = fabs(s);
-  m = clampd(m + interp7(c.awaCorr, m), 0, 180);
+  if (isnan(tws)) tws = aws;
+  m = clampd(m + awaCorrAt(c, m, tws), 0, 180);
   cAwa = sgn(s) * m;
-  cAws = aws * interp7(c.aws, m);
+  cAws = aws * awsFactorAt(c, m, tws);
 }
 inline double calStw(const Cal &c, double stw, double heel, bool heelOk) {
   return stw * c.stwFactor * ((c.heelOn && heelOk) ? heelAt(c, heel) : 1.0);
@@ -137,6 +182,15 @@ struct Bin { double awa = 0, awsRaw = 0, stw = 0, twsRaw = 0, twsCal = 0; uint32
 
 struct LogRec { uint32_t t; int16_t awa, aws, stw, hdg, heel, sog, cog, tws, twa, twd, depth; };
 
+// Statistik för vindkalibreringen: kryss/slör/läns och TWD per bog på kryss
+struct WindStat {
+  Bin bins[3];
+  Circ twdTack[2]; double absAwa[2] = {0, 0}, absTwa[2] = {0, 0};   // 0 = babord, 1 = styrbord
+  void resetBins() { for (auto &b : bins) b = Bin(); }
+  void resetTack() { for (int i = 0; i < 2; i++) { twdTack[i].reset(); absAwa[i] = absTwa[i] = 0; } }
+  void reset() { resetBins(); resetTack(); }
+};
+
 struct Analysis {
   // Sann vind, 10 Hz
   bool twOk = false;
@@ -147,13 +201,11 @@ struct Analysis {
   double twaS() const { return r2d(atan2(twaSs, twaSc)); }
   double twdS() const { return wrap360(r2d(atan2(twdSs, twdSc))); }
 
-  // Kryss/slör/läns
-  Bin bins[3];
+  // Vindkalibrering: alla vindstyrkor tillsammans, och per vindstyrka (för det avancerade läget)
+  WindStat all, band[NB];
   // Extern sann vind (RSW): medel-TWS per läge, TWD per bog på kryss, skillnad mot kalibratorn
   double rTws[3] = {0, 0, 0}; uint32_t rN[3] = {0, 0, 0}; Circ rTwdTack[2];
   double dTws = 0, dTwa = 0; uint32_t dN = 0;
-  // TWD per bog på kryss (för TWA-korrektion)
-  Circ twdTack[2]; double absAwa[2] = {0, 0}, absTwa[2] = {0, 0};   // 0 = babord, 1 = styrbord
   // Krängning
   double hSog[HEEL_N], hStw[HEEL_N]; uint32_t hN[HEEL_N];
   // Kompassvarv
@@ -174,7 +226,7 @@ struct Analysis {
   // Logg
   LogRec *log = nullptr; int logCap = 0, logN = 0, logI = 0;
 
-  void resetBins() { for (auto &b : bins) b = Bin(); for (int i = 0; i < 2; i++) { twdTack[i].reset(); absAwa[i] = absTwa[i] = 0; } resetRsw(); }
+  void resetBins() { all.reset(); for (auto &w : band) w.reset(); resetRsw(); }
   void resetRsw() { for (int i = 0; i < 3; i++) { rTws[i] = 0; rN[i] = 0; } rTwdTack[0].reset(); rTwdTack[1].reset(); dTws = dTwa = 0; dN = 0; }
   void resetHeel() { memset(hSog, 0, sizeof(hSog)); memset(hStw, 0, sizeof(hStw)); memset(hN, 0, sizeof(hN)); }
   void resetSession(uint32_t now) { sessStart = now; sailSec = 0; distW = distG = 0; maxStw = maxSog = maxTws = 0; tacks = gybes = 0; manN = 0; }
@@ -220,14 +272,17 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   A.ring[A.ri] = s; A.ri = (A.ri + 1) % 60;
 
   if (sail) {
-    // Kryss/slör/läns
+    // Kryss/slör/läns, både för alla vindstyrkor och för den vindstyrka som gäller nu
     double at = fabs(A.twa); int b = at < 70 ? 0 : (at > 120 ? 2 : 1);
-    Bin &x = A.bins[b];
-    x.awa += fabs(L.awa.cal); x.awsRaw += L.aws.raw; x.stw += L.stw.cal; x.twsRaw += A.twsRaw; x.twsCal += A.tws; x.n++;
-    // TWD per bog på kryss
-    if (at < 70 && !isnan(A.twd)) {
-      int t = A.twa > 0 ? 1 : 0;
-      A.twdTack[t].add(A.twd); A.absAwa[t] += fabs(L.awa.cal); A.absTwa[t] += at;
+    WindStat *ws[2] = {&A.all, &A.band[bandOf(c, A.twsS)]};
+    for (WindStat *w : ws) {
+      Bin &x = w->bins[b];
+      x.awa += fabs(L.awa.cal); x.awsRaw += L.aws.raw; x.stw += L.stw.cal; x.twsRaw += A.twsRaw; x.twsCal += A.tws; x.n++;
+      // TWD per bog på kryss
+      if (at < 70 && !isnan(A.twd)) {
+        int t = A.twa > 0 ? 1 : 0;
+        w->twdTack[t].add(A.twd); w->absAwa[t] += fabs(L.awa.cal); w->absTwa[t] += at;
+      }
     }
   }
   // Extern sann vind (RSW): samma indelning som kalibratorns, så att de kan jämföras
@@ -334,8 +389,8 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
 
 // ---------- Förslag ----------
 // AWS-faktor på kryss som ger samma TWS som på läns
-inline double suggestAws(const Analysis &A, double &atAwa) {
-  const Bin &u = A.bins[0], &d = A.bins[2];
+inline double suggestAws(const WindStat &W, double &atAwa) {
+  const Bin &u = W.bins[0], &d = W.bins[2];
   if (u.n < 60 || d.n < 60) return NAN;
   double target = d.twsCal / d.n, awa = u.awa / u.n, aws = u.awsRaw / u.n, stw = u.stw / u.n;
   atAwa = awa;
@@ -344,14 +399,16 @@ inline double suggestAws(const Analysis &A, double &atAwa) {
   return (lo + hi) / 2;
 }
 // TWA-fel på kryss: + = TWA visar för smalt. Ger förslag på ändring av |AWA| i grader.
-inline double suggestTwa(const Analysis &A, double &twaErr, double &jump) {
-  if (A.twdTack[0].n < 60 || A.twdTack[1].n < 60) return NAN;
-  jump = wrap180(A.twdTack[0].mean() - A.twdTack[1].mean());   // babord − styrbord
+inline double suggestTwa(const WindStat &W, double &twaErr, double &jump) {
+  if (W.twdTack[0].n < 60 || W.twdTack[1].n < 60) return NAN;
+  jump = wrap180(W.twdTack[0].mean() - W.twdTack[1].mean());   // babord − styrbord
   twaErr = jump / 2;
-  double awa = (A.absAwa[0] / A.twdTack[0].n + A.absAwa[1] / A.twdTack[1].n) / 2;
-  double twa = (A.absTwa[0] / A.twdTack[0].n + A.absTwa[1] / A.twdTack[1].n) / 2;
+  double awa = (W.absAwa[0] / W.twdTack[0].n + W.absAwa[1] / W.twdTack[1].n) / 2;
+  double twa = (W.absTwa[0] / W.twdTack[0].n + W.absTwa[1] / W.twdTack[1].n) / 2;
   return twaErr * awa / fmax(twa, 1);
 }
+inline double suggestAws(const Analysis &A, double &atAwa) { return suggestAws(A.all, atAwa); }
+inline double suggestTwa(const Analysis &A, double &twaErr, double &jump) { return suggestTwa(A.all, twaErr, jump); }
 // Krängningstabell relativt rak båt. Fyller f[] och returnerar antal bins med data.
 inline int suggestHeel(const Analysis &A, double f[HEEL_N], bool has[HEEL_N]) {
   double cs = 0, cw = 0; int nb = 0;
@@ -413,7 +470,8 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
     if (L.rTwd.fresh(now)) r["d"] = rnd(L.rTwd.cal, 0);
   }
   o["sendTrue"] = c.sendTrue; o["enWind"] = c.enWind;
-  o["awsF"] = rnd(interp7(c.aws, L.awa.cal), 3);
+  o["awsF"] = rnd(awsFactorAt(c, fabs(L.awa.cal), A.twOk ? A.twsS : NAN), 3);
+  if (c.twsBands) { o["bands"] = true; if (A.twOk) o["band"] = bandOf(c, A.twsS); }
   if (L.heel.fresh(now)) o["heelF"] = rnd(c.heelOn ? heelAt(c, L.heel.cal) : 1.0, 3);
   JsonObject al = o["alarm"].to<JsonObject>();
   if (c.alarmDepth > 0) { al["dep"] = c.alarmDepth; if (L.depth.fresh(now, 5000) && L.depth.cal < c.alarmDepth) al["depOn"] = true; }
@@ -424,17 +482,26 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
   if (L.posT && now - L.posT < 5000 && !isnan(L.lat)) { JsonArray p = o["pos"].to<JsonArray>(); p.add(round(L.lat * 1e6) / 1e6); p.add(round(L.lon * 1e6) / 1e6); }
 }
 
-inline void buildStats(JsonObject o, const Cal &c, const Analysis &A, uint32_t now) {
+// Kryss/slör/läns, förslag på AWS-faktor och TWA-korrektion för en uppsättning statistik
+inline void windStatJson(JsonObject o, const WindStat &W) {
   JsonArray bs = o["bins"].to<JsonArray>();
-  for (auto &b : A.bins) { JsonObject j = bs.add<JsonObject>(); j["n"] = b.n; if (b.n) { j["r"] = rnd(b.twsRaw / b.n, 1); j["c"] = rnd(b.twsCal / b.n, 1); j["awa"] = rnd(b.awa / b.n, 0); } }
-  double at = NAN, f = suggestAws(A, at); if (!isnan(f)) { o["awsSug"] = rnd(f, 3); o["awsAt"] = rnd(at, 0); }
-  // TWA
+  for (auto &b : W.bins) { JsonObject j = bs.add<JsonObject>(); j["n"] = b.n; if (b.n) { j["r"] = rnd(b.twsRaw / b.n, 1); j["c"] = rnd(b.twsCal / b.n, 1); j["awa"] = rnd(b.awa / b.n, 0); } }
+  double at = NAN, f = suggestAws(W, at); if (!isnan(f)) { o["awsSug"] = rnd(f, 3); o["awsAt"] = rnd(at, 0); }
   JsonObject tw = o["twa"].to<JsonObject>();
-  tw["nP"] = A.twdTack[0].n; tw["nS"] = A.twdTack[1].n;
-  if (A.twdTack[0].n) tw["dP"] = rnd(A.twdTack[0].mean(), 0);
-  if (A.twdTack[1].n) tw["dS"] = rnd(A.twdTack[1].mean(), 0);
-  double err, jump, dA = suggestTwa(A, err, jump);
+  tw["nP"] = W.twdTack[0].n; tw["nS"] = W.twdTack[1].n;
+  if (W.twdTack[0].n) tw["dP"] = rnd(W.twdTack[0].mean(), 0);
+  if (W.twdTack[1].n) tw["dS"] = rnd(W.twdTack[1].mean(), 0);
+  double err, jump, dA = suggestTwa(W, err, jump);
   if (!isnan(dA)) { tw["jump"] = rnd(jump, 1); tw["err"] = rnd(err, 1); tw["sug"] = rnd(dA, 1); }
+}
+
+inline void buildStats(JsonObject o, const Cal &c, const Analysis &A, uint32_t now) {
+  windStatJson(o, A.all);
+  // Avancerat läge: samma sak per vindstyrka
+  if (c.twsBands) {
+    JsonArray ba = o["bands"].to<JsonArray>();
+    for (int b = 0; b < NB; b++) { JsonObject j = ba.add<JsonObject>(); j["tws"] = c.bandTws[b]; windStatJson(j, A.band[b]); }
+  }
   // Krängning
   JsonArray hb = o["heel"].to<JsonArray>();
   double hf[HEEL_N]; bool has[HEEL_N]; int nb = suggestHeel(A, hf, has);
@@ -471,7 +538,8 @@ inline void buildStats(JsonObject o, const Cal &c, const Analysis &A, uint32_t n
   if (A.rTwdTack[0].n >= 60 && A.rTwdTack[1].n >= 60) rw["jump"] = rnd(wrap180(A.rTwdTack[0].mean() - A.rTwdTack[1].mean()), 1);
   rw["nP"] = A.rTwdTack[0].n; rw["nS"] = A.rTwdTack[1].n;
   if (A.dN >= 30) { rw["dTws"] = rnd(A.dTws / A.dN, 2); rw["dTwa"] = rnd(A.dTwa / A.dN, 1); rw["dN"] = A.dN; }
-  if (A.bins[0].n >= 60 && A.bins[2].n >= 60) o["calPct"] = rnd(100 * ((A.bins[0].twsCal / A.bins[0].n) / (A.bins[2].twsCal / A.bins[2].n) - 1), 1);
+  const Bin *ab = A.all.bins;
+  if (ab[0].n >= 60 && ab[2].n >= 60) o["calPct"] = rnd(100 * ((ab[0].twsCal / ab[0].n) / (ab[2].twsCal / ab[2].n) - 1), 1);
   o["polarCells"] = A.polarCells; o["logN"] = A.logN; o["logCap"] = A.logCap;
 }
 
@@ -483,20 +551,28 @@ inline void buildPolar(JsonObject o, const Analysis &A) {
 }
 
 // ---------- Tillämpa förslag ----------
-inline bool applyAws(Cal &c, Analysis &A) {
-  double at, f = suggestAws(A, at); if (isnan(f)) return false;
+// band = -1: de vanliga tabellerna. 0..2: en vindstyrka i det avancerade läget.
+// Efteråt nollställs statistiken som mättes med de gamla värdena.
+inline bool applyAws(Cal &c, Analysis &A, int band = -1) {
+  bool B = band >= 0 && band < NB;
+  double at, f = suggestAws(B ? A.band[band] : A.all, at); if (isnan(f)) return false;
+  float *t = B ? c.awsB[band] : c.aws;
   // Förslaget är den totala faktorn vid kryssvinkeln. Sätt 30/45 och en mellanväg vid 60.
-  c.aws[0] = c.aws[1] = (float)clampd(f, 0.6, 1.4);
-  c.aws[2] = (float)clampd((f + c.aws[3]) / 2, 0.6, 1.4);
-  for (auto &b : A.bins) b = Bin();
+  t[0] = t[1] = (float)clampd(f, 0.6, 1.4);
+  t[2] = (float)clampd((f + t[3]) / 2, 0.6, 1.4);
+  A.all.resetBins();
+  if (B) A.band[band].resetBins(); else for (auto &w : A.band) w.resetBins();
   return true;
 }
-inline bool applyTwa(Cal &c, Analysis &A) {
-  double err, jump, d = suggestTwa(A, err, jump); if (isnan(d)) return false;
-  c.awaCorr[0] = (float)clampd(c.awaCorr[0] + d, -15, 15);
-  c.awaCorr[1] = (float)clampd(c.awaCorr[1] + d, -15, 15);
-  c.awaCorr[2] = (float)clampd(c.awaCorr[2] + d / 2, -15, 15);
-  for (int i = 0; i < 2; i++) { A.twdTack[i].reset(); A.absAwa[i] = A.absTwa[i] = 0; }
+inline bool applyTwa(Cal &c, Analysis &A, int band = -1) {
+  bool B = band >= 0 && band < NB;
+  double err, jump, d = suggestTwa(B ? A.band[band] : A.all, err, jump); if (isnan(d)) return false;
+  float *t = B ? c.awaCorrB[band] : c.awaCorr;
+  t[0] = (float)clampd(t[0] + d, -15, 15);
+  t[1] = (float)clampd(t[1] + d, -15, 15);
+  t[2] = (float)clampd(t[2] + d / 2, -15, 15);
+  A.all.resetTack();
+  if (B) A.band[band].resetTack(); else for (auto &w : A.band) w.resetTack();
   return true;
 }
 inline bool applyHeel(Cal &c, Analysis &A) {

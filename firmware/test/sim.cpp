@@ -16,6 +16,10 @@ double boatSpeed(double twa, double tws) { double a = fabs(twa); return fmin(7.5
 // Givarfel
 double awsErr(double awaAbs) { return awaAbs < 45 ? 1.10 : (awaAbs < 90 ? 1.10 - 0.10 * (awaAbs - 45) / 45 : 1.0); }
 double awaErr = -3;              // |AWA| visas 3° för smalt på kryss
+// Fel som beror på vindstyrkan (för testet av det avancerade läget): större i lätt vind
+bool TWSDEP = false;
+double awsUpErr() { return TWSDEP ? 1.18 - 0.008 * TWS0 : 1.10; }     // 6 kn: 1.13, 17 kn: 1.04
+double awaErrNow() { return TWSDEP ? -(6 - 0.25 * TWS0) : awaErr; }    // 6 kn: −4.5°, 17 kn: −1.75°
 double logFactor(double heel) { return 1.03 * (1 + 0.004 * heel); }   // babord (−) läser lägre
 double compassErr(double h) { return 4 * sin(d2r(h)); }
 
@@ -27,13 +31,14 @@ void tick(double hdgTrueSteer, double twdNow, double heelDeg, double sogOverride
   double x = TWS0 * cos(d2r(twa)) + stw, y = TWS0 * sin(d2r(twa));
   double aws = sqrt(x * x + y * y), awa = r2d(atan2(y, x));
   // mätta värden
-  double mAwa = sgn(awa) * fmax(0, fabs(awa) + (fabs(awa) < 60 ? awaErr : awaErr * fmax(0, (90 - fabs(awa)) / 30)));
-  double mAws = aws * awsErr(fabs(awa)) + (rnd01() - 0.5) * 0.3;
+  double ae = awaErrNow(), ue = awsUpErr(), aa = fabs(awa);
+  double mAwa = sgn(awa) * fmax(0, aa + (aa < 60 ? ae : ae * fmax(0, (90 - aa) / 30)));
+  double mAws = aws * (aa < 45 ? ue : (aa < 90 ? ue - (ue - 1) * (aa - 45) / 45 : 1.0)) + (rnd01() - 0.5) * 0.3;
   double magHdg = wrap360(hdgTrueSteer - VAR);
   double mHdg = wrap360(magHdg + compassErr(magHdg));
   double mStw = stw * logFactor(heelDeg);
   // in i kalibratorn som main.cpp gör
-  double cAwa, cAws; calWind(cal, mAwa, mAws, cAwa, cAws);
+  double cAwa, cAws; calWind(cal, mAwa, mAws, cAwa, cAws, A.twOk ? A.twsS : NAN);
   L.awa.set(wrap180(mAwa), cAwa, 10, now); L.aws.set(mAws, cAws, 10, now);
   L.heel.set(heelDeg, heelDeg, 20, now);
   L.stwPre = mStw * cal.stwFactor; L.stw.set(mStw, calStw(cal, mStw, heelDeg, true), 20, now);
@@ -107,13 +112,13 @@ int main() {
   printf("  slag: %d  gippar: %d  distans genom vatten %.2f nm  max TWS %.1f\n", A.tacks, A.gybes, A.distW, A.maxTws);
 
   // 2) Tillämpa och segla igen – skillnaden kryss/läns ska krympa
-  double u0 = A.bins[0].twsCal / A.bins[0].n, d0 = A.bins[2].twsCal / A.bins[2].n;
+  double u0 = A.all.bins[0].twsCal / A.all.bins[0].n, d0 = A.all.bins[2].twsCal / A.all.bins[2].n;
   for (int it = 0; it < 2; it++) {      // två varv: tillämpa, segla igen
     applyAws(cal, A); applyTwa(cal, A);
     for (int r = 0; r < 3; r++) { leg(42, 150, 18); turn(42, -42, 8); leg(-42, 150, 18); turn(-42, 42, 8); }
     for (int r = 0; r < 2; r++) { leg(150, 150, 5); turn(150, -150, 8); leg(-150, 150, 5); turn(-150, 150, 8); }
   }
-  double u1 = A.bins[0].twsCal / A.bins[0].n, d1 = A.bins[2].twsCal / A.bins[2].n;
+  double u1 = A.all.bins[0].twsCal / A.all.bins[0].n, d1 = A.all.bins[2].twsCal / A.all.bins[2].n;
   check("TWS kryss/läns före (%)", true, 100 * (u0 / d0 - 1));
   check("TWS kryss/läns efter (%), ska vara < 3", fabs(100 * (u1 / d1 - 1)) < 3, 100 * (u1 / d1 - 1));
   dA = suggestTwa(A, err, jump);
@@ -135,6 +140,51 @@ int main() {
     check("RSW kryss/läns (förv. ~+8 %)", td > 6 && td < 10, td);
     check("RSW TWD-hopp (förv. ~+4°, för smal TWA)", jp > 2.5 && jp < 5.5, jp);
     check("Kalibratorn kryss/läns samtidigt (< 3 %)", fabs(cp) < 3, cp);
+  }
+  // 5) Avancerat läge: vindtabeller per vindstyrka. Felen beror på vindstyrkan, så en tabell för
+  //    alla vindstyrkor kan inte bli rätt överallt. Kalibrera varje vindstyrka för sig och kontrollera.
+  {
+    RSW = false; TWSDEP = true; OSC = 0;
+    auto session = [](int up, int dn) {
+      for (int r = 0; r < up; r++) { leg(42, 150, 18); turn(42, -42, 8); leg(-42, 150, 18); turn(-42, 42, 8); }
+      for (int r = 0; r < dn; r++) { leg(150, 150, 5); turn(150, -150, 8); leg(-150, 150, 5); turn(-150, 150, 8); }
+    };
+    auto pct = [](const WindStat &w) { return 100 * ((w.bins[0].twsCal / w.bins[0].n) / (w.bins[2].twsCal / w.bins[2].n) - 1); };
+    const double TW[3] = {6, 11, 17};
+    // a) Vanlig tabell, kalibrerad i medelvind: hur fel blir lätt och hård vind?
+    Cal base = cal; for (int i = 0; i < 7; i++) { cal.awaCorr[i] = 0; cal.aws[i] = 1; }
+    cal.twsBands = false; TWS0 = 11; A.resetBins();
+    for (int it = 0; it < 2; it++) { session(3, 2); applyAws(cal, A); applyTwa(cal, A); }
+    double single[3];
+    for (int b = 0; b < 3; b++) { TWS0 = TW[b]; A.resetBins(); session(2, 2); single[b] = pct(A.all); }
+    printf("  en tabell: kryss/läns %+.1f %% (6 kn)  %+.1f %% (11 kn)  %+.1f %% (17 kn)\n", single[0], single[1], single[2]);
+    check("En tabell: fel i lätt vind kvar (> 2 %)", fabs(single[0]) > 2, single[0]);
+    // b) Avancerat läge: börja från den vanliga tabellen och kalibrera varje vindstyrka
+    bandsFromSingle(cal); cal.twsBands = true;
+    for (int b = 0; b < 3; b++) {
+      TWS0 = TW[b]; A.resetBins();
+      for (int it = 0; it < 2; it++) {
+        session(3, 2);
+        bool okA = applyAws(cal, A, b), okT = applyTwa(cal, A, b);
+        if (it == 0) { check(b == 0 ? "Vindstyrka lätt: förslag finns" : b == 1 ? "Vindstyrka medel: förslag finns" : "Vindstyrka hård: förslag finns", okA && okT, b); }
+      }
+    }
+    for (int b = 0; b < 3; b++) {
+      TWS0 = TW[b]; A.resetBins(); session(2, 2);
+      double p = pct(A.band[b]), e = 0, j = 0, dA = suggestTwa(A.band[b], e, j);
+      char t1[64], t2[64];
+      snprintf(t1, sizeof(t1), "Per vindstyrka %2.0f kn: kryss/läns (%%) < 3", TW[b]);
+      snprintf(t2, sizeof(t2), "Per vindstyrka %2.0f kn: TWD-hopp (°) < 1.5", TW[b]);
+      check(t1, fabs(p) < 3, p);
+      check(t2, !isnan(dA) && fabs(j) < 1.5, j);
+    }
+    // c) Mellan mittpunkterna vägs tabellerna ihop: 8.5 kn ska inte vara sämre än ändpunkterna i grova drag
+    TWS0 = 8.5; A.resetBins(); session(2, 2);
+    check("Mellan lätt och medel (8.5 kn): kryss/läns (%) < 4", fabs(pct(A.all)) < 4, pct(A.all));
+    // d) JSON för det avancerade läget
+    JsonDocument dj; JsonObject o = dj.to<JsonObject>(); buildStats(o, cal, A, now);
+    check("Stats: tre vindstyrkor i JSON", o["bands"].size() == 3, o["bands"].size());
+    cal = base; TWSDEP = false; TWS0 = 12; A.resetBins();
   }
   // 4) JSON byggs
   JsonDocument d1j, d2j, d3j; JsonObject o1 = d1j.to<JsonObject>(), o2 = d2j.to<JsonObject>(), o3 = d3j.to<JsonObject>();
