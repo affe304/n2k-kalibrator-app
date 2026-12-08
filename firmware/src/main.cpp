@@ -40,6 +40,7 @@ static void apNoGateway();
 #include "page_settings.h"
 #include "page_devices.h"
 #include "page_test.h"
+#include "page_victron.h"
 #include <LittleFS.h>
 #include "sdlog.h"
 
@@ -56,6 +57,11 @@ tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
 
 const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 0};
+// Victron via ESP RX (Bluetooth): egen N2K-enhet "Victron BLE-gateway" (enhet 1) på plotterbussen.
+// Finns bara när minst en Victron-enhet är inlagd (sparas som "vicOn" när appen sparar Victron-listan).
+const unsigned long VicTxPGNs[] PROGMEM = {127506L, 127507L, 127508L, 0};
+bool vicOn = false;
+uint32_t vicTx = 0;
 
 WebServer web(80);
 
@@ -203,7 +209,7 @@ static void devRequests() {
     return;
   }
   for (auto &d : devs) {
-    if (d.bus != 0 || d.addr == MainBus.GetN2kSource() || (d.hasName && d.hasProd) || d.req >= 3 || now - d.reqT < 3000) continue;
+    if (d.bus != 0 || d.addr == MainBus.GetN2kSource() || (vicOn && d.addr == MainBus.GetN2kSource(1)) || (d.hasName && d.hasProd) || d.req >= 3 || now - d.reqT < 3000) continue;
     if (now - d.last > 30000) continue;
     d.req++; d.reqT = now;
     SetN2kPGN59904(r, d.addr, d.hasName ? 126996L : 60928L);
@@ -473,8 +479,15 @@ void onMainMsg(const tN2kMsg &m) {
   }
 }
 
+// Victron-data från ESP RX skickas ut från kalibratorns Victron-enhet (enhet 1), inte som givardata
+static void vicSend(tN2kMsg &m) {
+  if (!vicOn || listenOnly || !busOpen) return;
+  if (MainBus.SendMsg(m, 1)) { vicTx++; flowPush(m, 2, MainBus.GetN2kSource(1)); SdLog::rec(m, MainBus.GetN2kSource(1)); }
+}
+
 // ---------- Länk från ESP RX (givarbussen) över serieport ----------
-// Ram: A5 5A | PGN (3 byte LE) | källa | prio | reserv | längd (2 byte LE) | data | XOR-summa över huvud och data
+// Ram: A5 5A | PGN (3 byte LE) | källa | prio | flagga | längd (2 byte LE) | data | XOR-summa över huvud och data
+// Flagga 0 = hört på givarbussen, 1 = Victron-data (Bluetooth) som ska ut från Victron-enheten
 #if HAS_LINK
 static void linkPoll() {
   static uint8_t buf[240]; static int st = 0, n = 0, need = 0; static uint8_t ck = 0;
@@ -505,6 +518,7 @@ static void linkPoll() {
         }
         tN2kMsg m; m.Init(buf[4], pgn, buf[3], 0xFF);
         for (int i = 0; i < need; i++) m.AddByte(buf[8 + i]);
+        if (buf[5] == 1) { vicSend(m); break; }
         linkMsgs++;
         devNote(m, 1);
         SdLog::rec(m, buf[3]);
@@ -567,6 +581,7 @@ void handleDevices() {
   s += ",\"dual\":"; s += DUAL_BUS ? "true" : "false";
   s += ",\"listen\":"; s += listenOnly ? "true" : "false";
   s += ",\"own\":"; s += (unsigned long)MainBus.GetN2kSource();
+  s += ",\"vic\":"; s += vicOn && !listenOnly ? (long)MainBus.GetN2kSource(1) : -1L;
   s += ",\"devs\":[";
   bool first = true;
   for (auto &d : devs) {
@@ -790,6 +805,51 @@ void handleWifi() {
 }
 
 
+// ---------- Victron (Bluetooth på ESP RX) ----------
+// Listan med Victron-enheter och deras värden finns på ESP RX. Appen frågar här och kalibratorn hämtar
+// från ESP RX över WiFi. Kalibratorn lägger till sin egen Victron-enhet på plotterbussen ("gw").
+static bool bReachable() { return bIp[0] && splitActive() && !DUAL_BUS; }
+void handleVictronGet() {
+  web.sendHeader("Cache-Control", "no-store");
+  String gw = String("{\"gw\":{\"on\":") + (vicOn ? "true" : "false") + ",\"addr\":" + (vicOn && !listenOnly ? (int)MainBus.GetN2kSource(1) : -1)
+              + ",\"tx\":" + vicTx + ",\"link\":" + (splitActive() && !DUAL_BUS ? "true" : "false") + ",\"bIp\":\"" + bIp + "\"}";
+  if (!bReachable()) { web.send(200, "application/json", gw + ",\"err\":\"ESP RX svarar inte. Victron kräver ESP RX (givarbussen) inkopplad och ansluten till kalibratorns WiFi.\"}"); return; }
+  // Frågan till ESP RX blockerar kalibratorn en kort stund. Svaret återanvänds därför i 2 s (sidorna frågar
+  // var 3–4:e sekund), och svarar ESP RX inte görs inget nytt försök på 10 s, så att N2K-flödet inte störs.
+  static String cache; static uint32_t okT = 0, failT = 0;
+  uint32_t now = millis();
+  if (!(okT && now - okT < 2000)) {
+    if (failT && now - failT < 10000) cache = "";
+    else {
+      HTTPClient h; h.setTimeout(800); h.setConnectTimeout(800);
+      int code = -1; String body;
+      if (h.begin(String("http://") + bIp + "/api/victron")) { code = h.GET(); if (code == 200) body = h.getString(); h.end(); }
+      if (code == 200 && body.length() >= 2 && body[0] == '{') { cache = body; okT = millis(); failT = 0; }
+      else { cache = ""; failT = millis(); okT = 0; }
+    }
+  }
+  if (!cache.length()) {
+    web.send(200, "application/json", gw + ",\"err\":\"ESP RX svarar inte på Victron-frågan. Startar den om, vänta några sekunder. Annars: uppdatera ESP RX till senaste versionen.\"}"); return;
+  }
+  web.send(200, "application/json", gw + "," + cache.substring(1));
+}
+void handleVictronPost() {
+  if (!bReachable()) { web.send(503, "text/plain", "ESP RX svarar inte – Victron-enheterna sparas på ESP RX"); return; }
+  HTTPClient h; h.setTimeout(4000);
+  int code = -1; String resp;
+  if (h.begin(String("http://") + bIp + "/api/victron")) {
+    h.addHeader("Content-Type", "application/json");
+    code = h.POST(web.arg("plain")); resp = h.getString(); h.end();
+  }
+  if (code != 200) { web.send(code > 0 ? code : 502, "text/plain", resp.length() ? resp : String("Kunde inte spara på ESP RX")); return; }
+  JsonDocument r; deserializeJson(r, resp);
+  bool want = (int)(r["enabled"] | 0) > 0;
+  bool restartA = want != vicOn;
+  if (restartA) { prefs.begin("n2k", false); prefs.putBool("vicOn", want); prefs.end(); }
+  web.send(200, "application/json", restartA ? "{\"ok\":true,\"restartA\":true}" : "{\"ok\":true,\"restartA\":false}");
+  if (restartA) { delay(600); ESP.restart(); }   // Victron-enheten på plotterbussen läggs till eller tas bort
+}
+
 // Byt lösenord på kalibratorns WiFi. ESP RX får det nya lösenordet först (över WiFi), sedan startar A om.
 void handleApPass() {
   JsonDocument d;
@@ -830,7 +890,7 @@ const char OTA_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang="sv"><hea
 a{color:#4cc9f0}h1{font-size:22px}.c{background:#14273a;border-radius:14px;padding:16px;margin:14px 0}
 button,input{font:inherit;font-size:17px}button{background:#4cc9f0;color:#000;border:0;border-radius:10px;padding:12px 18px;font-weight:600}
 progress{width:100%;height:22px}.m{color:#8aa0b6;font-size:14px}.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}</style></head><body>
-<nav class="pnav" style="padding:0 0 12px"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" class="on">Uppdatera</a></nav><h1>Uppdatera kalibratorn</h1>
+<nav class="pnav" style="padding:0 0 12px"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/victron">Victron</a><a href="/ota" class="on">Uppdatera</a></nav><h1>Uppdatera kalibratorn</h1>
 <div class="c"><div class="m">Nuvarande version byggd</div><b>%BUILD%</b></div>
 <div class="c"><p>Välj filen <b>firmware.bin</b> (finns efter bygget i <code>.pio/build/devkit/</code>).</p>
 <input type="file" id="f" accept=".bin"><p><button onclick="up()">Ladda upp och starta om</button></p>
@@ -987,6 +1047,7 @@ void setup() {
   uint8_t mac[6]; WiFi.macAddress(mac);
   uint32_t unique = ((uint32_t)mac[3] << 16 | mac[4] << 8 | mac[5]) & 0x1FFFFF;
   prefs.begin("n2k", true); int addrMain = prefs.getUChar("addrM", 36); listenPref = prefs.getBool("listen", false); listenOnly = listenPref;
+  int addrVic = prefs.getUChar("addrV", 39); vicOn = HAS_LINK && !DUAL_BUS && prefs.getBool("vicOn", false);
 #if DUAL_BUS
   int addrSens = prefs.getUChar("addrS", 37);
 #endif
@@ -1001,7 +1062,14 @@ void setup() {
   for (uint32_t t0 = millis(); millis() - t0 < 3500 && !linkT; ) { linkPoll(); delay(5); }
   if (linkT) listenOnly = false;
 #endif
+  if (vicOn) MainBus.SetDeviceCount(2);          // före all annan enhetsinformation
   setupBus(MainBus, "Spruce Hill Calibrator", addrMain, unique, true);
+  if (vicOn) {   // Victron BLE-gateway: klass 35 elproduktion, funktion 170 batteri
+    MainBus.SetProductInformation("VAGA-VIC-3", 102, "Victron BLE-gateway", "3.0.0", "Victron BLE-gateway", 0xff, 0xffff, 0xff, 1);
+    MainBus.SetDeviceInformation((unique + 2) & 0x1FFFFF, 170, 35, 2046, 4, 1);
+    MainBus.ExtendTransmitMessages(VicTxPGNs, 1);
+    MainBus.SetN2kSource(addrVic, 1);
+  }
   MainBus.SetMsgHandler(onMainMsg); MainBus.Open(); busOpen = true;
   if (listenOnly) canHwListenOnly(true);
 #if DUAL_BUS
@@ -1024,6 +1092,9 @@ void setup() {
   web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
   web.on("/installningar", HTTP_GET, [] { web.send_P(200, "text/html", SETTINGS_HTML); });
   web.on("/enheter", HTTP_GET, [] { web.send_P(200, "text/html", DEVICES_HTML); });
+  web.on("/victron", HTTP_GET, [] { web.send_P(200, "text/html", VICTRON_HTML); });
+  web.on("/api/victron", HTTP_GET, handleVictronGet);
+  web.on("/api/victron", HTTP_POST, handleVictronPost);
   web.on("/api/devices", HTTP_GET, handleDevices);
   web.on("/api/flow", HTTP_GET, handleFlow);
   web.on("/test", HTTP_GET, [] { web.send_P(200, "text/html", TEST_HTML); });
@@ -1099,7 +1170,11 @@ void loop() {
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
 
-  if (MainBus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addrM", MainBus.GetN2kSource()); prefs.end(); }
+  if (MainBus.ReadResetAddressChanged()) {
+    prefs.begin("n2k", false); prefs.putUChar("addrM", MainBus.GetN2kSource());
+    if (vicOn) prefs.putUChar("addrV", MainBus.GetN2kSource(1));
+    prefs.end();
+  }
 #if DUAL_BUS
   if (SensorBus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addrS", SensorBus.GetN2kSource()); prefs.end(); }
 #endif

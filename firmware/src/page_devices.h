@@ -41,7 +41,7 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 /* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
 </style></head><body>
 <header><span>Enheter och NMEA <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/victron">Victron</a><a href="/ota">Uppdatera</a></nav>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">
@@ -138,13 +138,16 @@ function guess(ps){const h=p=>ps.some(x=>x[0]==p);
  if(h(129029)||h(129025))return'GPS';if(h(129038)||h(129039))return'AIS';if(h(127250))return'Kompass';
  if(h(127488))return'Motor';if(h(127508))return'Batteriövervakning';return'';}
 
-let D={devs:[]},prev={},prevT=0,titles={},split=false;
+let D={devs:[]},prev={},prevT=0,titles={},split=false,V=null,vT=0;
+const VREC={1:'Laddare (MPPT)',2:'Batterimonitor',4:'DC/DC (Orion-Tr)',10:'BMS',15:'Orion XS'};
+async function pollVic(){if(Date.now()-vT<4000)return;vT=Date.now();try{V=await (await fetch('/api/victron')).json()}catch(e){V=null}}
 function devTitle(d){
  const f=d.nm?nameFields(d.nm):null,g=guess(d.p);
  return d.m||g||(f?(CLS[f.cls]||'Enhet'):'Okänd enhet');
 }
 function busName(b){return b==2?'Skickat':split?(b==1?'Givarbuss':'Plotterbuss'):'Bussen'}
 async function pollDevs(){
+ await pollVic();
  try{
   const j=await (await fetch('/api/devices')).json(),now=Date.now();
   split=j.split||j.dual;D=j;titles={};
@@ -153,6 +156,7 @@ async function pollDevs(){
    p.rate=prev[k]!==undefined&&prevT?(p[1]-prev[k])/((now-prevT)/1000):undefined})});
   prev=cur;prevT=now;
   titles['2:'+j.own]='Kalibratorn';
+  if(j.vic>=0)titles['2:'+j.vic]='Victron BLE-gateway';
   drawDevs();
   $('stat').textContent=(split?'två bussar':'en buss')+' · '+j.devs.length+' enheter'+(j.listen?' · bara lyssna':'');
  }catch(e){$('stat').textContent='ingen kontakt'}
@@ -172,6 +176,19 @@ function drawDevs(){
     return `<tr class="${p[2]>10000?'stale':''}"><td class="n">${p[0]}</td><td>${pgnName(p[0])}${v?'<br>':''}<span class="v" style="color:var(--ok)">${esc(v)}</span></td><td class="r">${p.rate!==undefined?fx(p.rate,1)+' /s':''}${p[2]>10000?'<br>'+Math.round(p[2]/1000)+' s sedan':''}</td></tr>`}).join('');
    h+=`<div class="dev ${d.age>30000?'stale':''}"><div class="t">${esc(devTitle(d))}<span>adress ${d.a}${d.age>5000?' · hörd '+Math.round(d.age/1000)+' s sedan':''}</span></div>
     <div class="s">${sub||'Ingen produktinfo än'}</div><table>${rows}</table></div>`;
+  }
+ }
+ if(V&&((V.devs&&V.devs.length)||(V.gw&&V.gw.on))){
+  const L=V.devs||[];
+  h+=`<h2>Victron via Bluetooth (ESP RX) · ${L.length} st</h2>`;
+  h+=`<p class="hint">Skickas ut som en egen enhet, "Victron BLE-gateway"${V.gw&&V.gw.addr>=0?', adress '+V.gw.addr+' på plotterbussen':''}${V.addr>=0?' och adress '+V.addr+' på givarbussen':''}. Lägg till och ändra under <a href="/victron" style="margin:0">Victron</a>.</p>`;
+  if(V.err)h+=`<p class="hint">${esc(V.err)}</p>`;
+  for(const d of L){
+   const live=d.age!==undefined&&d.age<5000;
+   const parts=[];if(d.soc!==undefined)parts.push(fx(d.soc,1)+' %');if(d.v!==undefined)parts.push(fx(d.v,2)+' V');if(d.a!==undefined)parts.push(fx(d.a,1)+' A');
+   if(d.pv!==undefined)parts.push('sol '+fx(d.pv,0)+' W');if(d.t!==undefined)parts.push(fx(d.t,1)+' °C');
+   h+=`<div class="dev ${live&&d.en?'':'stale'}"><div class="t">${esc(d.name||VREC[d.rec]||'Victron-enhet')}<span>instans ${d.inst}${d.rssi!==undefined?' · '+d.rssi+' dBm':''}${d.age!==undefined?' · hörd '+fx(d.age/1000,0)+' s sedan':' · hörs inte'}</span></div>
+    <div class="s">${VREC[d.rec]||(d.rec!==undefined?'typ '+d.rec:'')}${d.en?'':' · avstängd'}</div><table><tr><td class="v" style="color:var(--ok)">${parts.join(' · ')||'–'}</td></tr></table></div>`;
   }
  }
  $('devs').innerHTML=h;

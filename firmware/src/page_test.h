@@ -33,7 +33,7 @@ button[disabled]{opacity:.4}
 /* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
 </style></head><body>
 <header><span>Test in och ut <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/victron">Victron</a><a href="/ota">Uppdatera</a></nav>
 <main>
  <p class="hint">Här syns vad givaren skickar, vad kalibratorn räknar fram och vad som faktiskt går ut till plottern. För att se att plottern verkligen använder kalibratorns värde: tryck <b>Testa i plottern</b>. Kalibratorn lägger då på en tydlig avvikelse i 30 sekunder, och samma ändring ska synas på plottern. Testa i lugnt läge, inte nära grund, och inte med autopiloten inkopplad.</p>
  <div class="banner" id="ban"><span id="banT"></span><button onclick="stopTest()">Avbryt test</button></div>

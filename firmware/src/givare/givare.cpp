@@ -11,6 +11,10 @@
 //                      GPIO26 (RX) <- ESP TX/RX GPIO25 (TX)   (används inte ännu, men dra den)
 //                      CTX måste vara kopplad för att kortet ska synas i plotterns enhetslista.
 //                      GND <-> GND
+//
+// Victron: när minst en Victron-enhet är inlagd i appen (Victron) lyssnar ESP RX även på Bluetooth och
+// skickar enheternas värden som NMEA 2000 (se victron.h). Då syns en andra enhet, "Victron BLE-gateway",
+// i plotterns enhetslista på givarbussen, och ESP TX/RX visar samma enhet på plotterbussen.
 #include <Arduino.h>
 #define ESP32_CAN_TX_PIN ((gpio_num_t)CAN_TX)
 #define ESP32_CAN_RX_PIN ((gpio_num_t)CAN_RX)
@@ -21,6 +25,8 @@
 #include <Preferences.h>
 static Preferences prefs;
 #include <Update.h>
+#include <ArduinoJson.h>
+#include "victron.h"
 #ifndef FW_VER
 #define FW_VER "dev"
 #endif
@@ -41,7 +47,9 @@ static void canHwListenOnly(bool on) {
 
 // Namn i plotterns enhetslista. Plottrar visar olika fält ur produktinfon (126996), så namnet står i alla tre.
 #define GIV_VER "1.1"
-static bool node = true;              // syns på givarbussen som enhet (men skickar ingen data)
+static bool node = true;
+static bool vicOn = false;            // minst en Victron-enhet inlagd: Bluetooth på och en andra N2K-enhet
+static const unsigned long VicTxPGNs[] PROGMEM = {127506L, 127507L, 127508L, 0};              // syns på givarbussen som enhet (men skickar ingen data)
 static const char *hiddenWhy = "";    // varför kortet gick över till att bara lyssna
 // Reserv: kortet kan inte sända. Utan detta skulle styrenheten fastna i bus-off och sluta ta emot,
 // och då försvinner all givardata till ESP TX/RX.
@@ -59,7 +67,11 @@ static void checkNode() {
   if (MODULE_CAN->TXERR.B.TXERR >= 128) {          // felpassiv: det kortet skickar kommer inte fram
     if (!errT) errT = millis(); else if (millis() - errT > 5000) { goListenOnly("sändfel, är CTX kopplad?"); return; }
   } else errT = 0;
-  if (Bus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addr", Bus.GetN2kSource()); prefs.end(); }
+  if (Bus.ReadResetAddressChanged()) {
+    prefs.begin("n2k", false); prefs.putUChar("addr", Bus.GetN2kSource());
+    if (vicOn) prefs.putUChar("addrV", Bus.GetN2kSource(1));
+    prefs.end();
+  }
 }
 
 static uint32_t sent = 0, dropped = 0;
@@ -83,9 +95,10 @@ static bool isManagement(unsigned long p) {
   return false;
 }
 
-static void sendFrame(uint32_t pgn, uint8_t src, uint8_t prio, const uint8_t *data, int len) {
-  // Huvud: PGN (3 byte LE), källa, prio, reserv, längd (2 byte LE) – samma som linkPoll() i main.cpp
-  uint8_t h[8] = {(uint8_t)pgn, (uint8_t)(pgn >> 8), (uint8_t)(pgn >> 16), src, prio, 0, (uint8_t)len, (uint8_t)(len >> 8)};
+// flag (byte 5 i huvudet): 0 = hört på givarbussen, 1 = Victron-data som ESP TX/RX ska skicka från sin Victron-enhet
+static void sendFrame(uint32_t pgn, uint8_t src, uint8_t prio, const uint8_t *data, int len, uint8_t flag = 0) {
+  // Huvud: PGN (3 byte LE), källa, prio, flagga, längd (2 byte LE) – samma som linkPoll() i main.cpp
+  uint8_t h[8] = {(uint8_t)pgn, (uint8_t)(pgn >> 8), (uint8_t)(pgn >> 16), src, prio, flag, (uint8_t)len, (uint8_t)(len >> 8)};
   if (Serial2.availableForWrite() < len + 11) { dropped++; return; }
   uint8_t ck = 0;
   for (int i = 0; i < 8; i++) ck ^= h[i];
@@ -111,11 +124,19 @@ void setup() {
   // men inga datameddelanden (inga PGN läggs till i sändlistan).
   uint8_t mac[6]; WiFi.macAddress(mac);
   uint32_t unique = ((uint32_t)mac[3] << 16 | mac[4] << 8 | mac[5]) & 0x1FFFFF;
-  prefs.begin("n2k", true); int addr = prefs.getUChar("addr", 37); prefs.end();
+  prefs.begin("n2k", true); int addr = prefs.getUChar("addr", 37), addrV = prefs.getUChar("addrV", 38); prefs.end();
+  vic::load(); vicOn = vic::enabledCount() > 0;
+  if (vicOn) Bus.SetDeviceCount(2);                  // måste sättas före all annan enhetsinformation
   Bus.SetN2kCANReceiveFrameBufSize(250);
   Bus.SetProductInformation("VAGA-CAL-B", 100, "N2K Kalibrator givarsida", "Givarsida " GIV_VER, "Kalibrator givarsida");
   Bus.SetDeviceInformation(unique, 130, 25, 2046);
+  if (vicOn) {   // egen enhet för Victron-datan: klass 35 elproduktion, funktion 170 batteri
+    Bus.SetProductInformation("VAGA-VIC-B", 102, "Victron BLE-gateway", "Victron " GIV_VER, "Victron BLE-gateway", 0xff, 0xffff, 0xff, 1);
+    Bus.SetDeviceInformation((unique + 1) & 0x1FFFFF, 170, 35, 2046, 4, 1);
+    Bus.ExtendTransmitMessages(VicTxPGNs, 1);
+  }
   Bus.SetMode(tNMEA2000::N2km_ListenAndNode, addr);
+  if (vicOn) Bus.SetN2kSource(addrV, 1);
   Bus.EnableForward(false);
   Bus.SetMsgHandler(onMsg);
   Bus.Open();
@@ -142,8 +163,57 @@ void setup() {
     prefs.begin("wifi", false); prefs.putString("apPass", np); prefs.end();
     apPass = np; web.send(200, "application/json", "{\"ok\":true}");
   });
+  // Victron-enheter: läses och sparas här, appen når det via ESP TX/RX (/api/victron)
+  web.on("/api/victron", HTTP_GET, []() {
+    web.sendHeader("Cache-Control", "no-store");
+    web.send(200, "application/json", vic::statusJson(vicOn && node ? (int)Bus.GetN2kSource(1) : -1));
+  });
+  web.on("/api/victron", HTTP_POST, []() {
+    JsonDocument d;
+    if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+    JsonArray a = d["devs"].as<JsonArray>();
+    if (a.isNull() || a.size() > vic::MAX) { web.send(400, "text/plain", "Högst 8 Victron-enheter"); return; }
+    vic::Cfg n[vic::MAX]; int k = 0;
+    for (JsonObject o : a) {
+      vic::Cfg &c = n[k];
+      if (!vic::parseHex(o["mac"] | "", c.mac, 6)) { web.send(400, "text/plain", "MAC-adressen ska vara 12 tecken (0–9, A–F)"); return; }
+      if (!vic::parseHex(o["key"] | "", c.key, 16)) { web.send(400, "text/plain", "Nyckeln ska vara 32 tecken (0–9, A–F)"); return; }
+      for (int j = 0; j < k; j++) if (!memcmp(n[j].mac, c.mac, 6)) { web.send(400, "text/plain", "Samma MAC-adress finns två gånger"); return; }
+      strlcpy(c.name, o["name"] | "", sizeof(c.name));
+      int inst = o["inst"] | 0; c.inst = inst < 0 ? 0 : (inst > 252 ? 252 : inst);
+      c.en = o["en"] | true;
+      k++;
+    }
+    memcpy(vic::cfg, n, sizeof(n)); vic::cnt = k; vic::save();
+    char b[64]; snprintf(b, sizeof(b), "{\"ok\":true,\"enabled\":%d}", vic::enabledCount());
+    web.send(200, "application/json", b);
+    delay(600); ESP.restart();   // Bluetooth och N2K-enheten startas om med de nya inställningarna
+  });
   web.on("/ota", HTTP_POST, otaDone, otaUpload);
   web.begin();
+  vic::begin();
+}
+
+// En gång per sekund: varje Victron-enhet med färsk data (under 5 s gammal) skickas som NMEA 2000 – på
+// givarbussen från Victron-enheten (om kortet får sända) och till ESP TX/RX som skickar ut på plotterbussen.
+static void vicTick() {
+  if (!vicOn) return;
+  vic::loop();
+  static uint32_t t = 0; uint32_t now = millis();
+  if (now - t < 1000) return;
+  t = now;
+  for (int i = 0; i < vic::cnt; i++) {
+    if (!vic::cfg[i].en) continue;
+    vic::St s; portENTER_CRITICAL(&vic::mux); s = vic::st[i]; portEXIT_CRITICAL(&vic::mux);
+    if (!s.t || now - s.t > 5000) continue;
+    int nsent = 0;
+    vic::buildPgns(i, s, [&](tN2kMsg &m) {
+      if (node) Bus.SendMsg(m, 1);
+      sendFrame(m.PGN, Bus.GetN2kSource(1), m.Priority, m.Data, m.DataLen, 1);
+      nsent++;
+    });
+    portENTER_CRITICAL(&vic::mux); vic::st[i].sentN += nsent; vic::st[i].sentT = now; portEXIT_CRITICAL(&vic::mux);
+  }
 }
 
 void loop() {
@@ -167,4 +237,5 @@ void loop() {
   }
   ArduinoOTA.handle();
   web.handleClient();
+  vicTick();
 }

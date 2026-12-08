@@ -64,6 +64,18 @@ Den sparar bästa 10-sekundersfarten per TWS (4–24 kn) och TWA (30–180°), m
 - **Enheter:** alla enheter som hörs, per buss, med tillverkare och typ (adressanspråk 60928), modell, program och serienummer (produktinfo 126996) och varje PGN de skickar med avkodat värde och takt. På plotterbussen frågar kalibratorn själv efter namn och produktinfo medan sidan är öppen. Givarbussen hörs bara, så där syns modellnamn först när plottern på den bussen frågar, och annars gissas typen av datan.
 - **Flöde:** de senaste meddelandena med tid, buss, avsändare, PGN, avkodat värde och rådata. Filter, paus och val av buss. "Skickat" är det kalibratorn själv skickar.
 
+## Victron via Bluetooth (/victron)
+Kräver delad buss med två ESP. ESP RX (givarbussen) lyssnar på Victron-enheternas Bluetooth (Instant readout) och gör om värdena till NMEA 2000. Huvudkortet (ESP TX/RX) påverkas inte. Det skickar bara ut det som ESP RX lämnar över serielänken.
+- **Lägg till:** knappen **Victron** i appen. Fyll i namn, MAC-adress, nyckel (VictronConnect → kugghjulet → ⋮ → Product info → Instant readout details) och N2K-instans. Enheter som hörs men inte är inlagda listas under **Hittade i närheten** och kan läggas till med ett tryck.
+- **Egen enhet:** så länge minst en Victron-enhet är inlagd syns **Victron BLE-gateway** som egen enhet i plotterns enhetslista, både på plotterbussen (från ESP TX/RX) och på givarbussen (från ESP RX). Victron-datan skickas från den, inte från kalibratorn.
+- **Ut på bussen, en gång per sekund per enhet:**
+  - batterimonitor (SmartShunt, BMV, smallBMS NG) och Lynx/Smart BMS: **127508** (spänning, ström, temperatur) och **127506** (SOC, tid kvar)
+  - laddare (MPPT, Orion-Tr, Orion XS): **127507** (laddläge) och **127508** (utgångens spänning och ström)
+- **Instans:** ge varje batteri och laddare ett eget nummer, så att de syns separat på plottern.
+- **Lagring:** enheterna sparas på ESP RX. När listan sparas startar ESP RX om. Första gången en enhet läggs till, eller när den sista tas bort, startar även kalibratorn om (för att lägga till eller ta bort Victron-enheten på plotterbussen).
+- **Nya typer:** okända Victron-typer visas med sitt typnummer i appen men skickas inte ut.
+- **Avkodning:** formatet följer Victrons "Extra manufacturer data". Orion XS (0x0F) följer formatet som Victron publicerade i communityn i oktober 2025.
+
 ## Test in och ut (/test)
 För varje värde (AWA, AWS, STW, kurs, djup, vattentemperatur): råvärdet från givaren, det kalibrerade värdet, vad som senast gick ut till plottern och ändringen. Sidan säger om det kalibrerade värdet går ut, och varnar om plottern får samma värde från en annan källa (välj då N2K Kalibrator som källa i plottern).
 **Testa i plottern** lägger på en tydlig avvikelse i 30 s (vind och kurs +15°, AWS +5 kn, STW +1 kn, vattentemperatur +3 °C, djup 1 m grundare) och går sedan tillbaka av sig själv. Samma ändring ska synas på plottern. Testa inte med autopiloten inkopplad. Finns också under Kalibrering → Kontrollera mot plottern.
@@ -77,6 +89,8 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
 ## Filer
 - `src/core.h`: all kalibrering och analys. Den använder ingen Arduino-kod och kan testas på datorn.
 - `src/main.cpp`: N2K, WiFi och webb-API.
+- `src/givare/victron.h`: Victron Bluetooth på ESP RX (avkodning, NMEA 2000, inställningar).
+- `src/page_victron.h`: Victron-sidan i appen.
 - `src/app.html`: plattappen. `tools/embed.py` bygger `page_app.h` automatiskt vid bygget.
 - `test/sim.cpp`: simulerad segling med kända fel:
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
