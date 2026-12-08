@@ -38,6 +38,7 @@ static void apNoGateway();
 #include "core.h"
 #include "page_app.h"
 #include "page_settings.h"
+#include "page_devices.h"
 
 using namespace core;
 
@@ -106,6 +107,106 @@ void loadPolar() {
 }
 
 
+// ---------- Enhetslista och NMEA-flöde ----------
+// Varje mottaget meddelande noteras per buss och källadress: senaste data per PGN (för appens
+// enhetslista), adressanspråk (60928, tillverkare/typ) och produktinfo (126996, modell/version).
+// Plotterbussen (0) kan kalibratorn fråga själv; givarbussen (1) hörs bara (ESP RX sänder aldrig).
+// Flödet är en ringbuffert med de senaste meddelandena, även de kalibratorn skickar (buss 2).
+static const int DEV_N = 24, DEV_PG = 12, DEV_D = 24, FLOW_N = 160, FLOW_D = 24;
+struct DevPgn { uint32_t pgn = 0, n = 0, t = 0; uint8_t len = 0; uint8_t d[DEV_D]; };
+struct Dev {
+  uint8_t bus = 0xFF, addr = 0; uint32_t last = 0, n = 0;
+  uint64_t name = 0; bool hasName = false, hasProd = false;
+  char model[33] = "", sw[25] = "", serial[25] = "";
+  uint8_t req = 0; uint32_t reqT = 0;
+  DevPgn pg[DEV_PG];
+};
+struct FlowRec { uint32_t seq = 0, t = 0, pgn = 0; uint8_t bus = 0, src = 0, dst = 0, len = 0; uint8_t d[FLOW_D]; };
+static Dev devs[DEV_N];
+static FlowRec flowBuf[FLOW_N];
+static uint32_t flowSeq = 0, devGlobalReqT = 0, devViewT = 0;
+
+static void flowPush(const tN2kMsg &m, uint8_t bus, uint8_t src) {
+  FlowRec &f = flowBuf[flowSeq % FLOW_N];
+  f.seq = ++flowSeq; f.t = millis(); f.pgn = m.PGN; f.bus = bus; f.src = src; f.dst = m.Destination;
+  f.len = m.DataLen > 255 ? 255 : m.DataLen;
+  memcpy(f.d, m.Data, m.DataLen < FLOW_D ? m.DataLen : FLOW_D);
+}
+
+static Dev *devFind(uint8_t bus, uint8_t addr) {
+  Dev *free_ = nullptr, *oldest = &devs[0];
+  for (auto &d : devs) {
+    if (d.bus == bus && d.addr == addr) return &d;
+    if (d.bus == 0xFF && !free_) free_ = &d;
+    if (d.last < oldest->last) oldest = &d;
+  }
+  Dev *d = free_ ? free_ : oldest;
+  *d = Dev(); d->bus = bus; d->addr = addr;
+  return d;
+}
+
+// Text ur produktinfo: fältet är utfyllt med 0x00, 0xFF eller blanksteg
+static void devStr(char *dst, int cap, const unsigned char *src, int len) {
+  int k = 0;
+  for (int i = 0; i < len && k < cap - 1; i++) {
+    unsigned char c = src[i];
+    if (c == 0 || c == 0xFF) break;
+    dst[k++] = (c >= 32 && c < 127) ? (char)c : '?';
+  }
+  while (k > 0 && dst[k - 1] == ' ') k--;
+  dst[k] = 0;
+}
+
+static void devNote(const tN2kMsg &m, uint8_t bus) {
+  flowPush(m, bus, m.Source);
+  if (m.Source > 251) return;
+  uint32_t now = millis();
+  Dev *d = devFind(bus, m.Source);
+  if (m.PGN == 60928L && m.DataLen >= 8) {
+    uint64_t nm = 0;
+    for (int i = 7; i >= 0; i--) nm = (nm << 8) | m.Data[i];
+    if (d->hasName && d->name != nm) { uint8_t b = d->bus, a = d->addr; *d = Dev(); d->bus = b; d->addr = a; }   // ny enhet på adressen
+    d->name = nm; d->hasName = true;
+  } else if (m.PGN == 126996L && m.DataLen >= 132) {
+    devStr(d->model, sizeof(d->model), m.Data + 4, 32);
+    devStr(d->sw, sizeof(d->sw), m.Data + 36, 32);
+    devStr(d->serial, sizeof(d->serial), m.Data + 100, 32);
+    d->hasProd = true;
+  }
+  d->last = now; d->n++;
+  DevPgn *p = nullptr, *old = &d->pg[0];
+  for (auto &q : d->pg) {
+    if (q.n && q.pgn == m.PGN) { p = &q; break; }
+    if (!q.n) { if (!p) p = &q; continue; }
+    if (q.t < old->t) old = &q;
+  }
+  if (!p || (p->n && p->pgn != m.PGN)) { p = old; *p = DevPgn(); }
+  if (!p->n) p->pgn = m.PGN;
+  p->n++; p->t = now; p->len = m.DataLen > 255 ? 255 : m.DataLen;
+  memcpy(p->d, m.Data, m.DataLen < DEV_D ? m.DataLen : DEV_D);
+}
+
+// Fråga enheter på plotterbussen om adressanspråk och produktinfo (bara när någon tittar på listan)
+static void devRequests() {
+  uint32_t now = millis();
+  if (listenOnly || !busOpen || !devViewT || now - devViewT > 15000) return;
+  tN2kMsg r;
+  if (!devGlobalReqT || now - devGlobalReqT > 60000) {
+    devGlobalReqT = now;
+    SetN2kPGN59904(r, 0xFF, 60928L);             // alla: skicka adressanspråk
+    MainBus.SendMsg(r);
+    return;
+  }
+  for (auto &d : devs) {
+    if (d.bus != 0 || d.addr == MainBus.GetN2kSource() || (d.hasName && d.hasProd) || d.req >= 3 || now - d.reqT < 3000) continue;
+    if (now - d.last > 30000) continue;
+    d.req++; d.reqT = now;
+    SetN2kPGN59904(r, d.addr, d.hasName ? 126996L : 60928L);
+    MainBus.SendMsg(r);
+    return;                                      // en fråga åt gången
+  }
+}
+
 // Sätt CAN-styrenheten i hårdvarans lyssningsläge (SJA1000 LOM): den skickar varken data,
 // kvittenser (ACK) eller felramar – helt osynlig på bussen.
 static void canHwListenOnly(bool on) {
@@ -115,7 +216,7 @@ static void canHwListenOnly(bool on) {
 }
 
 // ---------- Skicka ----------
-static void sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return; if (MainBus.SendMsg(m)) live.tx++; }
+static void sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); } }
 static bool isManagementPGN(unsigned long p) {
   switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
@@ -131,7 +232,7 @@ static void passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
   if (listenOnly || !busOpen || !splitActive()) return;
   if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return;
-  tN2kMsg copy = m; if (MainBus.SendMsg(copy)) live.pass++;
+  tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); }
 }
 
 
@@ -329,6 +430,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
 }
 
 void onMainMsg(const tN2kMsg &m) {
+  devNote(m, 0);
   if (m.Source == MainBus.GetN2kSource()) return;
   if (splitActive()) {
     // Givarna sitter på sensorbussen; huvudbussen ger GPS, variation och krängning om de finns där
@@ -371,6 +473,7 @@ static void linkPoll() {
         tN2kMsg m; m.Init(buf[4], pgn, buf[3], 0xFF);
         for (int i = 0; i < need; i++) m.AddByte(buf[8 + i]);
         linkMsgs++;
+        devNote(m, 1);
         handleMsg(m, true);
       } break;
     }
@@ -378,7 +481,7 @@ static void linkPoll() {
 }
 #endif
 #if DUAL_BUS
-void onSensorMsg(const tN2kMsg &m) { handleMsg(m, true); }
+void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); handleMsg(m, true); }
 #endif
 
 // ---------- Webb ----------
@@ -404,6 +507,86 @@ void handleAis() {
   }
   sendJson(d);
 }
+
+// ---------- Enhetslista och flöde som JSON (skickas i bitar för att spara minne) ----------
+static void hexTo(String &s, const uint8_t *d, int n) {
+  static const char H[] = "0123456789ABCDEF";
+  for (int i = 0; i < n; i++) { s += H[d[i] >> 4]; s += H[d[i] & 15]; }
+}
+static void jsonStr(String &s, const char *t) {
+  s += '"';
+  for (; *t; t++) { if (*t == '"' || *t == '\\') s += '\\'; s += *t; }
+  s += '"';
+}
+static void chunkStart() {
+  web.sendHeader("Cache-Control", "no-store");
+  web.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  web.send(200, "application/json", "");
+}
+
+void handleDevices() {
+  uint32_t now = millis(); devViewT = now;
+  chunkStart();
+  String s; s.reserve(1500);
+  s = "{\"split\":"; s += splitActive() ? "true" : "false";
+  s += ",\"dual\":"; s += DUAL_BUS ? "true" : "false";
+  s += ",\"listen\":"; s += listenOnly ? "true" : "false";
+  s += ",\"own\":"; s += (unsigned long)MainBus.GetN2kSource();
+  s += ",\"devs\":[";
+  bool first = true;
+  for (auto &d : devs) {
+    if (d.bus == 0xFF) continue;
+    if (!first) s += ',';
+    first = false;
+    s += "{\"b\":"; s += (unsigned long)d.bus; s += ",\"a\":"; s += (unsigned long)d.addr;
+    s += ",\"age\":"; s += (unsigned long)(now - d.last); s += ",\"n\":"; s += (unsigned long)d.n;
+    if (d.hasName) {
+      char nb[20]; snprintf(nb, sizeof(nb), "%08lX%08lX", (unsigned long)(d.name >> 32), (unsigned long)(d.name & 0xFFFFFFFFUL));
+      s += ",\"nm\":\""; s += nb; s += '"';
+    }
+    if (d.hasProd) { s += ",\"m\":"; jsonStr(s, d.model); s += ",\"sw\":"; jsonStr(s, d.sw); s += ",\"sn\":"; jsonStr(s, d.serial); }
+    s += ",\"p\":[";
+    bool fp = true;
+    for (auto &q : d.pg) {
+      if (!q.n) continue;
+      if (!fp) s += ',';
+      fp = false;
+      s += '['; s += (unsigned long)q.pgn; s += ','; s += (unsigned long)q.n; s += ','; s += (unsigned long)(now - q.t);
+      s += ','; s += (unsigned long)q.len; s += ",\""; hexTo(s, q.d, q.len < DEV_D ? q.len : DEV_D); s += "\"]";
+    }
+    s += "]}";
+    web.sendContent(s); s = "";
+  }
+  s += "]}";
+  web.sendContent(s);
+  web.sendContent("");
+}
+
+void handleFlow() {
+  uint32_t now = millis();
+  uint32_t since = web.hasArg("since") ? strtoul(web.arg("since").c_str(), nullptr, 10) : 0;
+  if (since > flowSeq) since = 0;                       // kalibratorn har startat om
+  uint32_t firstSeq = flowSeq > (uint32_t)FLOW_N ? flowSeq - FLOW_N + 1 : 1;
+  uint32_t from = since + 1 < firstSeq ? firstSeq : since + 1;
+  chunkStart();
+  String s; s.reserve(1500);
+  s = "{\"seq\":"; s += (unsigned long)flowSeq; s += ",\"lost\":"; s += (unsigned long)(from - since - 1);
+  s += ",\"own\":"; s += (unsigned long)MainBus.GetN2kSource(); s += ",\"m\":[";
+  int k = 0;
+  for (uint32_t i = from; i <= flowSeq && flowSeq; i++) {
+    const FlowRec &f = flowBuf[(i - 1) % FLOW_N];
+    if (f.seq != i) continue;
+    if (k++) s += ',';
+    s += '['; s += (unsigned long)f.seq; s += ','; s += (unsigned long)(now - f.t); s += ','; s += (unsigned long)f.bus;
+    s += ','; s += (unsigned long)f.src; s += ','; s += (unsigned long)f.dst; s += ','; s += (unsigned long)f.pgn;
+    s += ','; s += (unsigned long)f.len; s += ",\""; hexTo(s, f.d, f.len < FLOW_D ? f.len : FLOW_D); s += "\"]";
+    if (s.length() > 1200) { web.sendContent(s); s = ""; }
+  }
+  s += "]}";
+  web.sendContent(s);
+  web.sendContent("");
+}
+
 void handleStats() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildStats(o, cal, A, millis()); sendJson(d); }
 void handlePolar() { JsonDocument d; JsonObject o = d.to<JsonObject>(); buildPolar(o, A); sendJson(d); }
 
@@ -634,6 +817,9 @@ void setup() {
 
   web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
   web.on("/installningar", HTTP_GET, [] { web.send_P(200, "text/html", SETTINGS_HTML); });
+  web.on("/enheter", HTTP_GET, [] { web.send_P(200, "text/html", DEVICES_HTML); });
+  web.on("/api/devices", HTTP_GET, handleDevices);
+  web.on("/api/flow", HTTP_GET, handleFlow);
   web.on("/api/live", HTTP_GET, handleLive);
   web.on("/api/ais", HTTP_GET, handleAis);
   web.on("/api/stats", HTTP_GET, handleStats);
@@ -687,6 +873,7 @@ void loop() {
   if (listenOnly && linkT && millis() > 10000) ESP.restart();   // ESP RX kopplades in: starta om som sändande nod
 #endif
 
+  { static uint32_t tReq = 0; if (millis() - tReq >= 500) { tReq = millis(); devRequests(); } }
   static uint32_t t10 = 0, t1 = 0, tPol = 0;
   uint32_t now = millis();
   if (now - t10 >= 100) { t10 = now; update10Hz(A, cal, live, now); }

@@ -24,6 +24,8 @@ Kalibrerar vind, logg, kurs och djup på NMEA 2000 och skickar ut de rättade v�
 4. **Nolla AWA.** Motora rakt mot vinden och tryck.
 5. **TWA på kryss.** Om TWD hoppar vid slag föreslås en korrektion av |AWA|. Ta flera slag i jämn vind, eftersom pendlande vind i takt med slagen ger falska hopp.
 6. **TWS kryss mot läns.** AWS-faktor per vindvinkel så att vindstyrkan inte ändras med kursen.
+7. **Djup.** Offset från givaren (+ till vattenlinjen, − till kölen), eller skriv in ett känt djup så räknas offseten ut.
+8. **Vattentemperatur.** Offset, eller skriv in rätt temperatur från en termometer.
 
 Steg 5 och 6 påverkar varandra lite. Ta två omgångar så att det landar.
 
@@ -39,7 +41,8 @@ Appen ger ett utlåtande: "RSW ok" eller "RSW visar X". Om kalibratorns vind är
 RSW läser själv kurs (127250), krängning (127257) och logg (128259) från bussen. Gör därför kompassvarv och logg mot GPS först. I läget `dubbel` ser RSW:en bara kalibratorns kalibrerade logg.
 
 ## Vad som går ut på bussen
-- Kalibrerat: **130306** (skenbar vind, och sann vind om du slår på det), **128259** (STW), **127250** (kurs), **128267** (djup med offset).
+- Kalibrerat: **130306** (skenbar vind, och sann vind om du slår på det), **128259** (STW), **127250** (kurs), **128267** (djup med offset), vattentemperatur i **130310**, **130311**, **130312** och **130316** (samma PGN som givaren skickar).
+- Med två bussar skickas övrig standarddata vidare till plotterbussen, men aldrig tillverkarspecifika meddelanden (t.ex. Raymarines autopilot, larm och skärmsynk), eftersom de hör ihop med avsändarens adress.
 - Läses men skickas inte om: **127257** (krängning), **127258** (variation), **129026** (COG/SOG).
 - Sann vind räknar plottern själv ur de kalibrerade värdena. ESP32:an räknar den bara för appen.
 
@@ -49,6 +52,13 @@ RSW läser själv kurs (127250), krängning (127257) och logg (128259) från bus
 
 ## Polaren
 Den sparar bästa 10-sekundersfarten per TWS (4–24 kn) och TWA (30–180°), men bara när kursen varit stadig. Den sparas i ESP32:an var femte minut och med "Spara nu". Radera den om du byter segel eller båt.
+
+## Enheter och NMEA (/enheter)
+- **Enheter:** alla enheter som hörs, per buss, med tillverkare och typ (adressanspråk 60928), modell, program och serienummer (produktinfo 126996) och varje PGN de skickar med avkodat värde och takt. På plotterbussen frågar kalibratorn själv efter namn och produktinfo medan sidan är öppen. Givarbussen hörs bara, så där syns modellnamn först när plottern på den bussen frågar, och annars gissas typen av datan.
+- **Flöde:** de senaste meddelandena med tid, buss, avsändare, PGN, avkodat värde och rådata. Filter, paus och val av buss. "Skickat" är det kalibratorn själv skickar.
+
+## Simulerat AIS-mål
+Knappen **AIS** på kartan slår av och på ett gult testmål ("TESTMÅL (simulerat)") som kör förbi båten, för att prova kartan och CPA. Det finns bara i appen och skickas aldrig till plottern.
 
 ## Inställningar (/installningar)
 Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstabell, deviation, djupoffset, variation (från bussen eller manuell), larm för grunt vatten och hård vind, källadress per givare och båtens WiFi.
@@ -61,7 +71,7 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
 
 ## API
-`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`.
+`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N).
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.

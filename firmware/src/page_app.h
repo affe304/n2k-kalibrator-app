@@ -105,6 +105,7 @@ body.red nav button.on{background:var(--card2)}
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
  <button id="snd" onclick="sound()">Ljud av</button>
  <button onclick="theme()">Tema</button>
+ <button onclick="location.href='/enheter'">Enheter</button>
  <button onclick="location.href='/installningar'">Inställningar</button>
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
 </div>
@@ -214,7 +215,7 @@ body.red nav button.on{background:var(--card2)}
 <!-- KARTA -->
 <section class="tab" id="t-map">
  <div class="map" id="mapBox"><canvas id="cvMap"></canvas>
-  <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button></div>
+  <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button><button id="mSim" onclick="simAisToggle()" title="Simulerat AIS-mål på/av" style="font-size:12px;font-weight:600">AIS</button></div>
   <div class="attr">© OpenStreetMap-bidragsgivare · OpenSeaMap</div></div>
  <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
   <p class="hint" id="aisH"></p><div class="btns"><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
@@ -604,7 +605,23 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
 
 // ---- AIS ----
 const AIS={list:[],sel:null,t:0};
-async function aisPoll(){if(tab!=='map')return;try{AIS.list=await getJ('/api/ais');AIS.t=Date.now();aisCardDraw();drawMap()}catch(e){}}
+// Simulerat AIS-mål: bara i den här kartan, skickas aldrig ut på N2K. Gult och märkt TESTMÅL. Av/på med knappen AIS-test.
+const SIM={on:true,la:null,lo:null,c:0,s:8,t:0};
+try{SIM.on=localStorage.getItem('aisSim')!=='0'}catch(e){}
+function simAisBtn(){const b=$('mSim');if(b){b.style.outline=SIM.on?'2px solid #ffd166':'';b.style.opacity=SIM.on?1:.6}}
+function simAisToggle(){SIM.on=!SIM.on;SIM.la=null;try{localStorage.setItem('aisSim',SIM.on?'1':'0')}catch(e){}simAisBtn();if(!SIM.on&&AIS.sel==='TEST')AIS.sel=null;aisPoll()}
+function simAisStep(){
+ const p=L.pos||MAP.c;if(!SIM.on||!p)return null;const now=Date.now();
+ const us=fresh(L.cog)?L.cog.c:0;
+ if(SIM.la===null||nmBetween(p,[SIM.la,SIM.lo])>4){   // lägg målet 1,5 nm snett framför, på väg in mot kursen
+  const b=(us+50)%360;SIM.la=p[0]+1.5/60*Math.cos(b*D2R);SIM.lo=p[1]+1.5/60*Math.sin(b*D2R)/Math.cos(p[0]*D2R);
+  SIM.c=(b+180-35+360)%360;SIM.s=8;SIM.t=now}
+ const dt=(now-SIM.t)/3600000;SIM.t=now;
+ SIM.la+=SIM.s*dt/60*Math.cos(SIM.c*D2R);SIM.lo+=SIM.s*dt/60*Math.sin(SIM.c*D2R)/Math.cos(SIM.la*D2R);
+ return{m:'TEST',n:'TESTMÅL (simulerat)',la:SIM.la,lo:SIM.lo,c:SIM.c,s:SIM.s,h:SIM.c,a:0,cl:1,sim:true}}
+async function aisPoll(){if(tab!=='map')return;let list=[];try{list=await getJ('/api/ais')}catch(e){list=AIS.list.filter(t=>!t.sim)}
+ const st=simAisStep();if(st)list=list.concat(st);AIS.list=list;AIS.t=Date.now();aisCardDraw();drawMap()}
+simAisBtn();
 setInterval(aisPoll,3000);
 function nmBetween(a,b){const R=3440.065,la1=a[0]*D2R,la2=b[0]*D2R,dla=la2-la1,dlo=(b[1]-a[1])*D2R,h=Math.sin(dla/2)**2+Math.cos(la1)*Math.cos(la2)*Math.sin(dlo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function brg(a,b){const la1=a[0]*D2R,la2=b[0]*D2R,dlo=(b[1]-a[1])*D2R,y=Math.sin(dlo)*Math.cos(la2),x=Math.cos(la1)*Math.sin(la2)-Math.sin(la1)*Math.cos(la2)*Math.cos(dlo);return((Math.atan2(y,x)/D2R)+360)%360}
@@ -615,12 +632,12 @@ function cpa(t){const p=L.pos;if(!p||!fresh(L.sog)||!fresh(L.cog)||t.s==null||t.
 function aisDraw(c,P){const now=Date.now();
  for(const t of AIS.list){const q=P(t.la,t.lo),sel=AIS.sel===t.m,dir=(t.h!=null&&t.h<360?t.h:(t.c??0));
   if(t.s>0.3&&t.c!=null){const nm=t.s*0.1,e=P(t.la+nm/60*Math.cos(t.c*D2R),t.lo+nm/60*Math.sin(t.c*D2R)/Math.cos(t.la*D2R));
-   c.strokeStyle='#ff6b9a';c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(e[0],e[1]);c.stroke();c.setLineDash([])}
-  c.save();c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':'#5a1030';c.lineWidth=sel?3:1.5;
+   c.strokeStyle=t.sim?'#ffd166':'#ff6b9a';c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(e[0],e[1]);c.stroke();c.setLineDash([])}
+  c.save();c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.sim?'#ffd166':t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':t.sim?'#6b4e00':'#5a1030';c.lineWidth=sel?3:1.5;
   c.beginPath();c.moveTo(0,-11);c.lineTo(6,8);c.lineTo(-6,8);c.closePath();c.fill();c.stroke();c.restore();
-  if(MAP.z>=13||sel){c.font=(sel?'bold ':'')+'12px system-ui';c.fillStyle='#fff';c.fillText(t.n||t.m,q[0]+10,q[1]-7);c.fillStyle='#3a0a1c';c.fillText(t.n||t.m,q[0]+9,q[1]-8)}}}
+  if(MAP.z>=13||sel||t.sim){c.font=(sel?'bold ':'')+'12px system-ui';c.fillStyle='#fff';c.fillText(t.n||t.m,q[0]+10,q[1]-7);c.fillStyle='#3a0a1c';c.fillText(t.n||t.m,q[0]+9,q[1]-8)}}}
 function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard').style.display='none';return}
- $('aisCard').style.display='';$('aisT').textContent=(t.n||'Okänt namn')+' · MMSI '+t.m+(t.cl===1?' · klass A':' · klass B');
+ $('aisCard').style.display='';$('aisT').textContent=t.sim?'TESTMÅL – simulerat, finns inte på riktigt':(t.n||'Okänt namn')+' · MMSI '+t.m+(t.cl===1?' · klass A':' · klass B');
  const p=L.pos,us={s:fresh(L.sog)?L.sog.c:null,c:fresh(L.cog)?L.cog.c:null};const rows=[];
  rows.push(['Fart över grund',t.s!=null?f(t.s,1)+' kn':'–',us.s!=null&&t.s!=null?'vi '+f(us.s,1)+' · '+(t.s-us.s>=0?'+':'')+f(t.s-us.s,1):'']);
  rows.push(['Kurs över grund',t.c!=null?deg(t.c):'–',us.c!=null&&t.c!=null?'vi '+deg(us.c)+' · '+(()=>{const d=((t.c-us.c+540)%360)-180;return(d>=0?'+':'')+Math.round(d)+'°'})():'']);
@@ -628,7 +645,7 @@ function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard
   const k=cpa(t);if(k)rows.push(['Närmast (CPA)',f(k.d,2)+' nm',k.t>0.5?'om '+Math.round(k.t)+' min':'nu'])}
  if(t.h!=null&&t.h<360)rows.push(['Stäv',deg(t.h),'']);
  $('aisKv').innerHTML=rows.map(r=>`<div><b>${r[1]}</b><span>${r[0]}${r[2]?' – '+r[2]:''}</span></div>`).join('');
- $('aisH').textContent='Senast hörd för '+t.a+' s sedan. Fartjämförelsen är fart över grund för båda båtarna.'}
+ $('aisH').textContent=t.sim?'Simulerat mål för att prova kartan och CPA. Det skickas inte till plottern. Stäng av med knappen AIS-test på kartan.':'Senast hörd för '+t.a+' s sedan. Fartjämförelsen är fart över grund för båda båtarna.'}
 function aisPick(x,y){if(!MAP.c||!AIS.list.length)return false;const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ox=cx-box.clientWidth/2,oy=cy-box.clientHeight/2;
  let best=null,bd=28;for(const t of AIS.list){const q=ll2px(t.la,t.lo,z),d=Math.hypot(q[0]-ox-x,q[1]-oy-y);if(d<bd){bd=d;best=t}}
  AIS.sel=best?best.m:null;aisCardDraw();drawMap();return!!best}
@@ -703,7 +720,7 @@ function aiSaveKey(){try{localStorage.setItem('aiKey',$('aiKey').value.trim());t
 function aiAdd(cls,txt){const d=document.createElement('div');d.className='msg '+cls;d.textContent=txt;$('aiLog').appendChild(d);$('aiLog').scrollTop=1e9;return d}
 function aiClear(){aiMsgs=[];$('aiLog').innerHTML='';aiAdd('a','Ny konversation. Vad vill du veta?')}
 function aiData(){const hist=H.filter((_,i)=>i%10===0).map(r=>r.map(v=>v===undefined?null:Math.round(v*10)/10));
- let d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,current:CUR?{satterMot:Math.round(CUR.set),kn:Math.round(CUR.d*100)/100}:null,ais:AIS.list.slice(0,30).map(t=>({namn:t.n,mmsi:t.m,lat:t.la,lon:t.lo,sog:t.s,cog:t.c,alderS:t.a})),prognos:{vald:fcName(fcModel()),betyg:FC.rank.map(r=>({modell:fcName(r.id),paslagen:r.on,betyg3h:fcGrade(r.rel),relFel3h:r.rel!==undefined?Math.round(r.rel*100):null,betygAllaPass:fcGrade(r.lrel),timmarAllaPass:r.lh??0,riktningsfel:r.dd!==undefined?Math.round(r.dd):null,styrkefel:r.ds!==undefined?Math.round(r.ds*10)/10:null}))},stats:S,polar:P,cfg:C,hist});
+ let d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,current:CUR?{satterMot:Math.round(CUR.set),kn:Math.round(CUR.d*100)/100}:null,ais:AIS.list.filter(t=>!t.sim).slice(0,30).map(t=>({namn:t.n,mmsi:t.m,lat:t.la,lon:t.lo,sog:t.s,cog:t.c,alderS:t.a})),prognos:{vald:fcName(fcModel()),betyg:FC.rank.map(r=>({modell:fcName(r.id),paslagen:r.on,betyg3h:fcGrade(r.rel),relFel3h:r.rel!==undefined?Math.round(r.rel*100):null,betygAllaPass:fcGrade(r.lrel),timmarAllaPass:r.lh??0,riktningsfel:r.dd!==undefined?Math.round(r.dd):null,styrkefel:r.ds!==undefined?Math.round(r.ds*10)/10:null}))},stats:S,polar:P,cfg:C,hist});
  if(d.length>60000)d=JSON.stringify({tid:new Date().toLocaleString('sv-SE'),live:L,stats:S,cfg:C,hist,polar:'utelämnad (för stor)'});return d}
 async function aiAsk(){const q=$('aiQ').value.trim();if(!q)return;
  let key='';try{key=localStorage.getItem('aiKey')||''}catch(e){}
