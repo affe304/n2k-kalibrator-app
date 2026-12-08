@@ -428,12 +428,16 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject(r.text());
                 aVer = o.optString("fw", "?"); bVer = o.optString("bVer", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false);
             } catch (Exception ignored) { }
-            final String fa = aVer, fb = bVer, fip = bIp; final boolean fl = link && !bIp.isEmpty();
+            final String fa = aVer, fb = bVer, fip = bIp;
+            // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.
+            final boolean away = bIp.startsWith("192.168.4.") && !base.startsWith("http://192.168.4.");
+            final boolean fl = link && !bIp.isEmpty() && !away;
             ui.post(() -> {
                 StringBuilder m = new StringBuilder();
                 m.append("I appen: version ").append(ver).append("\n\n");
                 m.append("ESP TX/RX (plotterbussen): ").append(fa).append(fa.equals(ver) ? " ✓" : " → " + ver).append("\n");
                 if (fl) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " → " + ver).append("\n");
+                else if (away) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " – nås bara via kalibratorns eget WiFi. Anslut telefonen till N2K-Kalibrator och uppdatera igen.").append("\n");
                 else m.append("ESP RX: inte ansluten eller saknar WiFi-adress – uppdateras inte.\n");
                 m.append("\nKalibratorn startar om efter uppdateringen. Gör det inte mitt i en manöver.");
                 new AlertDialog.Builder(this).setTitle("Uppdatera kalibratorn").setMessage(m.toString())
