@@ -91,6 +91,13 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <p class="hint">+ = givare till vattenlinje (djup under ytan), − = givare till kölen (djup under köl).</p>
 </div>
 
+<div class="card"><h2>Vattentemperatur <label><input type="checkbox" id="enTemp">på</label></h2>
+ <div class="live" id="l-temp"></div>
+ <label>Offset (°C)<input type="number" step="0.1" id="tempOffset"></label>
+ <label>Källadress (255 = alla)<input type="number" id="srcTemp"></label>
+ <p class="hint">Läggs till vattentemperaturen (PGN 130310, 130311, 130312 och 130316) som skickas ut kalibrerad.</p>
+</div>
+
 <div class="card"><h2>Läge</h2>
  <label><input type="checkbox" id="listenOnly"> Bara lyssna – skickar inget på bussen</label>
  <p class="hint">För en ensam kalibrator på den vanliga, odelade bussen. Den syns inte för plottern och påverkar inget, men du ser kalibrerade värden, statistik och kalibreringsförslag i appen. När ESP RX på givarbussen är ansluten gäller inte läget: då är plottern beroende av kalibratorn, så den skickar alltid.</p>
@@ -115,8 +122,8 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws'];
-const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue'];
+const nums=['awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
 const AWSA=[30,45,60,90,120,150,180],at=$('awsT'),ac=$('awaT'),ht=$('heelT');AWSA.forEach((a,i)=>{at.innerHTML+=`<label>${a}°<input type="number" step="0.01" id="aws${i}"></label>`;ac.innerHTML+=`<label>${a}°<input type="number" step="0.5" id="awc${i}"></label>`});
@@ -134,6 +141,7 @@ async function poll(){
   row('l-stw',[box('STW rå',L.stw.r,2,'kn'),box('STW kal',L.stw.c,2,'kn','cal'),box('SOG',L.sog.r,2,'kn')],L.stw.a);
   row('l-hdg',[box('Kurs rå',L.hdg.r,0,'°'),box('Kurs kal',L.hdg.c,0,'°','cal'),box('COG',L.cog.r,0,'°')],L.hdg.a);
   row('l-depth',[box('Under givare',L.dep.r,1,'m'),box('Med offset',L.dep.c,1,'m','cal'),box('Källa',L.dep.s,0,'')],L.dep.a);
+  if(L.tmp)row('l-temp',[box('Givaren',L.tmp.r,1,'°C'),box('Kalibrerad',L.tmp.c,1,'°C','cal'),box('Källa',L.tmp.s,0,'')],L.tmp.a);
   row('l-heel',[box('Krängning',L.heel.c,1,'°'),box('Källa',L.heel.s,0,''),box('Variation',L.var,1,'°')],L.heel.a);
   $('stat').textContent=(L.sta?L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
  }catch(e){$('stat').textContent='ingen kontakt'}

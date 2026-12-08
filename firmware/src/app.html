@@ -191,6 +191,22 @@ body.red nav button.on{background:var(--card2)}
   <table><thead><tr><th>Medel-TWS</th><th>rå</th><th>kal</th><th>min</th></tr></thead><tbody id="binT"></tbody></table>
   <div class="kv" style="margin-top:8px"><div><b id="bD">–</b><span>kryss mot läns</span></div><div><b id="bS">–</b><span id="bSl">förslag AWS-faktor kryss</span></div></div>
   <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyAws','AWS-faktor sparad')">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">7</div><div style="flex:1">
+  <h3>Djup <span class="status" id="cs7">–</span></h3>
+  <p class="hint">Offset från givaren: + = givare till vattenlinjen (djup under ytan), − = givare till kölen (djup under köl). Eller skriv in ett känt djup, t.ex. uppmätt med lod vid bryggan, så räknas offseten ut.</p>
+  <div class="kv"><div><b id="dpR">–</b><span>under givare</span></div><div><b id="dpO">–</b><span>offset nu</span></div><div><b id="dpC">–</b><span>visas</span></div></div>
+  <div class="aiset" style="margin-top:8px"><span>Offset (m)</span><input type="number" step="0.05" id="dpOff" oninput="this.dataset.ed=1"></div>
+  <div class="aiset" style="margin-top:8px"><span>eller känt djup (m)</span><input type="number" step="0.1" id="dpKnown" oninput="dpFromKnown()"></div>
+  <div class="btns"><button onclick="depthOwn()">Givarens egen offset</button><button class="pri" onclick="depthUse()">Använd</button></div></div></div></div>
+
+ <div class="card"><div class="step"><div class="num">8</div><div style="flex:1">
+  <h3>Vattentemperatur <span class="status" id="cs8">–</span></h3>
+  <p class="hint">Mät vattnet med en termometer nära givaren och skriv in rätt temperatur, eller ange offseten direkt. Den kalibrerade temperaturen skickas ut till plottern.</p>
+  <div class="kv"><div><b id="tpR">–</b><span>givaren</span></div><div><b id="tpO">–</b><span>offset nu</span></div><div><b id="tpC">–</b><span>visas</span></div></div>
+  <div class="aiset" style="margin-top:8px"><span>Offset (°C)</span><input type="number" step="0.1" id="tpOff" oninput="this.dataset.ed=1"></div>
+  <div class="aiset" style="margin-top:8px"><span>eller rätt temperatur (°C)</span><input type="number" step="0.1" id="tpKnown" oninput="tpFromKnown()"></div>
+  <div class="btns"><button onclick="tempReset()">Nollställ</button><button class="pri" onclick="tempUse()">Använd</button></div></div></div></div>
 </section>
 <!-- KARTA -->
 <section class="tab" id="t-map">
@@ -261,7 +277,7 @@ const TILES=[
  {id:'aws',l:'AWS kn',v:()=>f(g(L,'aws','c'),1),r:()=>'rå '+f(g(L,'aws','r'),1),ok:()=>fresh(L.aws)},
  {id:'awa',l:'AWA',v:()=>ang(g(L,'awa','c')),r:()=>'rå '+ang(g(L,'awa','r')),ok:()=>fresh(L.awa)},
  {id:'hdg',l:'Kurs',v:()=>deg(g(L,'hdg','c')),r:()=>'rå '+deg(g(L,'hdg','r')),ok:()=>fresh(L.hdg)},
- {id:'dep',l:'Djup m',v:()=>f(g(L,'dep','c'),1),r:()=>'under givare '+f(g(L,'dep','r'),1),ok:()=>fresh(L.dep,6000)},
+ {id:'dep',l:'Djup m',v:()=>f(g(L,'dep','c'),1),r:()=>'under givare '+f(g(L,'dep','r'),1)+(fresh(L.tmp,15000)?' · vatten '+f(L.tmp.c,1)+'°':''),ok:()=>fresh(L.dep,6000)},
  {id:'heel',l:'Krängning',v:()=>ang(g(L,'heel','c')),r:()=>L.heelF&&L.heelF!==1?'loggfaktor '+f(L.heelF,3):'',ok:()=>fresh(L.heel)},
  {id:'sog',l:'SOG kn',v:()=>f(g(L,'sog','c'),2),r:()=>'COG '+deg(g(L,'cog','c')),ok:()=>fresh(L.sog)},
  {id:'twd',l:'TWD',v:()=>deg(g(L,'tw','dS')),r:()=>{const s=g(L,'tw','shift');return s===undefined?'':'skift '+sgn(s)+'°'},ok:()=>!!L.tw&&L.tw.dS!==undefined},
@@ -299,7 +315,7 @@ if(DEMO){
   const heel=Math.abs(twa)<100?-Math.sign(twa)*Math.min(28,tws*1.5):-Math.sign(twa)*3;
   const dep=9+5*Math.sin(t/90)+nz(.3),vmg=stw*Math.cos(ar),tgt=pol(tws,twa);
   const V=(c,r,s)=>({r:rnd(r,2),c:rnd(c,2),s:s,a:100});
-  live={awa:V(awa,awa-2.5,10),aws:V(aws,aws/0.92,10),stw:V(stw,stw/1.06,20),hdg:V(hdg,w360(hdg+1.5),30),dep:V(dep,dep-0.4,35),heel:V(heel,heel,20),
+  live={awa:V(awa,awa-2.5,10),aws:V(aws,aws/0.92,10),stw:V(stw,stw/1.06,20),hdg:V(hdg,w360(hdg+1.5),30),dep:V(dep,dep-0.4,35),tmp:V(12.4,12.1,35),heel:V(heel,heel,20),
    sog:V(sog,sog,40),cog:V(cog,cog,40),var:6,
    tw:{sr:rnd(tws*1.04,1),ar:Math.round(twa+2),s:rnd(tws,1),a:Math.round(twa),d:Math.round(twd),vmg:rnd(vmg,2),sS:rnd(tws,1),aS:Math.round(twa),dS:Math.round(twd),stwS:rnd(stw,2),vmgS:rnd(vmg,2),
     pol:tgt,perf:tgt?Math.round(100*stw/tgt):0,upA:42,upS:pol(tws,42),dnA:150,dnS:pol(tws,150),shift:Math.round(12*Math.sin(t/420)),lift:Math.round(12*Math.sin(t/420))*Math.sign(twa)},
@@ -308,7 +324,7 @@ if(DEMO){
  };
  const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180];return{tws:tw,twa:ta,v:tw.map(s=>ta.map(a=>pol(s,a)))}};
  const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
-  hdgOffset:-1.5,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false};
+  hdgOffset:-1.5,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,enTemp:true,tempOffset:0.3,srcTemp:255,staSsid:'',apDefault:false};
  const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
  setInterval(step,500);step();
  const realFetch=window.fetch.bind(window);
@@ -471,7 +487,24 @@ function drawCal(){
  const b=S.bins||[];$('binT').innerHTML=['Kryss','Slör','Läns'].map((n,i)=>`<tr><td>${n}</td><td>${f(b[i]&&b[i].r,1)}</td><td>${f(b[i]&&b[i].c,1)}</td><td>${b[i]?(b[i].n/60).toFixed(1):'–'}</td></tr>`).join('');
  const u=b[0],d=b[2];if(u&&d&&u.n>=60&&d.n>=60){const pc=(u.c/d.c-1)*100;$('bD').textContent=(pc>0?'+':'')+pc.toFixed(1)+' %';$('bD').style.color=Math.abs(pc)<3?css('--ok'):css('--warn');st('cs6',Math.abs(pc)<3?'bra':'kan förbättras',Math.abs(pc)<3?'ok':'warn')}else{$('bD').textContent='–';st('cs6','samlar data')}
  $('bS').textContent=S.awsSug?f(S.awsSug,3):'–';$('bSl').textContent='förslag AWS-faktor kryss'+(S.awsAt?' (vid '+S.awsAt+'°)':'');
+ // 7 djup
+ const dR=g(L,'dep','r'),dC=g(L,'dep','c');$('dpR').textContent=dR!==undefined?f(dR,2)+' m':'–';$('dpC').textContent=dC!==undefined?f(dC,2)+' m':'–';
+ $('dpO').textContent=C.depthSetOffset?(C.depthOffset>0?'+':'')+f(C.depthOffset,2)+' m':'givarens egen';
+ if(!$('dpOff').dataset.ed&&document.activeElement!==$('dpOff'))$('dpOff').value=C.depthSetOffset?C.depthOffset:'';
+ st('cs7',C.depthSetOffset?'gjord':'givarens offset',C.depthSetOffset?'ok':'');
+ // 8 vattentemperatur
+ const tR=g(L,'tmp','r'),tC=g(L,'tmp','c'),tO=C.tempOffset||0;$('tpR').textContent=tR!==undefined?f(tR,1)+' °C':'–';$('tpC').textContent=tC!==undefined?f(tC,1)+' °C':'–';
+ $('tpO').textContent=(tO>0?'+':'')+f(tO,1)+' °C';
+ if(!$('tpOff').dataset.ed&&document.activeElement!==$('tpOff'))$('tpOff').value=tO;
+ st('cs8',tR===undefined?'ingen givare':tO?'gjord':'ej gjord',tO&&tR!==undefined?'ok':'');
 }
+function dpFromKnown(){const k=parseFloat($('dpKnown').value),r=g(L,'dep','r');if(!isNaN(k)&&r!==undefined){$('dpOff').value=(k-r).toFixed(2);$('dpOff').dataset.ed=1}}
+function tpFromKnown(){const k=parseFloat($('tpKnown').value),r=g(L,'tmp','r');if(!isNaN(k)&&r!==undefined){$('tpOff').value=(k-r).toFixed(1);$('tpOff').dataset.ed=1}}
+async function cfgSave(p,ok){const r=await saveCfg(p);await getCfg();toast(r?ok:'Kunde inte spara');['dpOff','tpOff'].forEach(i=>delete $(i).dataset.ed);['dpKnown','tpKnown'].forEach(i=>$(i).value='');pollStats()}
+function depthUse(){const v=parseFloat($('dpOff').value);if(isNaN(v)||Math.abs(v)>10){toast('Skriv en offset mellan −10 och 10 m');return}cfgSave({enDepth:true,depthSetOffset:true,depthOffset:v},'Djupoffset sparad')}
+function depthOwn(){cfgSave({depthSetOffset:false},'Givarens egen offset används')}
+function tempUse(){const v=parseFloat($('tpOff').value);if(isNaN(v)||Math.abs(v)>10){toast('Skriv en offset mellan −10 och 10 °C');return}cfgSave({enTemp:true,tempOffset:v},'Temperaturoffset sparad')}
+function tempReset(){cfgSave({tempOffset:0},'Temperaturoffset nollställd')}
 function drawHeel(){
  const hb=S.heel||[],s=$('heelSvg'),W=1000,H0=220,mut=css('--mut'),col=css('--cal'),line=css('--line'),fg=css('--fg');
  const y=v=>110-(v-1)/0.15*90,bw=W/hb.length;
@@ -656,7 +689,7 @@ setInterval(()=>{fcPoint();fcScore();if(tab==='map')fcGrid()},60000);
 const AI_SYS=`Du är seglingsanalytiker i en NMEA 2000-kalibrator ombord på en segelbåt. Användaren läser på en surfplatta i sittbrunnen, ofta under segling.
 Svara på svenska, kort och konkret: först svaret i en eller två meningar, sedan högst några punkter. Ingen markdown-rubrik, inga tabeller.
 Bygg svaren på datan i <data>. Hitta inte på värden. Saknas data eller är den för tunn (få minuter, få slag, gammal data), säg det och säg vad som behöver seglas eller mätas.
-Ordlista: c = kalibrerat värde, r = rått värde från givaren, a = ålder i ms (över 3000 = inaktuellt), suffix S = utjämnat. tw = sann vind (s/sr = TWS kal/rå, a/ar = TWA kal/rå, dS = TWD, vmgS = VMG, upA/upS och dnA/dnS = mål-TWA/fart kryss och läns från polaren, perf = % av polaren, shift = vindskift mot 15-minutersmedel, lift = lyft/ras på bogen). aws/awa = skenbar vind, stw = fart genom vattnet, hdg = kurs, dep = djup, heel = krängning, sog/cog = GPS. stats innehåller kalibreringsförslag (sug), statistik per kurs (bins), TWD per bog (dP/dS, jump), RSW-jämförelse (rsw: tdPct = TWS-skillnad kryss mot läns), slag/gippar (man), passet (sess). cfg = sparade kalibreringar (awaOffset, awaCorr, aws-faktorer per vinkel, stwFactor, heel-tabell, hdgOffset, dev per 45°). prognos = högupplösta kustmodeller med betyg A–E (relativt vektorfel) för senaste 3 h och för alla sparade pass; riktnings- och styrkefel = uppmätt minus prognos. Vid kustsegling: tänk på sjöbris, landeffekter och att en modell kan vara bra i en vindriktning och sämre i en annan. current = beräknad ström (GPS minus fart genom vattnet, inkluderar avdrift). hist = senaste 10 min var 5:e sekund [TWS rå, TWS kal, |TWA|].
+Ordlista: tmp = vattentemperatur °C. c = kalibrerat värde, r = rått värde från givaren, a = ålder i ms (över 3000 = inaktuellt), suffix S = utjämnat. tw = sann vind (s/sr = TWS kal/rå, a/ar = TWA kal/rå, dS = TWD, vmgS = VMG, upA/upS och dnA/dnS = mål-TWA/fart kryss och läns från polaren, perf = % av polaren, shift = vindskift mot 15-minutersmedel, lift = lyft/ras på bogen). aws/awa = skenbar vind, stw = fart genom vattnet, hdg = kurs, dep = djup, heel = krängning, sog/cog = GPS. stats innehåller kalibreringsförslag (sug), statistik per kurs (bins), TWD per bog (dP/dS, jump), RSW-jämförelse (rsw: tdPct = TWS-skillnad kryss mot läns), slag/gippar (man), passet (sess). cfg = sparade kalibreringar (awaOffset, awaCorr, aws-faktorer per vinkel, stwFactor, heel-tabell, hdgOffset, dev per 45°). prognos = högupplösta kustmodeller med betyg A–E (relativt vektorfel) för senaste 3 h och för alla sparade pass; riktnings- och styrkefel = uppmätt minus prognos. Vid kustsegling: tänk på sjöbris, landeffekter och att en modell kan vara bra i en vindriktning och sämre i en annan. current = beräknad ström (GPS minus fart genom vattnet, inkluderar avdrift). hist = senaste 10 min var 5:e sekund [TWS rå, TWS kal, |TWA|].
 Kalibreringsmetod: sann vind ska inte ändras med kursen. Ordning: kompass, logg, krängning, AWA-nolla, TWA (TWD-hopp vid slag), TWS (kryss mot läns). Rekommendera nästa steg när det passar. Ge aldrig råd som äventyrar säkerheten.`;
 let aiMsgs=[];
 const AI_CHIPS=['Hur bra är kalibreringen nu?','Vad ska jag kalibrera härnäst?','Varför skiljer TWS mellan kryss och läns?','Litar jag på RSW:n?','Sammanfatta passet','Seglar jag på polaren?'];

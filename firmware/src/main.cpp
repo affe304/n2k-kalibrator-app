@@ -51,7 +51,7 @@ tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
 
-const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 0};
+const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 0};
 
 WebServer web(80);
 
@@ -84,9 +84,18 @@ static inline double fromKn(double k) { return isnan(k) ? N2kDoubleNA : k / 1.94
 // ---------- Spara / läsa ----------
 void saveCal() { prefs.begin("cal", false); prefs.putBytes("c", &cal, sizeof(cal)); prefs.end(); }
 void loadCal() {
+  bool migrated = false;
   prefs.begin("cal", true);
-  if (prefs.getBytesLength("c") == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
+  size_t n = prefs.getBytesLength("c");
+  if (n == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
+  else if (n > 0 && n < sizeof(cal)) {
+    // Version 5 (före vattentemperatur): samma fält fram till och med sendTrue. Behåll kalibreringen.
+    const size_t v5 = offsetof(Cal, sendTrue) + sizeof(bool);
+    uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
+    if (n >= v5 && buf[0] == 5) { Cal t; memcpy(&t, buf, v5); t.version = CAL_VERSION; cal = t; migrated = true; }
+  }
   prefs.end();
+  if (migrated) saveCal();
 }
 void savePolar() { prefs.begin("polar", false); prefs.putBytes("p", &A.polar.v, sizeof(A.polar.v)); prefs.end(); A.polarDirty = false; }
 void loadPolar() {
@@ -226,6 +235,37 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       double coff = cal.depthSetOffset ? cal.depthOffset : off;
       live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(coff) ? 0 : coff), m.Source, now);
       SetN2kPGN128267(out, sid, d, coff, range); sendMain(out);
+      return;
+    }
+    // ---- Vattentemperatur: 130312/130316 (källa hav), 130310, 130311 (källa hav) ----
+    case 130312L: case 130316L: {
+      unsigned char inst; tN2kTempSource ts; double t, set;
+      bool ok = m.PGN == 130312L ? ParseN2kPGN130312(m, sid, inst, ts, t, set) : ParseN2kPGN130316(m, sid, inst, ts, t, set);
+      if (!ok || ts != N2kts_SeaTemperature || N2kIsNA(t) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
+      double raw = KelvinToC(t), c = cal.enTemp ? raw + cal.tempOffset : raw;
+      live.temp.set(raw, c, m.Source, now);
+      if (!cal.enTemp) { passthrough(m); return; }
+      if (m.PGN == 130312L) SetN2kPGN130312(out, sid, inst, ts, CToKelvin(c), set);
+      else SetN2kPGN130316(out, sid, inst, ts, CToKelvin(c), set);
+      sendMain(out);
+      return;
+    }
+    case 130310L: {
+      double wt, air, pr;
+      if (!ParseN2kPGN130310(m, sid, wt, air, pr) || N2kIsNA(wt) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
+      double raw = KelvinToC(wt), c = cal.enTemp ? raw + cal.tempOffset : raw;
+      live.temp.set(raw, c, m.Source, now);
+      if (!cal.enTemp) { passthrough(m); return; }
+      SetN2kPGN130310(out, sid, CToKelvin(c), air, pr); sendMain(out);
+      return;
+    }
+    case 130311L: {
+      tN2kTempSource ts; tN2kHumiditySource hs; double t, hum, pr;
+      if (!ParseN2kPGN130311(m, sid, ts, t, hs, hum, pr) || ts != N2kts_SeaTemperature || N2kIsNA(t) || !srcOk(cal.srcTemp, m.Source)) { passthrough(m); return; }
+      double raw = KelvinToC(t), c = cal.enTemp ? raw + cal.tempOffset : raw;
+      live.temp.set(raw, c, m.Source, now);
+      if (!cal.enTemp) { passthrough(m); return; }
+      SetN2kPGN130311(out, sid, ts, CToKelvin(c), hs, hum, pr); sendMain(out);
       return;
     }
     case 127257L: {   // Krängning och stampning – läses, skickas inte om
@@ -378,6 +418,7 @@ void handleGetConfig() {
   d["hdgOffset"] = cal.hdgOffset;
   JsonArray a4 = d["dev"].to<JsonArray>(); for (float v : cal.dev) a4.add(v);
   d["depthSetOffset"] = cal.depthSetOffset; d["depthOffset"] = cal.depthOffset;
+  d["enTemp"] = cal.enTemp; d["tempOffset"] = cal.tempOffset; d["srcTemp"] = cal.srcTemp;
   d["varMode"] = cal.varMode; d["varManual"] = cal.varManual;
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
@@ -405,6 +446,7 @@ void handlePostConfig() {
   readArr(d, "dev", c.dev, -45, 45);
   c.depthSetOffset = d["depthSetOffset"] | c.depthSetOffset;
   c.depthOffset = clampd(d["depthOffset"] | c.depthOffset, -10, 10);
+  c.enTemp = d["enTemp"] | c.enTemp; c.tempOffset = clampd(d["tempOffset"] | c.tempOffset, -10, 10); c.srcTemp = d["srcTemp"] | c.srcTemp;
   c.varMode = d["varMode"] | c.varMode; c.varManual = clampd(d["varManual"] | c.varManual, -60, 60);
   c.alarmDepth = clampd(d["alarmDepth"] | c.alarmDepth, 0, 100); c.alarmTws = clampd(d["alarmTws"] | c.alarmTws, 0, 80);
   c.srcWind = d["srcWind"] | c.srcWind; c.srcStw = d["srcStw"] | c.srcStw; c.srcHdg = d["srcHdg"] | c.srcHdg;

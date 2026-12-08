@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 5
+#define CAL_VERSION 6                // 6: vattentemperatur. Version 5 läses in och flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -51,6 +51,10 @@ struct Cal {
   float alarmTws = 0;                               // kn, 0 = av
   uint8_t srcWind = 255, srcStw = 255, srcHdg = 255, srcDepth = 255, srcHeel = 255;
   bool  sendTrue = false;                           // skicka egen sann vind (130306, vattenreferens)
+  // --- version 6 (läggs alltid sist, så att version 5 är en början av strukturen) ---
+  bool  enTemp = true;
+  float tempOffset = 0;                             // °C som läggs till vattentemperaturen
+  uint8_t srcTemp = 255;
 };
 
 inline double interp7(const float *t, double a) {
@@ -88,7 +92,7 @@ struct Val {
   bool fresh(uint32_t now, uint32_t ms = 2500) const { return t && now - t < ms && !isnan(cal); }
 };
 struct Live {
-  Val awa, aws, stw, hdg, depth, heel, pitch, sog, cog;
+  Val awa, aws, stw, hdg, depth, heel, pitch, sog, cog, temp;   // temp = vattentemperatur °C
   Val rTws, rTwa, rTwd;                             // annan enhets sanna vind (t.ex. RSW), cal = raw
   double varBus = NAN; uint32_t varT = 0;
   uint32_t tx = 0, pass = 0;
@@ -385,7 +389,7 @@ inline double rnd(double v, int d) { double p = pow(10, d); return round(v * p) 
 
 inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis &A, uint32_t now) {
   putVal(o, "awa", L.awa, now, 1); putVal(o, "aws", L.aws, now, 1); putVal(o, "stw", L.stw, now, 2);
-  putVal(o, "hdg", L.hdg, now, 1); putVal(o, "dep", L.depth, now, 1); putVal(o, "heel", L.heel, now, 1);
+  putVal(o, "hdg", L.hdg, now, 1); putVal(o, "dep", L.depth, now, 1); putVal(o, "tmp", L.temp, now, 1); putVal(o, "heel", L.heel, now, 1);
   putVal(o, "sog", L.sog, now, 2); putVal(o, "cog", L.cog, now, 1);
   double var = variation(c, L, now); if (!isnan(var)) o["var"] = rnd(var, 1);
   if (A.twOk) {
