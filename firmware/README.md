@@ -49,6 +49,7 @@ RSW läser själv kurs (127250), krängning (127257) och logg (128259) från bus
 **Två lägen:**
 - **En bus (standard):** kalibratorn skickar med egen källadress. Välj "N2K Kalibrator" som källa i plottern.
 - **`dubbel`:** givarna sitter bakom kalibratorn på ett eget segment.
+- **Två ESP (ESP TX/RX + ESP RX):** givarna sitter på ett eget segment och ESP RX lyssnar där. ESP RX syns i plotterns enhetslista på givarbussen som "N2K Kalibrator givarsida", men skickar ingen data och kan inte väljas som källa. CTX på ESP RX måste vara kopplad till GPIO17 för det. Kan kortet inte sända går det över till att bara lyssna, så att datan fortsätter att komma fram. Status finns på ESP RX:s `/api/info` (`node`, `addr`, `why`).
 
 ## Polaren
 Den sparar bästa 10-sekundersfarten per TWS (4–24 kn) och TWA (30–180°), men bara när kursen varit stadig. Den sparas i ESP32:an var femte minut och med "Spara nu". Radera den om du byter segel eller båt.

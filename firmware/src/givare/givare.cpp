@@ -1,11 +1,15 @@
-// ESP RX – givarbussen. Lyssnar bara, även i hårdvaran (skickar inte ens ACK – helt osynlig) och skickar alla meddelanden
-// över serieporten till ESP TX/RX, som kalibrerar och skickar ut på plotterbussen.
+// ESP RX – givarbussen. Skickar alla meddelanden den hör över serieporten till ESP TX/RX, som kalibrerar och
+// skickar ut på plotterbussen.
+// Syns i plotterns enhetslista på givarbussen som "N2K Kalibrator givarsida" (adressanspråk, produktinfo och
+// livstecken), men skickar ingen data – den kan alltså inte väljas som källa och påverkar inga värden.
+// Kan kortet inte sända (t.ex. CTX inte kopplad) går det över till att bara lyssna i hårdvaran, så att datan
+// fortsätter att komma fram. Då syns det inte i enhetslistan (se /api/info).
 // Ansluter som klient till ESP TX/RX:s WiFi "N2K-Kalibrator" för uppdatering över WiFi (kalibrator-givare).
 //
 // Kopplingar (ESP RX):  CAN-kort CTX -> GPIO17, CRX -> GPIO16
 //                      GPIO25 (TX) -> ESP TX/RX GPIO26 (RX)
 //                      GPIO26 (RX) <- ESP TX/RX GPIO25 (TX)   (används inte ännu, men dra den)
-//                      CTX behöver inte kopplas – kortet sänder aldrig.
+//                      CTX måste vara kopplad för att kortet ska synas i plotterns enhetslista.
 //                      GND <-> GND
 #include <Arduino.h>
 #define ESP32_CAN_TX_PIN ((gpio_num_t)CAN_TX)
@@ -33,6 +37,29 @@ static void canHwListenOnly(bool on) {
   MODULE_CAN->MOD.B.RM = 1;
   MODULE_CAN->MOD.B.LOM = on ? 1 : 0;
   MODULE_CAN->MOD.B.RM = 0;
+}
+
+// Namn i plotterns enhetslista. Plottrar visar olika fält ur produktinfon (126996), så namnet står i alla tre.
+#define GIV_VER "1.1"
+static bool node = true;              // syns på givarbussen som enhet (men skickar ingen data)
+static const char *hiddenWhy = "";    // varför kortet gick över till att bara lyssna
+// Reserv: kortet kan inte sända. Utan detta skulle styrenheten fastna i bus-off och sluta ta emot,
+// och då försvinner all givardata till ESP TX/RX.
+static void goListenOnly(const char *why) {
+  node = false; hiddenWhy = why;
+  Bus.SetMode(tNMEA2000::N2km_ListenOnly);   // biblioteket skickar inget mer
+  canHwListenOnly(true);                     // lämnar också bus-off, så att mottagningen fortsätter
+  Serial.printf("Givarbussen: bara lyssna – %s\n", why);
+}
+static void checkNode() {
+  static uint32_t errT = 0;
+  // tNMEA2000_esp32 har en egen privat variabel som heter IsOpen, därför anropas bibliotekets funktion så här
+  if (!node || !Bus.tNMEA2000::IsOpen() || millis() < 3000) return;
+  if (MODULE_CAN->MOD.B.RM || MODULE_CAN->SR.B.BS) { goListenOnly("kan inte sända (bus-off), är CTX kopplad?"); return; }
+  if (MODULE_CAN->TXERR.B.TXERR >= 128) {          // felpassiv: det kortet skickar kommer inte fram
+    if (!errT) errT = millis(); else if (millis() - errT > 5000) { goListenOnly("sändfel, är CTX kopplad?"); return; }
+  } else errT = 0;
+  if (Bus.ReadResetAddressChanged()) { prefs.begin("n2k", false); prefs.putUChar("addr", Bus.GetN2kSource()); prefs.end(); }
 }
 
 static uint32_t sent = 0, dropped = 0;
@@ -80,13 +107,18 @@ void setup() {
   Serial2.setTxBufferSize(4096);
   Serial2.begin(921600, SERIAL_8N1, LINK_RX, LINK_TX);
 
+  // Enhet på givarbussen: svarar på plotterns frågor om namn och produktinfo och skickar livstecken,
+  // men inga datameddelanden (inga PGN läggs till i sändlistan).
+  uint8_t mac[6]; WiFi.macAddress(mac);
+  uint32_t unique = ((uint32_t)mac[3] << 16 | mac[4] << 8 | mac[5]) & 0x1FFFFF;
+  prefs.begin("n2k", true); int addr = prefs.getUChar("addr", 37); prefs.end();
   Bus.SetN2kCANReceiveFrameBufSize(250);
-  Bus.SetProductInformation("VAGA-CAL-B", 100, "N2K Kalibrator givarsida", "1.0.0", "1.0.0");
-  Bus.SetMode(tNMEA2000::N2km_ListenOnly);
+  Bus.SetProductInformation("VAGA-CAL-B", 100, "N2K Kalibrator givarsida", "Givarsida " GIV_VER, "Kalibrator givarsida");
+  Bus.SetDeviceInformation(unique, 130, 25, 2046);
+  Bus.SetMode(tNMEA2000::N2km_ListenAndNode, addr);
   Bus.EnableForward(false);
   Bus.SetMsgHandler(onMsg);
   Bus.Open();
-  canHwListenOnly(true);
 
   WiFi.mode(WIFI_STA);
   WiFi.setHostname("kalibrator-givare");
@@ -96,7 +128,10 @@ void setup() {
   ArduinoOTA.setPassword(apPass.c_str());
   ArduinoOTA.begin();
   web.on("/api/info", HTTP_GET, []() {
-    char b[96]; snprintf(b, sizeof(b), "{\"fw\":\"%s\",\"sent\":%lu,\"dropped\":%lu}", FW_VER, (unsigned long)sent, (unsigned long)dropped);
+    char b[224];
+    snprintf(b, sizeof(b), "{\"fw\":\"%s\",\"sent\":%lu,\"dropped\":%lu,\"node\":%s,\"addr\":%d,\"txerr\":%u,\"why\":\"%s\"}",
+             FW_VER, (unsigned long)sent, (unsigned long)dropped, node ? "true" : "false", node ? (int)Bus.GetN2kSource() : -1,
+             (unsigned)MODULE_CAN->TXERR.B.TXERR, hiddenWhy);
     web.send(200, "application/json", b);
   });
   web.on("/api/appass", HTTP_POST, []() {
@@ -114,14 +149,16 @@ void setup() {
 void loop() {
   Bus.ParseMessages();
   static uint32_t hb = 0;
-  if (!MODULE_CAN->MOD.B.LOM) canHwListenOnly(true);   // om biblioteket startat om styrenheten
+  if (node) checkNode();
+  else if (!MODULE_CAN->MOD.B.LOM) canHwListenOnly(true);   // reservläget: om biblioteket startat om styrenheten
   if (millis() - hb > 1000) {          // livstecken så att ESP TX/RX vet att länken finns
     hb = millis();
     uint8_t hbp[20] = {0}; int hl = 4;
     if (WiFi.status() == WL_CONNECTED) { IPAddress ip = WiFi.localIP(); for (int i = 0; i < 4; i++) hbp[i] = ip[i]; }
     for (const char *v = FW_VER; *v && hl < 20; v++) hbp[hl++] = *v;
     sendFrame(0, 0, 0, hbp, hl);
-    Serial.printf("skickat %u, tappat %u, WiFi %s\n", sent, dropped, WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "nej");
+    Serial.printf("skickat %u, tappat %u, WiFi %s, %s\n", sent, dropped, WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "nej",
+                  node ? "syns i enhetslistan" : "bara lyssna");
   }
   static uint32_t wt = 0;
   if (WiFi.status() != WL_CONNECTED && millis() - wt > 15000) {

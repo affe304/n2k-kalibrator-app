@@ -111,7 +111,8 @@ void loadPolar() {
 // ---------- Enhetslista och NMEA-flöde ----------
 // Varje mottaget meddelande noteras per buss och källadress: senaste data per PGN (för appens
 // enhetslista), adressanspråk (60928, tillverkare/typ) och produktinfo (126996, modell/version).
-// Plotterbussen (0) kan kalibratorn fråga själv; givarbussen (1) hörs bara (ESP RX sänder aldrig).
+// Plotterbussen (0) kan kalibratorn fråga själv; givarbussen (1) hörs bara (ESP RX skickar ingen data
+// där, den syns bara som enhet i plotterns enhetslista).
 // Flödet är en ringbuffert med de senaste meddelandena, även de kalibratorn skickar (buss 2).
 static const int DEV_N = 24, DEV_PG = 12, DEV_D = 24, FLOW_N = 160, FLOW_D = 24;
 struct DevPgn { uint32_t pgn = 0, n = 0, t = 0; uint8_t len = 0; uint8_t d[DEV_D]; };

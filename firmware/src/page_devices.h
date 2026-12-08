@@ -170,7 +170,7 @@ function drawDevs(){
   }
  }
  $('devs').innerHTML=h;
- $('devHint').textContent=split?'Givarbussen hörs bara, ESP RX sänder aldrig. Modellnamn för enheterna där syns när plottern på givarbussen frågar efter dem, till exempel när den startar. Utan namn gissas typen av datan.':'';
+ $('devHint').textContent=split?'Givarbussen hörs bara. ESP RX skickar ingen data där, den syns bara som enhet i plotterns enhetslista. Modellnamn för enheterna där syns när plottern på givarbussen frågar efter dem, till exempel när den startar. Utan namn gissas typen av datan.':'';
 }
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 
