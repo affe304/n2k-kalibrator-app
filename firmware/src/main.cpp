@@ -112,10 +112,16 @@ static bool isManagementPGN(unsigned long p) {
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
   return false;
 }
+// Tillverkarspecifika meddelanden (t.ex. Raymarines autopilot-, larm- och skärmsynk) hör ihop med
+// avsändarens tillverkare och adress. Skickade vidare med kalibratorns adress blir de fel för plottern
+// (t.ex. autopilotläge och larm från en okänd enhet), så de skickas aldrig vidare.
+static bool isProprietaryPGN(unsigned long p) {
+  return p == 61184L || (p >= 65280L && p <= 65535L) || p == 126720L || (p >= 130816L && p <= 131071L);
+}
 static void passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
   if (listenOnly || !busOpen || !splitActive()) return;
-  if (m.Destination != 0xFF || isManagementPGN(m.PGN)) return;
+  if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return;
   tN2kMsg copy = m; if (MainBus.SendMsg(copy)) live.pass++;
 }
 

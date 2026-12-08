@@ -1,7 +1,12 @@
 package se.gbgbatel.kalibrator;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -30,6 +35,11 @@ public class KolvActivity extends Activity {
     static final String URL = "https://affe304.github.io/kolvatten/";
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
+    private ConnectivityManager cm;
+    private ConnectivityManager.NetworkCallback inetCb, cellCb;
+    private volatile Network bound;
+    private boolean loaded;
+    private String startUrl;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -66,7 +76,68 @@ public class KolvActivity extends Activity {
             }
         });
         String open = getIntent().getStringExtra("open");
-        web.loadUrl(open != null ? URL + "?app=" + Uri.encode(open) : URL);
+        startUrl = open != null ? URL + "?app=" + Uri.encode(open) : URL;
+        web.loadData("<body style='background:#0b1622;color:#e0e6ed;font-family:sans-serif;padding:24px'>Söker internet…</body>",
+                "text/html; charset=utf-8", "utf-8");
+        useInternet();
+        web.postDelayed(() -> { if (!loaded) noInternet(); }, 6000);
+    }
+
+    /**
+     * Kalibratorns WiFi saknar internet. Om surfplattan har godkänt det nätet "utan internet" blir det
+     * ändå standardnät, och då når sidan inte ut. Därför: håll mobildata uppe och lås den här processen
+     * till ett nät som faktiskt har internet (WiFi med internet först, t.ex. båtens router, annars mobildata).
+     */
+    private void useInternet() {
+        cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        cellCb = new ConnectivityManager.NetworkCallback() { };
+        try {
+            cm.requestNetwork(new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cellCb);
+        } catch (Exception e) { cellCb = null; }
+        inetCb = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { runOnUiThread(KolvActivity.this::pickNetwork); }
+            @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) { runOnUiThread(KolvActivity.this::pickNetwork); }
+            @Override public void onLost(Network n) { runOnUiThread(KolvActivity.this::pickNetwork); }
+        };
+        try {
+            cm.registerNetworkCallback(new NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED).build(), inetCb);
+        } catch (Exception e) { inetCb = null; }
+        pickNetwork();
+    }
+
+    private void pickNetwork() {
+        if (cm == null) return;
+        Network best = null;
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            if (c == null || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) continue;
+            if (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) { best = n; break; }
+            if (best == null) best = n;
+        }
+        if (best == null || best.equals(bound)) return;
+        bound = best;
+        cm.bindProcessToNetwork(best);
+        if (!loaded) { loaded = true; web.loadUrl(startUrl); }
+    }
+
+    private void noInternet() {
+        web.loadData("<body style='background:#0b1622;color:#e0e6ed;font-family:sans-serif;padding:24px;line-height:1.5'>"
+                + "<h2>Kölvatten behöver internet</h2>"
+                + "<p>Surfplattan har ingen anslutning med internet just nu, bara kalibratorns WiFi.</p>"
+                + "<p>Slå på mobildata, eller låt kalibratorn ansluta till båtens WiFi under Inställningar → Båtens WiFi.</p>"
+                + "<p>Sidan laddas automatiskt när internet finns.</p></body>", "text/html; charset=utf-8", "utf-8");
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { if (inetCb != null) cm.unregisterNetworkCallback(inetCb); } catch (Exception ignored) { }
+        try { if (cellCb != null) cm.unregisterNetworkCallback(cellCb); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     @Override
