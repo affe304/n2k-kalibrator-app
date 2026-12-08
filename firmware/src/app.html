@@ -266,7 +266,7 @@ body.red nav button.on{background:var(--card2)}
  </div>
 </section>
 </main>
-<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" style="display:none" onclick="NativeNet.kolv()"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Kölvatten</button></nav>
+<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" style="display:none" onclick="kolvOpen()"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Kölvatten</button></nav>
 <div class="focus" id="focus" onclick="focusTile(null)"><div class="l" id="fL"></div><div class="v" id="fV"></div><div class="r" id="fR"></div></div>
 <div class="sheet" id="recSheet" onclick="if(event.target===this)recClose()"><div>
  <h2>Loggning</h2>
@@ -276,7 +276,7 @@ body.red nav button.on{background:var(--card2)}
  <div class="opts"><button onclick="recFor(1)">1 h</button><button onclick="recFor(2)">2 h</button><button onclick="recFor(4)">4 h</button><button onclick="recFor(8)">8 h</button></div>
  <label><input type="checkbox" id="recSched" onchange="recSchedSave()"> Logga varje dag mellan <input type="time" id="recFrom" value="09:00" onchange="recSchedSave()"> och <input type="time" id="recTo" value="18:00" onchange="recSchedSave()"></label>
  <div class="hint">Loggen sparas på surfplattan med både råa och kalibrerade värden, även med skärmen släckt. Öppna den i Kölvatten för analys och för att spara i molnet.</div>
- <div class="opts"><button onclick="NativeNet.kolv()">Öppna Kölvatten</button><button onclick="recClose()">Stäng</button></div>
+ <div class="opts"><button onclick="kolvOpen()">Öppna Kölvatten</button><button onclick="recClose()">Stäng</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -823,7 +823,8 @@ function recClose(){$('recSheet').style.display='none'}
 function recFor(h){recSet({on:true,until:Date.now()+h*3600000});toast('Loggar i '+h+' h')}
 function recSchedSave(){recSet({sched:$('recSched').checked,from:toMin($('recFrom').value),to:toMin($('recTo').value)})}
 if(REC&&!DEMO){$('recBtn').style.display='flex';recGet();recShow();setInterval(()=>{recGet();recShow()},3000)}
-if(window.NativeNet&&NativeNet.kolv)$('kolvBtn').style.display='';
+function kolvOpen(){if(window.NativeNet&&NativeNet.kolv)NativeNet.kolv();else location.href='https://affe304.github.io/kolvatten/?demo=1'}
+if((window.NativeNet&&NativeNet.kolv)||window.KAL_DEMO)$('kolvBtn').style.display='';
 
 // ================= Vinner eller tappar =================
 // Avstånd längs en axel: mot vinden på kryss, med vinden på läns, eller mot ruttens mål.
