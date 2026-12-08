@@ -31,6 +31,7 @@
 #include <Update.h>
 #include <HTTPClient.h>
 #include <driver/gpio.h>
+#include <esp_netif.h>
 #include <ArduinoOTA.h>
 #include <ArduinoJson.h>
 #include "core.h"
@@ -182,7 +183,11 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     case 128259L: {
       double stw, sog; tN2kSpeedWaterReferenceType swrt;
       if (!ParseN2kPGN128259(m, sid, stw, sog, swrt)) break;
-      if (!cal.enStw || !srcOk(cal.srcStw, m.Source) || N2kIsNA(stw)) { passthrough(m); return; }
+      if (!cal.enStw || !srcOk(cal.srcStw, m.Source) || N2kIsNA(stw)) {
+        // Fartkorrigering av: visa ändå okorrigerad fart i appen (och använd den till egen sann vind)
+        if (!N2kIsNA(stw) && srcOk(cal.srcStw, m.Source)) { double raw = toKn(stw); live.stwPre = raw; live.stw.set(raw, raw, m.Source, now); }
+        passthrough(m); return;
+      }
       double raw = toKn(stw);
       live.stwPre = raw * cal.stwFactor;
       double c = calStw(cal, raw, live.heel.cal, live.heel.fresh(now));
@@ -194,7 +199,10 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       double h, dev, var; tN2kHeadingReference ref;
       if (!ParseN2kPGN127250(m, sid, h, dev, var, ref)) break;
       if (!N2kIsNA(var)) { live.varBus = toDeg(var); live.varT = now; }
-      if (!cal.enHdg || !srcOk(cal.srcHdg, m.Source) || N2kIsNA(h)) { passthrough(m); return; }
+      if (!cal.enHdg || !srcOk(cal.srcHdg, m.Source) || N2kIsNA(h)) {
+        if (!N2kIsNA(h) && srcOk(cal.srcHdg, m.Source)) { double raw = toDeg(h); live.hdg.set(raw, raw, m.Source, now); }   // visa ändå
+        passthrough(m); return;
+      }
       double raw = toDeg(h), c = calHdg(cal, raw);
       live.hdg.set(raw, c, m.Source, now);
       SetN2kPGN127250(out, sid, DegToRad(c), dev, var, ref); sendMain(out);
@@ -203,7 +211,11 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     case 128267L: {
       double d, off, range;
       if (!ParseN2kPGN128267(m, sid, d, off, range)) break;
-      if (!cal.enDepth || !srcOk(cal.srcDepth, m.Source)) { passthrough(m); return; }
+      if (!cal.enDepth || !srcOk(cal.srcDepth, m.Source)) {
+        if (srcOk(cal.srcDepth, m.Source))   // visa ändå, med givarens egen offset
+          live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(off) ? 0 : off), m.Source, now);
+        passthrough(m); return;
+      }
       double coff = cal.depthSetOffset ? cal.depthOffset : off;
       live.depth.set(nz(d), N2kIsNA(d) ? NAN : d + (N2kIsNA(coff) ? 0 : coff), m.Source, now);
       SetN2kPGN128267(out, sid, d, coff, range); sendMain(out);
@@ -567,6 +579,7 @@ void setup() {
   prefs.begin("wifi", true); apPass = prefs.getString("apPass", AP_PASS_DEFAULT); prefs.end();
   if (apPass.length() < 8) apPass = AP_PASS_DEFAULT;
   WiFi.softAP(AP_SSID, apPass.c_str()); WiFi.setSleep(false);
+  apNoGateway();
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
   MDNS.begin("kalibrator");
 
@@ -595,7 +608,25 @@ void setup() {
   ArduinoOTA.begin();
 }
 
+// Kalibratorns WiFi har inget internet. Säg det till anslutna enheter genom att DHCP inte delar ut
+// någon standardgateway: telefoner och surfplattor behåller då mobildata (eller annat WiFi) för internet
+// och visar "Inget internet" för det här nätet. Kontrolleras om och om igen ifall WiFi-biblioteket
+// skulle starta om DHCP-servern med standardinställningarna.
+static void apNoGateway() {
+  esp_netif_t *ap = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+  if (!ap) return;
+  uint8_t router = 0;
+  if (esp_netif_dhcps_option(ap, ESP_NETIF_OP_GET, ESP_NETIF_ROUTER_SOLICITATION_ADDRESS, &router, sizeof(router)) != ESP_OK) return;
+  if (!router) return;                       // redan av
+  router = 0;
+  esp_netif_dhcps_stop(ap);
+  esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_ROUTER_SOLICITATION_ADDRESS, &router, sizeof(router));
+  esp_netif_dhcps_start(ap);
+  Serial.println("WiFi: ingen gateway delas ut (inget internet)");
+}
+
 void loop() {
+  { static uint32_t gwT = 0; if (millis() - gwT > 5000) { gwT = millis(); apNoGateway(); } }
   MainBus.ParseMessages();
 #if DUAL_BUS
   SensorBus.ParseMessages();
