@@ -105,8 +105,8 @@ body.red nav button.on{background:var(--card2)}
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
  <button id="snd" onclick="sound()">Ljud av</button>
  <button onclick="theme()">Tema</button>
- <button onclick="location.href='/enheter'">Enheter</button>
- <button onclick="location.href='/installningar'">Inställningar</button>
+ <button class="noDemo" onclick="location.href='/enheter'">Enheter</button>
+ <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
  </div>
 </div>
@@ -224,7 +224,7 @@ body.red nav button.on{background:var(--card2)}
 
  <div class="card"><h3>Kontrollera mot plottern</h3>
   <p class="hint">Se vad som går ut till plottern för varje värde, och skicka ett testvärde i 30 sekunder för att se att plottern verkligen använder kalibratorn.</p>
-  <div class="btns"><button class="pri" onclick="location.href='/test'">Öppna testsidan</button></div></div>
+  <div class="btns"><button class="pri noDemo" onclick="location.href='/test'">Öppna testsidan</button></div></div>
 </section>
 <!-- KARTA -->
 <section class="tab" id="t-map">
@@ -314,7 +314,7 @@ function focusTile(id){focusId=id;$('focus').style.display=id?'flex':'none';draw
 
 // ---- Data ----
 // ---------------- Demoläge: simulerad båt utanför Vinga, inga data från kalibratorn ----------------
-const DEMO=/[?&]demo/.test(location.search);
+const DEMO=/[?&]demo/.test(location.search)||!!window.KAL_DEMO;
 if(DEMO){
  const DR=Math.PI/180;
  const T0=Date.now(),rnd=(v,d)=>Math.round(v*10**d)/10**d,nz=a=>(Math.random()-.5)*a,w180=a=>((a+540)%360)-180,w360=a=>(a%360+360)%360;
@@ -887,5 +887,6 @@ function rtDraw(c,P){if(RT.dest){const q=P(RT.dest[0],RT.dest[1]);c.strokeStyle=
  let lastH=null;c.font='bold 11px system-ui';for(const n of r.pts){const hh=Math.floor((n.t-r.t0)/3600);if(hh!==lastH&&hh>0){lastH=hh;const q=P(n.p[0],n.p[1]);c.fillStyle='#2bb673';c.beginPath();c.arc(q[0],q[1],4,0,7);c.fill();c.fillStyle='#fff';c.fillText('+'+hh+' h',q[0]+6,q[1]-6)}}
  c.restore()}
 if(RT.dest)setTimeout(()=>{if(L.pos)rtRun()},8000);
+if(DEMO&&window.KAL_DEMO)document.querySelectorAll('.noDemo').forEach(b=>b.style.display='none');
 theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
 </script></body></html>
