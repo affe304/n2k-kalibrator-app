@@ -269,6 +269,14 @@ public class MainActivity extends Activity {
                 if (d == null) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", cors, new ByteArrayInputStream(new byte[0]));
                 return new WebResourceResponse("image/png", null, 200, "OK", cors, new ByteArrayInputStream(d));
             }
+            if (h.equals("fonts.googleapis.com") || h.equals("fonts.gstatic.com")) {
+                // typsnitten hämtas via mobildata och sparas, så de finns kvar till sjöss utan internet
+                byte[] d = net.tile(u.toString());
+                if (d == null) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", cors, new ByteArrayInputStream(new byte[0]));
+                String p = u.getPath() == null ? "" : u.getPath();
+                String mime = h.startsWith("fonts.googleapis") ? "text/css" : p.endsWith(".woff2") ? "font/woff2" : p.endsWith(".ttf") ? "font/ttf" : "application/octet-stream";
+                return new WebResourceResponse(mime, null, 200, "OK", cors, new ByteArrayInputStream(d));
+            }
             if (h.equals("api.open-meteo.com")) {
                 Net.Resp r = Net.http(net.inet(), "GET", u.toString(), null, null, 8000);
                 int code = r.code > 0 ? r.code : 503;

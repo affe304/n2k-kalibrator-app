@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <title>Segling</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 :root{--bg:#0b1622;--card:#14273a;--card2:#1b3149;--fg:#e8eef4;--mut:#8aa0b6;--raw:#8a8f96;--cal:#4cc9f0;--ok:#80ed99;--warn:#ffb703;--bad:#ff6b6b;--line:#22384f}
 body.day{--bg:#eef1f4;--card:#fff;--card2:#e3e8ee;--fg:#0d1620;--mut:#56626e;--raw:#9aa0a6;--cal:#0a6fb8;--ok:#1a8a3a;--warn:#b86e00;--bad:#c62828;--line:#d6dde4}
@@ -62,33 +63,40 @@ svg text{font-family:system-ui,sans-serif}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:14px;padding:8px 12px}.chips button.sel{background:var(--cal);color:#000;font-weight:600}
 .aiset{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}.aiset input,.aiset select{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:10px 12px;user-select:text;-webkit-user-select:text}
 
-/* ---------- uppfräschning ---------- */
-:root{--bg:#07121d;--card:#0f2133;--card2:#18304a;--fg:#eef4fa;--mut:#86a0b8;--cal:#5ad1ff;--line:#1c3550;--acc2:#7c8cff;--rad:18px}
-body{background:radial-gradient(1200px 600px at 80% -10%,#10304d 0%,transparent 60%),var(--bg);font-family:"Inter","SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;letter-spacing:.1px}
-body.day{background:var(--bg)}body.red{background:#000}
-button{border-radius:12px;transition:transform .08s,background .15s}button:active{transform:scale(.97)}
-.top{padding:calc(8px + env(safe-area-inset-top)) 10px 8px;gap:8px;flex-wrap:wrap}
-.top button{min-height:48px;min-width:48px;padding:10px 16px;font-size:16px;font-weight:600;background:color-mix(in srgb,var(--card2) 80%,transparent);border:1px solid var(--line)}
-.pill{background:linear-gradient(135deg,var(--card2),var(--card));border:1px solid var(--line);letter-spacing:.3px}
-#stat{font-size:13px;opacity:.9}
-.tile,.card{border-radius:var(--rad);background:linear-gradient(180deg,color-mix(in srgb,var(--card) 92%,#fff 8%),var(--card));border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.18)}
-body.day .tile,body.day .card{background:var(--card);box-shadow:0 2px 10px rgba(0,0,0,.06)}
-body.red .tile,body.red .card{background:var(--card);box-shadow:none}
-.tile .l,.card h3 small{text-transform:none}
-.tile .l{font-size:12px;letter-spacing:.8px;text-transform:uppercase;font-weight:600}
-.tile .v{font-weight:700;letter-spacing:-1px;text-shadow:0 0 24px color-mix(in srgb,var(--cal) 25%,transparent)}
-body.red .tile .v,body.day .tile .v{text-shadow:none}
-.tile .r{font-size:13px}
-.card h3{font-size:15px;letter-spacing:.2px}
-.kv div{border-radius:12px;border:1px solid var(--line)}
-nav{gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line)}
-nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 7px;font-size:12px;font-weight:600;border-radius:14px}
+/* ---------- Kölvatten-stil: samma färger, typsnitt och kort som Kölvatten ---------- */
+:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--ink2:#B9C8CE;--mut:#8599A2;--line:#24363F;--grid:#1B2B33;
+ --acc:#D95A96;--accs:rgba(217,90,150,.14);--cal:#5B93E6;--raw:#7f939b;--ok:#6BCB93;--warn:#F0B35A;--bad:#F08A80;
+ --sh:0 1px 2px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25);--rad:14px;
+ --fd:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;--fb:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--fm:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--ink2:#3B4D56;--mut:#66777F;--line:#D5DEE2;--grid:#E6ECEF;
+ --acc:#B8246E;--accs:rgba(184,36,110,.10);--cal:#2E6FD0;--raw:#8d9aa0;--ok:#1D7A4A;--warn:#A15C00;--bad:#B3261E;--sh:0 1px 2px rgba(20,35,43,.06),0 4px 16px rgba(20,35,43,.06)}
+body{background:var(--bg);font-family:var(--fb);letter-spacing:0}
+body.red{background:#000;--acc:#ff3b30;--accs:rgba(255,59,48,.15);--line:#2a0000;--sh:none}
+h1,h2,h3,.card h3,.tile .l,nav button,.pill{font-family:var(--fd)}
+button{border-radius:10px;transition:transform .08s,background .15s;font-weight:600}button:active{transform:scale(.97)}
+button.pri{background:var(--acc);color:#fff}body.red button.pri{color:#000}
+.top{padding:10px 12px 8px;gap:8px}
+.top button{min-height:48px;min-width:48px;padding:10px 16px;font-size:16px;font-family:var(--fd);font-weight:600;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}
+.pill{background:var(--accs);color:var(--acc);border:0;font-weight:700;letter-spacing:.02em}
+#stat{font-size:13px;color:var(--mut)}
+.tile,.card{border-radius:var(--rad);background:var(--card);border:1px solid var(--line);box-shadow:var(--sh)}
+.tile .l{font-size:14px;letter-spacing:.04em;text-transform:uppercase;font-weight:600;color:var(--mut)}
+.tile .v{font-family:var(--fm);font-weight:500;letter-spacing:-.02em;color:var(--fg);text-shadow:none}
+body.red .tile .v{color:var(--fg)}
+.tile .r{font-size:13px;color:var(--mut);font-family:var(--fm)}
+.card h3{font-size:19px;font-weight:700;letter-spacing:.01em}
+.card h3 small{font-family:var(--fb);font-weight:400}
+.kv div{background:var(--card2);border-radius:10px;border:1px solid var(--line)}.kv b{font-family:var(--fm);font-weight:500;color:var(--fg)}
+td{font-family:var(--fm);font-variant-numeric:tabular-nums}td:first-child{font-family:var(--fb)}
+nav{gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 7px;font-size:14px;font-weight:600;border-radius:12px;color:var(--mut);background:transparent}
 nav button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav button.on{background:color-mix(in srgb,var(--cal) 16%,transparent);color:var(--cal)}
-body.red nav button.on{background:var(--card2)}
-.toast{border-radius:14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+nav button.on{background:var(--accs);color:var(--acc)}
+.toast{border-radius:12px;border:1px solid var(--line);box-shadow:var(--sh);background:var(--card)}
+.status{background:var(--card2)}.num{background:var(--acc);color:#fff}
+.kolvfr{width:100%;height:calc(100vh - 190px);border:1px solid var(--line);border-radius:var(--rad);background:#F3F6F7}
 #recBtn{display:none;align-items:center;gap:6px}#recBtn i{width:10px;height:10px;border-radius:50%;background:var(--mut);display:inline-block}
-#recBtn.on i{background:var(--bad);animation:blink 1.2s infinite}#recBtn.on{color:var(--fg);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
+#recBtn.on i{background:var(--acc);animation:blink 1.2s infinite}#recBtn.on{color:var(--fg);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:11}
 .sheet>div{width:min(640px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
 .sheet h2{margin:0;font-size:20px}.sheet .opts{display:flex;flex-wrap:wrap;gap:8px}.sheet .opts button{flex:1;min-width:90px}
@@ -251,6 +259,12 @@ body.red nav button.on{background:var(--card2)}
   <p class="hint">Vindpilarna pekar dit vinden blåser och strömpilarna dit strömmen sätter. Strömmen räknas som GPS-rörelsen minus farten genom vattnet längs kursen, så avdrift vid kryss syns som lite extra ström åt lä. Sjökort och prognos hämtas från internet; utan internet visas bara spåret på ett rutnät. Auto väljer den modell som stämt bäst med din uppmätta vind. Uppmätt vind är från masttoppen och räknas ner 5 % till prognosernas 10 m.</p>
   <div class="btns"><button onclick="if(confirm('Radera spåret?')){MAP.track=[];mapSave();drawMap()}">Rensa spår</button></div></div>
 </section>
+<!-- KÖLVATTEN -->
+<section class="tab" id="t-kolv">
+ <div class="card" style="padding:10px 12px"><h3>Kölvatten <small><a id="kolvExt" href="https://affe304.github.io/kolvatten/" target="_blank" rel="noopener" style="color:var(--acc)">öppna i egen flik</a></small></h3>
+  <p class="hint" id="kolvHint" style="margin:0">Analys av loggade turer, samma som på affe304.github.io/kolvatten. Kräver internet.</p></div>
+ <iframe class="kolvfr" id="kolvFr" title="Kölvatten" loading="lazy" allow="fullscreen"></iframe>
+</section>
 <!-- FRÅGA AI -->
 <section class="tab" id="t-ai">
  <div class="card"><h3>Fråga om datan <small id="aiInfo"></small></h3>
@@ -266,7 +280,7 @@ body.red nav button.on{background:var(--card2)}
  </div>
 </section>
 </main>
-<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" style="display:none" onclick="kolvOpen()"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Kölvatten</button></nav>
+<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" data-t="kolv"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Kölvatten</button></nav>
 <div class="focus" id="focus" onclick="focusTile(null)"><div class="l" id="fL"></div><div class="v" id="fV"></div><div class="r" id="fR"></div></div>
 <div class="sheet" id="recSheet" onclick="if(event.target===this)recClose()"><div>
  <h2>Loggning</h2>
@@ -603,7 +617,7 @@ const THEMES=['','day','red'];let th=+(localStorage.getItem('th')||0);
 function theme(t){th=t===undefined?(th+1)%3:t;document.body.className=THEMES[th];try{localStorage.setItem('th',th)}catch(e){};drawTiles()}
 function sound(){sndOn=!sndOn;$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
 function beep(force){if(!sndOn||!actx)return;const now=Date.now();if(!force&&now-(beep.t||0)<1500)return;beep.t=now;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;gn.gain.value=.25;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}
-document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('nav button[data-t]').forEach(x=>x.classList.toggle('on',x===b));
+document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='kolv'){if(window.NativeNet&&NativeNet.kolv){NativeNet.kolv();return}kolvLoad()}tab=b.dataset.t;document.querySelectorAll('nav button[data-t]').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid();aisPoll()}});
 window.addEventListener('resize',()=>{if(tab==='map')drawMap();if(tab==='sail')drawTws();if(tab==='wind')drawTwd()});
 // ---- I Android-appen: internetanrop via appens mobildata ----
@@ -823,8 +837,9 @@ function recClose(){$('recSheet').style.display='none'}
 function recFor(h){recSet({on:true,until:Date.now()+h*3600000});toast('Loggar i '+h+' h')}
 function recSchedSave(){recSet({sched:$('recSched').checked,from:toMin($('recFrom').value),to:toMin($('recTo').value)})}
 if(REC&&!DEMO){$('recBtn').style.display='flex';recGet();recShow();setInterval(()=>{recGet();recShow()},3000)}
-function kolvOpen(){if(window.NativeNet&&NativeNet.kolv)NativeNet.kolv();else location.href='https://affe304.github.io/kolvatten/?demo=1'}
-if((window.NativeNet&&NativeNet.kolv)||window.KAL_DEMO)$('kolvBtn').style.display='';
+function kolvLoad(){const fr=$('kolvFr'),u='https://affe304.github.io/kolvatten/'+(DEMO?'?demo=1':'');if(!fr.src)fr.src=u;$('kolvExt').href=u;
+ if(DEMO)$('kolvHint').textContent='Demotur från kalibratorn med råa och kalibrerade värden. Växla Kalibrerad / Rå högst upp i Kölvatten.'}
+function kolvOpen(){if(window.NativeNet&&NativeNet.kolv)NativeNet.kolv();else document.querySelector('nav button[data-t="kolv"]').click()}
 
 // ================= Vinner eller tappar =================
 // Avstånd längs en axel: mot vinden på kryss, med vinden på läns, eller mot ruttens mål.
