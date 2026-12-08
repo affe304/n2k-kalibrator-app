@@ -342,6 +342,34 @@ public class MainActivity extends Activity {
             return recState();
         }
 
+        /** Hämtar en logg från kalibratorns SD-kort till surfplattan och öppnar den i Kölvatten. */
+        @JavascriptInterface
+        public void sdOpen(String name) {
+            final String n = new java.io.File(name).getName();
+            if (base == null || !n.matches("[A-Za-z0-9._-]{5,20}")) return;
+            new Thread(() -> {
+                java.io.File dst = new java.io.File(Recorder.dir(MainActivity.this), "SD_" + n);
+                boolean ok = false;
+                try {
+                    java.net.URL u = new java.net.URL(base + "/api/sdfile?n=" + java.net.URLEncoder.encode(n, "UTF-8"));
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) (net.wifi != null ? net.wifi.openConnection(u) : u.openConnection());
+                    c.setConnectTimeout(5000); c.setReadTimeout(30000);
+                    if (c.getResponseCode() == 200) {
+                        try (java.io.InputStream in = c.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+                            byte[] b = new byte[16384]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k);
+                        }
+                        ok = true;
+                    }
+                    c.disconnect();
+                } catch (Exception ignored) { }
+                final boolean fok = ok;
+                ui.post(() -> {
+                    if (!fok) { android.widget.Toast.makeText(MainActivity.this, "Kunde inte hämta " + n, android.widget.Toast.LENGTH_LONG).show(); return; }
+                    startActivity(new Intent(MainActivity.this, KolvActivity.class).putExtra("open", dst.getName()));
+                });
+            }).start();
+        }
+
         @JavascriptInterface
         public void kolv() { ui.post(() -> startActivity(new Intent(MainActivity.this, KolvActivity.class))); }
 
