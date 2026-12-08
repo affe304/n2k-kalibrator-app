@@ -1,4 +1,5 @@
 name: Demo på webben
+# Publiceras på https://affe304.github.io/n2k-kalibrator-app/
 on:
   push:
     branches: [main]
