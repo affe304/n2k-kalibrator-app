@@ -32,6 +32,7 @@
 #include <HTTPClient.h>
 #include <driver/gpio.h>
 #include <esp_netif.h>
+static void apNoGateway();
 #include <ArduinoOTA.h>
 #include <ArduinoJson.h>
 #include "core.h"
