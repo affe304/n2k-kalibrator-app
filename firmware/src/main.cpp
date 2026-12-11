@@ -1026,8 +1026,8 @@ void handleReplay() {
   web.send(200, "application/json", "{\"ok\":true}");
 }
 
-static const char *ST_KEYS[] = {"route", "rivs", "fcLong", "recPlan", "follow", "aisPol", "tpol"};
-static const int ST_N = 7;
+static const char *ST_KEYS[] = {"route", "rivs", "fcLong", "recPlan", "follow", "aisPol", "tpol", "course"};
+static const int ST_N = 8;
 static uint32_t stVer[ST_N] = {0};
 static int stKey(const String &k) { for (int i = 0; i < ST_N; i++) if (k == ST_KEYS[i]) return i; return -1; }
 void handleStateGet() {

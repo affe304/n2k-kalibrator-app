@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private NsdManager nsd;
     private NsdManager.DiscoveryListener disc;
     private ValueCallback<Uri[]> fileCb;
+    private Uri camUri;   // där kameran ska spara bilden när webbsidan ber om en bild
     private static final int REQ_FILE = 42, REQ_INSTALL = 43;
     private volatile AppUpdate.Info newApp;    // nyare appversion på GitHub (från kollen vid start)
     private AppUpdate.Info pendingApp;         // väntar på att Android ska tillåta installation
@@ -105,9 +106,26 @@ public class MainActivity extends Activity {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
-                fileCb = cb;
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-                try { startActivityForResult(Intent.createChooser(i, "Välj firmware.bin"), REQ_FILE); }
+                fileCb = cb; camUri = null;
+                boolean img = false;
+                for (String t : p.getAcceptTypes()) if (t != null && t.startsWith("image")) img = true;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(img ? "image/*" : "*/*");
+                Intent ch = Intent.createChooser(i, img ? "Fota eller välj bild" : "Välj fil");
+                if (img && Build.VERSION.SDK_INT >= 29) {   // kameran sparar bilden i Bilder/Kalibrator
+                    try {
+                        android.content.ContentValues cv = new android.content.ContentValues();
+                        cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "bana_" + System.currentTimeMillis() + ".jpg");
+                        cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Kalibrator");
+                        camUri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                        if (camUri != null) {
+                            Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri)
+                                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                            ch.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{cam});
+                        }
+                    } catch (Exception ignored) { camUri = null; }
+                }
+                try { startActivityForResult(ch, REQ_FILE); }
                 catch (Exception e) { fileCb = null; return false; }
                 return true;
             }
@@ -143,8 +161,12 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_FILE && fileCb != null) {
-            fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
-            fileCb = null;
+            Uri[] r = WebChromeClient.FileChooserParams.parseResult(res, data);
+            boolean camUsed = res == RESULT_OK && (r == null || r.length == 0) && camUri != null;
+            if (camUsed) r = new Uri[]{camUri};
+            else if (camUri != null) { try { getContentResolver().delete(camUri, null, null); } catch (Exception ignored) { } }
+            fileCb.onReceiveValue(r);
+            fileCb = null; camUri = null;
         }
         if (req == REQ_INSTALL && pendingApp != null) {
             AppUpdate.Info p = pendingApp;

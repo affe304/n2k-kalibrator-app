@@ -276,6 +276,13 @@ nav button.on{background:var(--accs);color:var(--acc)}
   <div class="kv" id="rtKv" style="display:none"><div><b id="rtEta">–</b><span>beräknad ankomst</span></div><div><b id="rtTime">–</b><span>seglingstid</span></div><div><b id="rtDist">–</b><span>distans, nm</span></div><div><b id="rtMan">–</b><span>slag / gippar</span></div><div><b id="rtHdg">–</b><span>styr nu (sann kurs)</span></div><div><b id="rtTwa">–</b><span>TWA / fart enligt rutt</span></div></div>
   <div class="btns"><button class="pri" id="rtPickB" onclick="rtPick()">Välj mål i kartan</button><button onclick="rtRun()">Räkna om</button><button onclick="rtClear()">Ta bort rutten</button></div>
   <p class="hint">Rutten räknas med isokroner: prognosmodellen med bäst betyg, din polar (lärd ombord, annars en standardpolar) och land från sjökortet. Den undviker land men känner inte till grund, bojar eller farleder – kontrollera alltid mot sjökortet.</p></div>
+ <div class="card" id="crsCard"><h3>Bana <small id="crsInfo">ingen bana</small></h3>
+  <div class="kv" id="crsKv" style="display:none"><div><b id="crsNext">–</b><span>nästa märke</span></div><div><b id="crsDist">–</b><span>distans, nm</span></div><div><b id="crsBrg">–</b><span>bäring</span></div><div><b id="crsTwa">–</b><span>TWA dit</span></div><div><b id="crsEta">–</b><span>tid dit enligt polaren</span></div><div><b id="crsTot">–</b><span>kvar av banan, nm</span></div></div>
+  <div id="crsList"></div>
+  <div class="btns"><button class="pri" onclick="$('crsImg').click()">Fota plotterns rutt</button><button onclick="$('crsFile').click()">Läs in fil</button><button id="crsPickB" onclick="crsPick(-1)">Lägg till märke i kartan</button><button onclick="crsToRoute()">Rutt till nästa märke</button><button onclick="crsClear()">Ta bort banan</button></div>
+  <input type="file" id="crsImg" accept="image/*" capture="environment" style="display:none" onchange="crsPhoto(this.files[0]);this.value=''">
+  <input type="file" id="crsFile" accept=".gpx,.kml,.csv,.txt" style="display:none" onchange="crsImportFile(this.files[0]);this.value=''">
+  <p class="hint" id="crsHint">Fota plotterns rutt- eller waypointlista där positionerna syns – AI läser av namn och positioner (kräver API-nyckel under Fråga → AI-inställningar och internet). Syns inte positionerna: banan läggs in med namnen och du trycker ut märkena i kartan. Fil: GPX (export från plottern), KML eller CSV med namn, lat, lon. Märket räknas som rundat när båten varit inom 60 m och avståndet ökar igen. Kontrollera alltid märkena mot sjökortet.</p></div>
  <div class="card" id="rivMapCard" style="display:none"><h3>Markerade båtar <small>jämfört med oss</small></h3><div class="rivbox"></div></div>
  <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
   <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivToggle(AIS.sel)">Markera för jämförelse</button><button id="aisFol" onclick="folToggle(AIS.sel)">Följ</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
@@ -709,7 +716,7 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
  let lp=null;for(let i=T.length-1;i>=0;i--){const t=T[i],q=P(t[0],t[1]);if(q[0]<-40||q[1]<-40||q[0]>W+40||q[1]>H2+40)continue;if(lp&&Math.hypot(q[0]-lp[0],q[1]-lp[1])<55)continue;lp=q;
   if(t[2]!=null)arrow(0,c,q,(t[2]+180)%360,14+Math.min(t[3]||0,30)*1.2,twsCol(t[3]),2.5);
   if(t[4]!=null&&t[5]>0.1)arrow(0,c,q,t[4],8+Math.min(t[5],4)*14,'#c05cff',2)}
- rtDraw(c,P);aisDraw(c,P);
+ rtDraw(c,P);crsDraw(c,P);aisDraw(c,P);
  // båten
  if(p){const q=P(p[0],p[1]);
   if(L.tw&&L.tw.dS!==undefined){const a=L.tw.dS*D2R,len=40+Math.min(L.tw.sS||0,30)*2,st=[q[0]+Math.sin(a)*len,q[1]-Math.cos(a)*len];arrow(0,c,st,(L.tw.dS+180)%360,len-10,twsCol(L.tw.sS),5);
@@ -719,7 +726,7 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
   c.beginPath();c.moveTo(0,-14);c.lineTo(7,9);c.lineTo(0,5);c.lineTo(-7,9);c.closePath();c.fill();c.stroke();c.restore()}}
 (function(){const b=$('mapBox');let d=null,moved=0;b.addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;d={x:e.clientX,y:e.clientY};moved=0;b.setPointerCapture(e.pointerId)});
  b.addEventListener('pointermove',e=>{if(!d||!MAP.c)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved<6)return;const z=MAP.z,q=ll2px(MAP.c[0],MAP.c[1],z);MAP.c=px2ll(q[0]-dx,q[1]-dy,z);d={x:e.clientX,y:e.clientY};MAP.follow=false;drawMap()});
- b.addEventListener('pointerup',e=>{if(d&&moved<6){const r=b.getBoundingClientRect();if(RT.pick)rtSetDest(e.clientX-r.left,e.clientY-r.top);else aisPick(e.clientX-r.left,e.clientY-r.top)}else fcGridSoon();d=null});b.addEventListener('wheel',e=>{e.preventDefault();mapZoom(e.deltaY<0?1:-1)},{passive:false})})();
+ b.addEventListener('pointerup',e=>{if(d&&moved<6){const r=b.getBoundingClientRect();if(RT.pick)rtSetDest(e.clientX-r.left,e.clientY-r.top);else if(CRS.pick!==null)crsAddAt(e.clientX-r.left,e.clientY-r.top);else aisPick(e.clientX-r.left,e.clientY-r.top)}else fcGridSoon();d=null});b.addEventListener('wheel',e=>{e.preventDefault();mapZoom(e.deltaY<0?1:-1)},{passive:false})})();
 
 // ---- AIS ----
 const AIS={list:[],sel:null,t:0};
@@ -1055,7 +1062,7 @@ if(!DEMO){setTimeout(trkPoll,2000);setInterval(trkPoll,10000)}
 theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
 
 // ================= Följd båt (prestanda till plottern som luftfuktighet) =================
-let FOL=null;try{FOL=JSON.parse(localStorage.getItem('follow')||'null')}catch(e){}
+var FOL=null;try{FOL=JSON.parse(localStorage.getItem('follow')||'null')}catch(e){}
 function folSave(){try{localStorage.setItem('follow',JSON.stringify(FOL))}catch(e){}shPut('follow',FOL)}
 function folToggle(m){if(m==null)return;const t=AIS.list.find(x=>x.m===m);
  if(FOL&&FOL.m===m){FOL=null;toast('Följer ingen båt')}else{FOL={m,name:t&&t.n||('MMSI '+m)};if(!RIVS[m])rivToggle(m);toast('Följer '+FOL.name+' – vår VMG i % av dess visas här och kan skickas till plottern')}
@@ -1077,7 +1084,7 @@ function orcGrid(o,name){const v=o.tws.map((w,i)=>{const pts=[[o.beatA[i],o.beat
   return TP_A.map(a=>{if(a<o.beatA[i]-8)return 0;if(a<o.beatA[i]){return pts[0][1]*(a-(o.beatA[i]-8))/8}
    for(let k=0;k<pts.length-1;k++)if(a>=pts[k][0]&&a<=pts[k+1][0]){const t=(a-pts[k][0])/(pts[k+1][0]-pts[k][0]);return pts[k][1]+(pts[k+1][1]-pts[k][1])*t}return pts[pts.length-1][1]})});
  return{name,src:'orc',tws:o.tws.slice(),twa:TP_A.slice(),v}}
-let TP=null;try{TP=JSON.parse(localStorage.getItem('tpol')||'null')}catch(e){}
+var TP=null;try{TP=JSON.parse(localStorage.getItem('tpol')||'null')}catch(e){}
 function tpV(tws,twa){if(!TP)return 0;const a=Math.abs(twa),T=TP.tws,A=TP.twa;
  const ix=(X,x)=>{if(x<=X[0])return[0,0,0];for(let i=0;i<X.length-1;i++)if(x<=X[i+1])return[i,i+1,(x-X[i])/(X[i+1]-X[i])];return[X.length-1,X.length-1,0]};
  const[i0,i1,wi]=ix(T,tws),[j0,j1,wj]=ix(A,a),q=(i,j)=>TP.v[i]&&TP.v[i][j]||0;
@@ -1120,7 +1127,7 @@ setInterval(tpTick,1000);setTimeout(tpUi,50);
 
 // ================= AIS-båtarnas polar =================
 const AP_TWS=[4,6,8,10,12,14,16,20,25];
-let APS={d:{},last:{}};try{APS.d=JSON.parse(localStorage.getItem('aisPol')||'{}')}catch(e){}
+var APS={d:{},last:{}};try{APS.d=JSON.parse(localStorage.getItem('aisPol')||'{}')}catch(e){}
 function apBinW(w){let b=AP_TWS[0];for(const x of AP_TWS)if(Math.abs(x-w)<Math.abs(b-w))b=x;return b}
 function apTick(){const twd=g(L,'tw','dS'),tws=g(L,'tw','sS');if(twd==null||!(tws>2)||!AIS||!AIS.list)return;const now=Date.now();let ch=false;
  for(const t of AIS.list){if(t.sim||t.s==null||t.c==null||t.a>30||t.s<0.8)continue;
@@ -1169,5 +1176,86 @@ function rpShow(){const r=L.replay,bar=$('rpBar');if(!r||!r.on){bar.style.displa
  $('rpNx').style.display=r.hl&&!r.scan?'':'none';
  if(document.activeElement!==$('rpSpd'))$('rpSpd').value=String(r.speed>=20?20:r.speed>=10?10:r.speed>=5?5:r.speed>=2?2:1);$('rpOut').checked=!!r.out;$('rpRep').checked=!!r.rep;$('rpPz').textContent=r.pause?'Fortsätt':'Paus'}
 setInterval(rpShow,1000);
+
+// ================= Bana: märken från foto av plottern (AI), fil eller kartan =================
+var crsRteName="";var CRS={name:'',marks:[],act:0,pick:null,near:false,minD:1e9};
+try{const o=JSON.parse(localStorage.getItem('course')||'null');if(o&&Array.isArray(o.marks))Object.assign(CRS,{name:o.name||'',marks:o.marks,act:o.act||0})}catch(e){}
+function crsSave(share=true){const o={name:CRS.name,marks:CRS.marks,act:CRS.act};try{localStorage.setItem('course',JSON.stringify(o))}catch(e){}if(share)shPut('course',o);crsUi();if(tab==='map')drawMap()}
+SHX.course={apply(d){if(!d||!Array.isArray(d.marks))d={name:'',marks:[],act:0};if(JSON.stringify({name:d.name,marks:d.marks,act:d.act})===JSON.stringify({name:CRS.name,marks:CRS.marks,act:CRS.act}))return;
+ Object.assign(CRS,{name:d.name||'',marks:d.marks,act:d.act||0});crsSave(false)},push(){if(CRS.marks.length)shPut('course',{name:CRS.name,marks:CRS.marks,act:CRS.act})}};
+const hasPos=m=>m&&typeof m.la==='number'&&typeof m.lo==='number'&&isFinite(m.la)&&isFinite(m.lo);
+function llTxt(la,lo){const g=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a);return d+'°'+((a-d)*60).toFixed(3)+"'"+(v>=0?p:n)};return g(la,'N','S')+' '+g(lo,'E','W')}
+// läser 57.6876, 57 41.256, 57°41,256'N, 57°41'15"N
+function parseCoord(t){if(t==null)return NaN;if(typeof t==='number')return t;t=String(t).trim().replace(/,/g,'.');const neg=/[SWsw]/.test(t)||/^-/.test(t);
+ const n=(t.match(/\d+(\.\d+)?/g)||[]).map(Number);if(!n.length)return NaN;let v=n[0]+(n[1]||0)/60+(n[2]||0)/3600;if(n.length===1)v=n[0];return neg?-v:v}
+function crsSet(name,marks){CRS.name=name||'Bana';CRS.marks=marks.map((m,i)=>({n:String(m.n||('Märke '+(i+1))).slice(0,24),la:hasPos(m)?+m.la.toFixed(6):null,lo:hasPos(m)?+m.lo.toFixed(6):null,s:m.s||''}));CRS.act=0;CRS.near=false;CRS.minD=1e9;
+ const miss=CRS.marks.filter(m=>!hasPos(m)).length;crsSave();
+ if(L.pos){const far=CRS.marks.filter(m=>hasPos(m)&&nmBetween(L.pos,[m.la,m.lo])>150).length;if(far)alert(far+' märken ligger mer än 150 nm härifrån – kontrollera positionerna.')}
+ if(miss){toast(miss+' märken saknar position – tryck Placera och sedan i kartan');}
+ document.querySelector('nav button[data-t="map"]')?.click()}
+function crsUi(){const n=CRS.marks.length;$('crsInfo').textContent=n?(CRS.name||'Bana')+' · '+n+' märken':'ingen bana';
+ $('crsList').innerHTML=n?'<div class="scroll"><table><tbody>'+CRS.marks.map((m,i)=>`<tr style="${i===CRS.act?'background:rgba(240,179,90,.15)':''}"><td>${i+1}</td><td style="text-align:left"><b>${esc(m.n)}</b>${m.s?' · runda '+(m.s==='B'?'babord':'styrbord'):''}<br><span class="hint">${hasPos(m)?llTxt(m.la,m.lo):'ingen position'}</span></td>
+  <td style="white-space:nowrap">${hasPos(m)?'':`<button class="pri" onclick="crsPick(${i})">Placera</button> `}<button onclick="crsAct(${i})" title="Gör till nästa märke">▶</button> <button onclick="crsEdit(${i})" title="Byt namn och rundningssida">✎</button> <button onclick="crsMove(${i},-1)">↑</button> <button onclick="crsMove(${i},1)">↓</button> <button onclick="crsDel(${i})">✕</button></td></tr>`).join('')+'</tbody></table></div>':'';
+ crsTick()}
+function crsAct(i){CRS.act=i;CRS.near=false;CRS.minD=1e9;crsSave()}
+function crsEdit(i){const m=CRS.marks[i];const n=prompt('Namn på märket',m.n);if(n==null)return;m.n=n.slice(0,24)||m.n;const sd=prompt('Rundas om: B = babord, S = styrbord, tomt = ingen',m.s||'');if(sd!=null)m.s=/^b/i.test(sd)?'B':/^s/i.test(sd)?'S':'';crsSave()}
+function crsMove(i,d){const j=i+d;if(j<0||j>=CRS.marks.length)return;const a=CRS.marks;[a[i],a[j]]=[a[j],a[i]];if(CRS.act===i)CRS.act=j;else if(CRS.act===j)CRS.act=i;crsSave()}
+function crsDel(i){if(!confirm('Ta bort '+CRS.marks[i].n+'?'))return;CRS.marks.splice(i,1);if(CRS.act>=CRS.marks.length)CRS.act=Math.max(0,CRS.marks.length-1);crsSave()}
+function crsClear(){if(CRS.marks.length&&!confirm('Ta bort hela banan för alla skärmar?'))return;CRS.marks=[];CRS.name='';CRS.act=0;crsSave()}
+function crsPick(i){if(tab!=='map')document.querySelector('nav button[data-t="map"]').click();CRS.pick=i;$('crsPickB').style.outline='2px solid var(--warn)';toast(i>=0?'Tryck i kartan där '+CRS.marks[i].n+' ligger':'Tryck i kartan där märket ligger')}
+function crsAddAt(x,y){const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ll=px2ll(cx-box.clientWidth/2+x,cy-box.clientHeight/2+y,z);
+ if(CRS.pick>=0&&CRS.marks[CRS.pick]){CRS.marks[CRS.pick].la=+ll[0].toFixed(6);CRS.marks[CRS.pick].lo=+ll[1].toFixed(6);const nx=CRS.marks.findIndex(m=>!hasPos(m));CRS.pick=null;$('crsPickB').style.outline='';crsSave();if(nx>=0)setTimeout(()=>crsPick(nx),300);return}
+ const n=prompt('Namn på märket','Märke '+(CRS.marks.length+1));CRS.pick=null;$('crsPickB').style.outline='';if(n==null)return;
+ CRS.marks.push({n:n.slice(0,24),la:+ll[0].toFixed(6),lo:+ll[1].toFixed(6),s:''});if(!CRS.name)CRS.name='Bana';crsSave()}
+function crsDraw(c,P){const ms=CRS.marks;if(!ms.length)return;c.save();
+ const pts=ms.map(m=>hasPos(m)?P(m.la,m.lo):null);
+ c.lineWidth=2.5;c.strokeStyle='#F0B35A';c.setLineDash([8,6]);c.beginPath();let f0=true;pts.forEach(q=>{if(!q)return;f0?c.moveTo(q[0],q[1]):c.lineTo(q[0],q[1]);f0=false});c.stroke();c.setLineDash([]);
+ const a=ms[CRS.act];if(a&&hasPos(a)&&L.pos){const b=P(L.pos[0],L.pos[1]),q=P(a.la,a.lo);c.strokeStyle='rgba(240,179,90,.8)';c.lineWidth=2;c.beginPath();c.moveTo(b[0],b[1]);c.lineTo(q[0],q[1]);c.stroke()}
+ pts.forEach((q,i)=>{if(!q)return;const act=i===CRS.act;c.fillStyle=act?'#F0B35A':'#7a5a1e';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(q[0],q[1],act?11:8,0,7);c.fill();c.stroke();
+  if(act){c.strokeStyle='#F0B35A';c.beginPath();c.arc(q[0],q[1],17,0,7);c.stroke()}
+  c.fillStyle='#000';c.font='bold 11px system-ui';c.textAlign='center';c.fillText(String(i+1),q[0],q[1]+4);c.textAlign='left';
+  c.fillStyle='#fff';c.font='bold 12px system-ui';c.fillText(ms[i].n+(ms[i].s?' ('+ms[i].s+')':''),q[0]+14,q[1]-8)});
+ c.restore()}
+// bästa fart mot ett mål i given vindvinkel: kryssa/länsa om det lönar sig
+function bestToward(tws,twa){let best=0;for(let a=30;a<=180;a+=2){const v=polV(tws,a)*Math.cos((a-Math.abs(twa))*D2R);if(v>best)best=v}return best}
+function crsTick(){const a=CRS.marks[CRS.act];if(!a||!hasPos(a)||!L.pos){$('crsKv').style.display='none';return}$('crsKv').style.display='';
+ const d=nmBetween(L.pos,[a.la,a.lo]),b=brg(L.pos,[a.la,a.lo]);$('crsNext').textContent=(CRS.act+1)+'. '+a.n;$('crsDist').textContent=f(d,2);$('crsBrg').textContent=deg(b);
+ const twd=g(L,'tw','dS'),tws=g(L,'tw','sS');let twa=null;if(twd!=null){twa=((b-twd+540)%360)-180;$('crsTwa').textContent=Math.round(Math.abs(twa))+'° '+(twa<0?'B':'S')}else $('crsTwa').textContent='–';
+ const v=twa!=null&&tws>0?bestToward(tws,twa):0;$('crsEta').textContent=v>0.3?Math.round(d/v*60)+' min':'–';
+ let tot=d;for(let i=CRS.act;i<CRS.marks.length-1;i++){const p=CRS.marks[i],q=CRS.marks[i+1];if(hasPos(p)&&hasPos(q))tot+=nmBetween([p.la,p.lo],[q.la,q.lo])}$('crsTot').textContent=f(tot,2);
+ // rundat: varit inom 60 m och avståndet ökar igen
+ const m=d*1852;if(m<60){CRS.near=true}if(CRS.near){CRS.minD=Math.min(CRS.minD,m);if(m>CRS.minD+15){toast('Rundat '+a.n);beep&&beep();CRS.near=false;CRS.minD=1e9;if(CRS.act<CRS.marks.length-1){CRS.act++;crsSave()}else toast('Banan klar!')}}}
+setInterval(crsTick,2000);setTimeout(crsUi,60);
+function crsToRoute(){const a=CRS.marks[CRS.act];if(!a||!hasPos(a))return toast('Inget nästa märke med position');RT.dest=[a.la,a.lo];try{localStorage.setItem('rtDest',JSON.stringify(RT.dest))}catch(e){}shPut('route',{dest:RT.dest});rtRun();toast('Rutt till '+a.n)}
+// ---- fil: GPX, KML eller CSV ----
+function crsParseText(txt,fname){const t=txt.trim();crsRteName='';
+ if(/<gpx|<kml/i.test(t)){const x=new DOMParser().parseFromString(t,'application/xml');const nm=e=>{const n=e.getElementsByTagName('name')[0];return n?n.textContent.trim():''};
+  if(/<kml/i.test(t)){return[...x.getElementsByTagName('Placemark')].map(pm=>{const c=(pm.getElementsByTagName('coordinates')[0]||{}).textContent||'';const v=c.trim().split(/\s+/)[0].split(',');return{n:nm(pm),la:+v[1],lo:+v[0]}}).filter(hasPos)}
+  let pts=[...x.getElementsByTagName('rtept')];if(!pts.length)pts=[...x.getElementsByTagName('wpt')];const rt=x.getElementsByTagName('rte')[0];crsRteName=rt?nm(rt):'';
+  return pts.map(e=>({n:nm(e),la:+e.getAttribute('lat'),lo:+e.getAttribute('lon')})).filter(hasPos)}
+ return t.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!/^#/.test(l)).map(l=>{const c=(/[;\t]/.test(l)?l.split(/[;\t]/):l.split(',')).map(x=>x.trim());
+   if(c.length>=3)return{n:c[0],la:parseCoord(c[1]),lo:parseCoord(c[2])};if(c.length===2)return{n:'',la:parseCoord(c[0]),lo:parseCoord(c[1])};return null}).filter(m=>m&&hasPos(m))}
+function crsImportFile(file){if(!file)return;const r=new FileReader();r.onload=()=>{let ms=[];try{ms=crsParseText(String(r.result),file.name)}catch(e){}
+ if(!ms.length)return alert('Hittade inga märken i filen. GPX (rutt eller waypoints), KML eller CSV med namn;lat;lon fungerar.');
+ if(confirm('Lägga in '+ms.length+' märken från '+file.name+' som bana?'))crsSet(crsRteName||file.name.replace(/\.[^.]+$/,''),ms)};r.readAsText(file)}
+// ---- foto av plottern: AI läser av rutten ----
+async function crsPhoto(file){if(!file)return;let key='';try{key=localStorage.getItem('aiKey')||''}catch(e){}
+ if(!key){alert('Lägg in en API-nyckel under Fråga → AI-inställningar först. Utan nyckel: lägg till märkena i kartan eller läs in en fil.');return}
+ $('crsInfo').textContent='läser av bilden…';
+ try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)});
+  const k=Math.min(1,1568/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  const b64=cv.toDataURL('image/jpeg',0.88).split(',')[1];
+  const here=L.pos?` Båten ligger nu vid ${L.pos[0].toFixed(3)}, ${L.pos[1].toFixed(3)} – banan ligger troligen i närheten.`:'';
+  const prompt='Bilden är ett foto av en sjökortsplotter (t.ex. Raymarine Axiom, B&G, Garmin) som visar en rutt, en waypointlista eller ett sjökort med en rutt. Läs av alla waypoints/märken i ruttens ordning med namn och position. Omvandla grader och minuter till decimalgrader (S och W negativa). Gissa aldrig en position: om positionen för ett märke inte syns i bilden, sätt lat och lon till null. Svara ENDAST med JSON utan annan text: {"name":"ruttens namn eller tomt","marks":[{"n":"namn","lat":57.123456,"lon":11.123456}],"note":"kort anmärkning om något var svårläst"}.'+here;
+  const r=await netFetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+   body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:2000,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:prompt}]}]})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw(r.status===401?'fel API-nyckel':(j.error&&j.error.message)||('fel '+r.status));
+  const txt=(j.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');const js=txt.slice(txt.indexOf('{'),txt.lastIndexOf('}')+1);const o=JSON.parse(js);
+  const ms=(o.marks||[]).map(m=>({n:m.n,la:m.lat==null?null:parseCoord(m.lat),lo:m.lon==null?null:parseCoord(m.lon)}));
+  if(!ms.length)throw'hittade inga märken i bilden';
+  const withPos=ms.filter(hasPos).length;
+  const sum=ms.map((m,i)=>(i+1)+'. '+(m.n||'?')+'  '+(hasPos(m)?llTxt(m.la,m.lo):'ingen position')).join('\n');
+  if(confirm('AI läste av '+ms.length+' märken ('+withPos+' med position):\n\n'+sum+(o.note?'\n\nAnmärkning: '+o.note:'')+'\n\nKontrollera mot plottern. Lägga in som bana?'))crsSet(o.name||'Bana',ms);else crsUi()}
+ catch(e){crsUi();alert('Kunde inte läsa av bilden: '+e)}}
 </script></body></html>
 )rawliteral";
