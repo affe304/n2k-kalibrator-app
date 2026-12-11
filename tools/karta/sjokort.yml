@@ -1,0 +1,149 @@
+# Offline-karta för kalibratorns app: land, vatten, sjömärken, namn och bryggor från OpenStreetMap
+# (sjömärkena är OpenSeaMaps taggar i samma data). Byggs i GitHub (.github/workflows/karta.yml).
+schema_name: SH sjokort
+schema_description: Vatten, sjomarken och namn for Spruce Hill Calibrator
+attribution: <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap-bidragsgivare</a>, OpenSeaMap
+args:
+  area:
+    description: Geofabrik-område
+    default: sweden
+sources:
+  osm:
+    type: osm
+    url: '${ "geofabrik:" + args.area }'
+  water_polygons:
+    type: shapefile
+    url: https://osmdata.openstreetmap.de/download/water-polygons-split-4326.zip
+layers:
+  - id: water
+    features:
+      - source: water_polygons
+        geometry: polygon
+        min_zoom: 0
+      - source: osm
+        geometry: polygon
+        min_zoom: 9
+        include_when:
+          natural: water
+          waterway:
+            - riverbank
+            - dock
+          water: __any__
+  - id: shoal
+    features:
+      - source: osm
+        geometry: polygon
+        min_zoom: 11
+        include_when:
+          natural:
+            - shoal
+            - reef
+          seamark:type:
+            - rock
+            - obstruction
+        attributes:
+          - key: kind
+            value:
+              coalesce:
+                - tag_value: natural
+                - tag_value: seamark:type
+  - id: pier
+    features:
+      - source: osm
+        geometry: line
+        min_zoom: 12
+        include_when:
+          man_made:
+            - pier
+            - breakwater
+            - groyne
+      - source: osm
+        geometry: polygon
+        min_zoom: 12
+        include_when:
+          man_made:
+            - pier
+            - breakwater
+  - id: seamark
+    features:
+      - source: osm
+        geometry: point
+        min_zoom: 10
+        include_when:
+          seamark:type: __any__
+        attributes:
+          - key: t
+            tag_value: seamark:type
+          - key: name
+            value:
+              coalesce:
+                - tag_value: seamark:name
+                - tag_value: name
+          - key: cat
+            value:
+              coalesce:
+                - tag_value: seamark:buoy_lateral:category
+                - tag_value: seamark:beacon_lateral:category
+                - tag_value: seamark:buoy_cardinal:category
+                - tag_value: seamark:beacon_cardinal:category
+          - key: col
+            value:
+              coalesce:
+                - tag_value: seamark:buoy_lateral:colour
+                - tag_value: seamark:beacon_lateral:colour
+                - tag_value: seamark:buoy_special_purpose:colour
+                - tag_value: seamark:buoy_safe_water:colour
+                - tag_value: seamark:light:colour
+          - key: lt
+            tag_value: seamark:light:character
+  - id: place
+    features:
+      - source: osm
+        geometry: point
+        min_zoom: 8
+        include_when:
+          place:
+            - city
+            - town
+            - village
+            - hamlet
+            - island
+            - islet
+            - locality
+            - suburb
+        attributes:
+          - key: name
+            tag_value: name
+          - key: p
+            tag_value: place
+      - source: osm
+        geometry: polygon_point_on_surface
+        min_zoom: 10
+        include_when:
+          place:
+            - island
+            - islet
+        attributes:
+          - key: name
+            tag_value: name
+          - key: p
+            tag_value: place
+  - id: harbour
+    features:
+      - source: osm
+        geometry: point
+        min_zoom: 11
+        include_when:
+          leisure: marina
+          harbour: __any__
+        attributes:
+          - key: name
+            tag_value: name
+      - source: osm
+        geometry: polygon_point_on_surface
+        min_zoom: 11
+        include_when:
+          leisure: marina
+        attributes:
+          - key: name
+            tag_value: name
