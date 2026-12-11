@@ -103,6 +103,22 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <div class="dev" id="dev"></div>
 </div>
 
+<div class="card"><h2>GPS-antennens plats</h2>
+ <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+ <svg id="gpsBoat" viewBox="0 0 80 160" width="70" height="140" aria-label="Båten ovanifrån med antennens plats">
+  <path d="M40 4 C62 40 66 90 60 156 L20 156 C14 90 18 40 40 4Z" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2"/>
+  <line x1="40" y1="4" x2="40" y2="156" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="3 4"/>
+  <circle cx="40" cy="4" r="3.5" fill="var(--cal,#5B93E6)"/><circle id="gpsDot" cx="40" cy="4" r="5" fill="var(--acc,#D95A96)"/>
+ </svg>
+ <div>
+ <label>Antennen sitter bakom fören (m)<input type="number" step="0.1" min="0" max="40" id="gpsAft" oninput="gpsDraw()"></label>
+ <label>Från mittlinjen (m, + styrbord, − babord)<input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()"></label>
+ <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()"></label>
+ </div></div>
+ <p class="hint">Kalibratorn flyttar GPS-positionen från antennen till fören med båtens kurs. Det gäller kartan, det gemensamma spåret, jämförelsen med AIS-båtar och rutten, så att avstånd mäts från fören. Lämna 0 och 0 för att använda antennens position som den är. Positionen som plottern får ändras inte.</p>
+ <p id="gpsNow" style="margin:6px 0 0;opacity:.8"></p>
+</div>
+
 <div class="card"><h2>Djup <label><input type="checkbox" id="enDepth">på</label></h2>
  <div class="live" id="l-depth"></div>
  <label>Sätt offset i N2K-meddelandet<input type="checkbox" id="depthSetOffset"></label>
@@ -157,7 +173,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const nums=['gpsAft','gpsStb','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
 const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
@@ -190,6 +206,7 @@ async function poll(){
   row('l-heel',[box('Krängning',L.heel.c,1,'°'),box('Källa',L.heel.s,0,''),box('Variation',L.var,1,'°')],L.heel.a);
   $('bandNowTxt').textContent=L.bands&&L.band!==undefined?'Gäller nu: '+BNAME[L.band].toLowerCase()+' vind':'';
   wifiShow(L.wifi);
+  gpsLive(L);
   $('stat').textContent=(L.sta?(L.wifi&&L.wifi.ssid?L.wifi.ssid+' ':'')+L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
  }catch(e){$('stat').textContent='ingen kontakt'}
 }
@@ -197,6 +214,7 @@ async function poll(){
 async function load(){
  const c=await (await fetch('/api/config')).json();
  nums.forEach(k=>$(k).value=c[k]);bools.forEach(k=>$(k).checked=c[k]);
+ gpsDraw();
  c.dev.forEach((v,i)=>$('dev'+i).value=v);
  c.aws.forEach((v,i)=>$('aws'+i).value=v);
  c.awaCorr.forEach((v,i)=>$('awc'+i).value=v);
@@ -246,6 +264,20 @@ async function saveApPass(){
  if(!confirm('Byta lösenord på N2K-Kalibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
  const r=await fetch('/api/appass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:p})}).then(r=>r.json()).catch(()=>null);
  alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
+}
+function gpsDraw(){
+ const len=Math.max(3,parseFloat($('gpsLen').value)||12),a=parseFloat($('gpsAft').value)||0,b=parseFloat($('gpsStb').value)||0;
+ try{localStorage.setItem('gpsLen',len)}catch(e){}
+ const y=4+Math.min(1,a/len)*152,x=40+Math.max(-1,Math.min(1,b/(len*0.17)))*22;
+ $('gpsDot').setAttribute('cx',x);$('gpsDot').setAttribute('cy',y);
+}
+try{const v=localStorage.getItem('gpsLen');if(v)$('gpsLen').value=v}catch(e){}
+function gpsLive(L){
+ const e=$('gpsNow');if(!e)return;
+ if(!L.pos){e.textContent='Ingen GPS-position just nu.';return}
+ if(L.posRef==='bow'&&L.posAnt){const dn=(L.pos[0]-L.posAnt[0])*111320,de=(L.pos[1]-L.posAnt[1])*111320*Math.cos(L.pos[0]*Math.PI/180);
+  e.textContent='Räknar om till fören: '+Math.hypot(dn,de).toFixed(1)+' m från antennen.'}
+ else e.textContent=(parseFloat($('gpsAft').value)||parseFloat($('gpsStb').value))?'Väntar på kurs (kompass, eller COG över 1 kn) – använder antennens position så länge.':'Använder antennens position.';
 }
 function sig(r){return r>=-60?'stark':r>=-70?'bra':r>=-80?'svag':'mycket svag'}
 function wifiShow(w){

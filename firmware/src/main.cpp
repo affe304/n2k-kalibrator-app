@@ -94,9 +94,9 @@ void loadCal() {
   if (n == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
   else if (n > 0 && n < sizeof(cal)) {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
-    // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna).
+    // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : (buf[0] == 6 ? offsetof(Cal, twsBands) : 0);
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
@@ -688,7 +688,7 @@ void handleGetConfig() {
   d["varMode"] = cal.varMode; d["varManual"] = cal.varManual;
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
-  d["twsBands"] = cal.twsBands;
+  d["twsBands"] = cal.twsBands; d["gpsAft"] = cal.gpsAft; d["gpsStb"] = cal.gpsStb;
   JsonArray bt = d["bandTws"].to<JsonArray>(); for (float v : cal.bandTws) bt.add(v);
   JsonArray bc = d["awaCorrB"].to<JsonArray>(); for (auto &r : cal.awaCorrB) { JsonArray x = bc.add<JsonArray>(); for (float v : r) x.add(v); }
   JsonArray bw = d["awsB"].to<JsonArray>(); for (auto &r : cal.awsB) { JsonArray x = bw.add<JsonArray>(); for (float v : r) x.add(v); }
@@ -733,6 +733,7 @@ void handlePostConfig() {
   readArr2(d, "awaCorrB", c.awaCorrB, -15, 15);
   readArr2(d, "awsB", c.awsB, 0.6, 1.4);
   c.twsBands = d["twsBands"] | c.twsBands;
+  c.gpsAft = clampd(d["gpsAft"] | c.gpsAft, 0, 40); c.gpsStb = clampd(d["gpsStb"] | c.gpsStb, -10, 10);
   if (c.twsBands && !cal.twsBands && bandsUntouched(c)) bandsFromSingle(c);   // slås på första gången: börja från de vanliga tabellerna
   cal = c; saveCal();
   web.send(200, "application/json", "{\"ok\":true}");
@@ -920,7 +921,8 @@ static void trackTick(uint32_t now) {
   }
   static uint32_t last = 0; if (now - last < 10000) return; last = now;
   if (!trk || isnan(live.lat) || !live.posT || now - live.posT > 10000) { curE = curN = 0; curK = 0; return; }
-  TrkPt &p = trk[trkHead]; p.la = live.lat; p.lo = live.lon; p.t = now;
+  double bla, blo; bowPos(cal, live, now, bla, blo);
+  TrkPt &p = trk[trkHead]; p.la = bla; p.lo = blo; p.t = now;
   double d = A.twdS(), sp = A.twsS;
   p.twd = (isnan(d) || isnan(sp)) ? -1 : (int16_t)lround(fmod(d + 360, 360)); p.tws10 = isnan(sp) ? -1 : (int16_t)lround(sp * 10);
   if (curK) { double e = curE / curK, n = curN / curK; p.drift100 = (int16_t)lround(sqrt(e * e + n * n) * 100); p.set = (int16_t)lround(fmod(r2d(atan2(e, n)) + 360, 360)); }

@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 7                // 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 8                // 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -63,6 +63,9 @@ struct Cal {
   float bandTws[NB] = {6, 11, 17};                  // mittpunkt för varje vindstyrka, kn
   float awaCorrB[NB][7] = {};                        // som awaCorr, per vindstyrka
   float awsB[NB][7] = {{1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1}};   // som aws, per vindstyrka
+  // --- version 8: GPS-antennens plats i båten. Positionen räknas om till fören (0/0 = ingen omräkning) ---
+  float gpsAft = 0;                                 // m från fören bakåt till antennen
+  float gpsStb = 0;                                 // m från mittlinjen till antennen, + = styrbord, − = babord
 };
 
 inline double interp7(const float *t, double a) {
@@ -149,6 +152,22 @@ inline double variation(const Cal &c, const Live &L, uint32_t now) {
   if (c.varMode == 1) return c.varManual;
   if (L.varT && now - L.varT < 600000 && !isnan(L.varBus)) return L.varBus;
   return NAN;
+}
+
+// Fören: GPS-positionen flyttad från antennen till fören med båtens kurs (rättvisande).
+// Kurs från kompassen + variation, annars COG när båten rör sig. Utan kurs: antennens position.
+inline bool bowPos(const Cal &c, const Live &L, uint32_t now, double &lat, double &lon) {
+  lat = L.lat; lon = L.lon;
+  if (isnan(lat) || (c.gpsAft == 0 && c.gpsStb == 0)) return false;
+  double h = NAN, var = variation(c, L, now);
+  if (L.hdg.fresh(now, 3000)) h = L.hdg.cal + (isnan(var) ? 0 : var);
+  else if (L.cog.fresh(now, 3000) && L.sog.fresh(now, 3000) && L.sog.cal > 1) h = L.cog.cal;
+  if (isnan(h)) return false;
+  double hr = d2r(h);
+  double e = c.gpsAft * sin(hr) - c.gpsStb * cos(hr);   // framåt gpsAft, åt babord gpsStb
+  double n = c.gpsAft * cos(hr) + c.gpsStb * sin(hr);
+  lat += n / 111320.0; lon += e / (111320.0 * cos(d2r(lat)));
+  return true;
 }
 
 // Sann vind ur skenbar vind (signerad, grader) och fart genom vatten
@@ -479,7 +498,12 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
   if (A.pend) o["man"] = (now - A.pendT) / 1000;
   o["swing"] = A.swingOn;
   o["tx"] = L.tx; o["pass"] = L.pass;
-  if (L.posT && now - L.posT < 5000 && !isnan(L.lat)) { JsonArray p = o["pos"].to<JsonArray>(); p.add(round(L.lat * 1e6) / 1e6); p.add(round(L.lon * 1e6) / 1e6); }
+  if (L.posT && now - L.posT < 5000 && !isnan(L.lat)) {
+    double la, lo; bool bow = bowPos(c, L, now, la, lo);
+    JsonArray p = o["pos"].to<JsonArray>(); p.add(round(la * 1e6) / 1e6); p.add(round(lo * 1e6) / 1e6);
+    if (bow) { JsonArray a = o["posAnt"].to<JsonArray>(); a.add(round(L.lat * 1e6) / 1e6); a.add(round(L.lon * 1e6) / 1e6); }
+    o["posRef"] = bow ? "bow" : "ant";
+  }
 }
 
 // Kryss/slör/läns, förslag på AWS-faktor och TWA-korrektion för en uppsättning statistik
