@@ -1,0 +1,44 @@
+name: Bygg offline-karta
+on:
+  workflow_dispatch:
+    inputs:
+      bounds:
+        description: Område (väst,syd,öst,nord)
+        default: '10.9,56.75,12.65,59.15'
+      name:
+        description: Filnamn
+        default: vastkusten
+permissions:
+  contents: write
+jobs:
+  karta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Planetiler
+        run: curl -sSL -o planetiler.jar https://github.com/onthegomap/planetiler/releases/latest/download/planetiler.jar && java -jar planetiler.jar --help 2>&1 | grep -iE "output|compress|bounds|zoom" | head -30
+      - name: Bygg kartrutor
+        env:
+          BOUNDS: ${{ github.event.inputs.bounds || '10.9,56.75,12.65,59.15' }}
+          NAME: ${{ github.event.inputs.name || 'vastkusten' }}
+        run: |
+          mkdir -p data out
+          java -Xmx10g -jar planetiler.jar generate-custom --schema=tools/karta/sjokort.yml --download --bounds="$BOUNDS" \
+            --minzoom=6 --maxzoom=14 --tile_compression=none --output="out/karta?format=files" --force 2>&1 | tail -80; test ${PIPESTATUS[0]} -eq 0
+          echo "{\"name\":\"$NAME\",\"bounds\":[${BOUNDS}],\"minzoom\":6,\"maxzoom\":14,\"built\":\"$(date -u +%F)\"}" > out/karta/karta.json
+          find out/karta -type f | wc -l; du -sh out/karta
+          (cd out && zip -qr ../karta-$NAME.zip karta)
+          ls -la karta-$NAME.zip
+      - name: Publicera
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: karta-${{ github.event.inputs.name || 'vastkusten' }}
+          name: Offline-karta ${{ github.event.inputs.name || 'vastkusten' }}
+          body: Offline-karta för kalibratorns app. Packa upp på kalibratorns SD-kort så att mappen karta ligger direkt på kortet. Kartdata © OpenStreetMap-bidragsgivare (ODbL), sjömärken från OpenSeaMap. Inte ett godkänt sjökort.
+          files: karta-*.zip
+          make_latest: false

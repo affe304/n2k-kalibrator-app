@@ -951,6 +951,25 @@ void handleSdSet() {
   if (d["on"].is<bool>()) SdLog::setOn(d["on"]);
   handleSdList();
 }
+// ---------- Offline-karta på SD-kortet: /karta/{z}/{x}/{y}.pbf (vektorrutor, se tools/karta) ----------
+void handleTile() {
+  int z = web.arg("z").toInt(), x = web.arg("x").toInt(), y = web.arg("y").toInt();
+  if (!SdLog::ok || z < 0 || z > 20 || x < 0 || y < 0) { web.send(404, "text/plain", ""); return; }
+  char p[48]; snprintf(p, sizeof(p), "/karta/%d/%d/%d.pbf", z, x, y);
+  File f = SD.open(p, FILE_READ);
+  web.sendHeader("Cache-Control", "max-age=86400");
+  web.sendHeader("Access-Control-Allow-Origin", "*");
+  if (!f) { web.send(204, "application/x-protobuf", ""); return; }   // ingen ruta här: tomt (bara hav eller utanför kartan)
+  web.streamFile(f, "application/x-protobuf"); f.close();
+}
+void handleKarta() {
+  web.sendHeader("Cache-Control", "no-store");
+  File f = SdLog::ok ? SD.open("/karta/karta.json", FILE_READ) : File();
+  if (!f) { web.send(200, "application/json", "{\"ok\":false}"); return; }
+  String s = f.readString(); f.close();
+  web.send(200, "application/json", String("{\"ok\":true,\"meta\":") + s + "}");
+}
+
 void handleSdFile() {
   String n = web.arg("n"); if (!SdLog::ok || !safeName(n)) { web.send(404, "text/plain", "Finns inte"); return; }
   if (n == SdLog::cur) { SdLog::flushBuf(); if (SdLog::f) SdLog::f.flush(); }
@@ -1198,6 +1217,8 @@ void setup() {
   web.on("/api/sd", HTTP_GET, handleSdList);
   web.on("/api/sd", HTTP_POST, handleSdSet);
   web.on("/api/replay", HTTP_POST, handleReplay);
+  web.on("/api/tile", HTTP_GET, handleTile);
+  web.on("/api/karta", HTTP_GET, handleKarta);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
   web.on("/api/sddel", HTTP_POST, handleSdDel);
   web.on("/api/state", HTTP_GET, handleStateGet);

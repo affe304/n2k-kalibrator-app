@@ -270,7 +270,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <!-- KARTA -->
 <section class="tab" id="t-map">
  <div class="map" id="mapBox"><canvas id="cvMap"></canvas>
-  <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mRt" onclick="rtPick()" title="Välj mål för rutt" style="font-size:12px;font-weight:700">Rutt</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button><button id="mSim" onclick="simAisToggle()" title="Simulerat AIS-mål på/av" style="font-size:12px;font-weight:600">AIS</button></div>
+  <div class="mapbtn"><button onclick="mapZoom(1)">+</button><button onclick="mapZoom(-1)">−</button><button id="mOff" onclick="vtToggle()" title="Offline-karta från kalibratorns SD-kort" style="font-size:11px;font-weight:700;display:none">SD</button><button id="mRt" onclick="rtPick()" title="Välj mål för rutt" style="font-size:12px;font-weight:700">Rutt</button><button id="mFol" onclick="MAP.follow=true;drawMap()" title="Följ båten">⌖</button><button id="mSim" onclick="simAisToggle()" title="Simulerat AIS-mål på/av" style="font-size:12px;font-weight:600">AIS</button></div>
   <div class="attr">© OpenStreetMap-bidragsgivare · OpenSeaMap</div></div>
  <div class="card" id="rtCard"><h3>Rutt <small id="rtInfo">välj ett mål i kartan</small></h3>
   <div class="kv" id="rtKv" style="display:none"><div><b id="rtEta">–</b><span>beräknad ankomst</span></div><div><b id="rtTime">–</b><span>seglingstid</span></div><div><b id="rtDist">–</b><span>distans, nm</span></div><div><b id="rtMan">–</b><span>slag / gippar</span></div><div><b id="rtHdg">–</b><span>styr nu (sann kurs)</span></div><div><b id="rtTwa">–</b><span>TWA / fart enligt rutt</span></div></div>
@@ -676,6 +676,7 @@ if(NN)$('appBtn').style.display='';
 
 // ---- Karta med vind och ström ----
 const MAP={z:14,c:null,follow:true,track:[],img:{},lastPt:0};
+var VT={ok:false,meta:null,force:false,raw:{},img:{},maxz:14,minz:6};   // offline-kartan (se längre ner)
 try{MAP.track=JSON.parse(localStorage.getItem('trk')||'[]')}catch(e){}
 function mapSave(){try{localStorage.setItem('trk',JSON.stringify(MAP.track))}catch(e){}}
 const D2R=Math.PI/180;
@@ -708,7 +709,10 @@ function drawMap(){const cv=$('cvMap'),box=$('mapBox'),W=box.clientWidth,H2=box.
  const n=2**z,tx0=Math.floor(ox/256),ty0=Math.floor(oy/256),tx1=Math.floor((ox+W)/256),ty1=Math.floor((oy+H2)/256);
  c.strokeStyle='rgba(128,128,128,.25)';c.lineWidth=1;
  for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){if(ty<0||ty>=n)continue;const x=((tx%n)+n)%n,dx=tx*256-ox,dy=ty*256-oy;c.strokeRect(dx,dy,256,256);
-  for(const u of['https://tile.openstreetmap.org/'+z+'/'+x+'/'+ty+'.png','https://tiles.openseamap.org/seamark/'+z+'/'+x+'/'+ty+'.png']){const i=tileImg(u);if(i.complete&&!i.bad&&i.naturalWidth)c.drawImage(i,dx,dy,256,256)}}
+  const osm=VT.force?null:tileImg('https://tile.openstreetmap.org/'+z+'/'+x+'/'+ty+'.png'),osmOk=osm&&osm.complete&&!osm.bad&&osm.naturalWidth;
+  if(!osmOk&&VT.ok){const t=vtTile(z,x,ty);if(t)c.drawImage(t,dx,dy,256,256)}   // offline-kartan från kalibratorns SD-kort
+  if(osmOk)c.drawImage(osm,dx,dy,256,256);
+  if(!VT.force){const i=tileImg('https://tiles.openseamap.org/seamark/'+z+'/'+x+'/'+ty+'.png');if(osmOk&&i.complete&&!i.bad&&i.naturalWidth)c.drawImage(i,dx,dy,256,256)}}
  fcDraw(c,P);fcNowText();
  // spår
  const T=MAP.track;if(T.length>1){c.lineWidth=3;c.strokeStyle='rgba(20,20,20,.75)';c.beginPath();T.forEach((t,i)=>{const q=P(t[0],t[1]);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])});c.stroke()}
@@ -1257,5 +1261,75 @@ async function crsPhoto(file){if(!file)return;let key='';try{key=localStorage.ge
   const sum=ms.map((m,i)=>(i+1)+'. '+(m.n||'?')+'  '+(hasPos(m)?llTxt(m.la,m.lo):'ingen position')).join('\n');
   if(confirm('AI läste av '+ms.length+' märken ('+withPos+' med position):\n\n'+sum+(o.note?'\n\nAnmärkning: '+o.note:'')+'\n\nKontrollera mot plottern. Lägga in som bana?'))crsSet(o.name||'Bana',ms);else crsUi()}
  catch(e){crsUi();alert('Kunde inte läsa av bilden: '+e)}}
+
+// ================= Offline-karta: vektorrutor från kalibratorns SD-kort (OpenStreetMap + OpenSeaMap) =================
+// Ritas när onlinekartan inte går att hämta, eller alltid med knappen SD i kartan.
+try{VT.force=localStorage.getItem('vtForce')==='1'}catch(e){}
+async function vtInit(){if(DEMO)return;try{const j=await getJ('/api/karta');if(j&&j.ok){VT.ok=true;VT.meta=j.meta||{};VT.maxz=VT.meta.maxzoom||14;VT.minz=VT.meta.minzoom||6;$('mOff').style.display='';vtBtn()}}catch(e){}}
+function vtBtn(){$('mOff').style.outline=VT.force?'2px solid var(--cal)':'none'}
+function vtToggle(){VT.force=!VT.force;try{localStorage.setItem('vtForce',VT.force?'1':'0')}catch(e){}vtBtn();toast(VT.force?'Offline-kartan från SD-kortet':'Onlinekartan när den finns, annars SD-kortet');drawMap()}
+setTimeout(vtInit,1200);setInterval(()=>{if(!VT.ok)vtInit()},60000);
+// --- Mapbox Vector Tile-avkodare ---
+function mvt(buf){const b=new Uint8Array(buf);let p=0;
+ const vi=()=>{let r=0,s=1,c;do{c=b[p++];r+=(c&127)*s;s*=128}while(c&128);return r};
+ const skip=t=>{if(t===0)vi();else if(t===1)p+=8;else if(t===2){const l=vi();p+=l}else if(t===5)p+=4};
+ const str=(e)=>{const d=new TextDecoder().decode(b.subarray(p,e));p=e;return d};
+ const layers={};
+ while(p<b.length){const k=vi(),f=k>>3,t=k&7;if(f===3&&t===2){const e=vi()+p;const L={name:'',keys:[],vals:[],feats:[],ext:4096};
+   while(p<e){const k2=vi(),f2=k2>>3,t2=k2&7;
+    if(f2===1){const l=vi();L.name=str(p+l)}
+    else if(f2===3){const l=vi();L.keys.push(str(p+l))}
+    else if(f2===4){const ve=vi()+p;let v=null;while(p<ve){const k3=vi(),f3=k3>>3,t3=k3&7;
+      if(f3===1){const l=vi();v=str(p+l)}else if(f3===2){v=new DataView(b.buffer,b.byteOffset+p,4).getFloat32(0,true);p+=4}else if(f3===3){v=new DataView(b.buffer,b.byteOffset+p,8).getFloat64(0,true);p+=8}
+      else if(f3===4||f3===5){v=vi()}else if(f3===6){const z=vi();v=(z%2)?-(z+1)/2:z/2}else if(f3===7){v=!!vi()}else skip(t3)}L.vals.push(v)}
+    else if(f2===2){const fe=vi()+p;const F={tags:[],type:0,geom:[]};while(p<fe){const k3=vi(),f3=k3>>3,t3=k3&7;
+      if(f3===2){const pe=vi()+p;while(p<pe)F.tags.push(vi())}else if(f3===3)F.type=vi();else if(f3===4){const pe=vi()+p;while(p<pe)F.geom.push(vi())}else skip(t3)}L.feats.push(F)}
+    else if(f2===5)L.ext=vi();else skip(t2)}
+   layers[L.name]=L}else skip(t)}
+ return layers}
+function mvtGeom(F){const rings=[];let r=null,x=0,y=0,i=0;const g=F.geom,zz=n=>(n%2)?-(n+1)/2:n/2;
+ while(i<g.length){const ci=g[i++],cmd=ci&7,n=ci>>3;
+  if(cmd===1||cmd===2){for(let k=0;k<n;k++){x+=zz(g[i++]);y+=zz(g[i++]);if(cmd===1){r=[[x,y]];rings.push(r)}else r.push([x,y])}}
+  else if(cmd===7){if(r)r.closed=true}}
+ return rings}
+function mvtProps(L,F){const o={};for(let i=0;i<F.tags.length;i+=2)o[L.keys[F.tags[i]]]=L.vals[F.tags[i+1]];return o}
+function vtRaw(z,x,y){const k=z+'/'+x+'/'+y;let o=VT.raw[k];if(o)return o;o=VT.raw[k]={st:0};
+ fetch('/api/tile?z='+z+'&x='+x+'&y='+y).then(r=>r.status===204?null:r.ok?r.arrayBuffer():Promise.reject()).then(b=>{o.L=b?mvt(b):{};o.st=1;
+  for(const kk in VT.img)if(VT.img[kk].src===k)delete VT.img[kk];if(tab==='map')drawMap()}).catch(()=>{o.st=-1;setTimeout(()=>{delete VT.raw[k]},30000)});
+ const ks=Object.keys(VT.raw);if(ks.length>300)delete VT.raw[ks[0]];return o}
+// sjömärken (IALA A): babord röd, styrbord grön, kardinal svart/gul
+const SM_DIR={north:'N',south:'S',east:'Ö',west:'V'};
+function vtMark(c,x,y,o,z){const t=o.t||'',cat=String(o.cat||''),col=String(o.col||'');c.lineWidth=1.2;c.strokeStyle='#222';
+ const lat=/lateral/.test(t),card=/cardinal/.test(t),r=z>=14?6:4.5;
+ if(lat){const port=/port/.test(cat)||(!cat&&/red/.test(col)),stb=/starboard/.test(cat)||(!cat&&/green/.test(col));c.fillStyle=port?'#d33':stb?'#1a9a3a':'#c80';
+  c.beginPath();if(stb){c.moveTo(x,y-r*1.2);c.lineTo(x+r,y+r);c.lineTo(x-r,y+r)}else c.rect(x-r*0.8,y-r,r*1.6,r*2);c.closePath();c.fill();c.stroke()}
+ else if(card){c.fillStyle='#f2c200';c.beginPath();c.moveTo(x,y-r*1.3);c.lineTo(x+r,y);c.lineTo(x,y+r*1.3);c.lineTo(x-r,y);c.closePath();c.fill();c.stroke();
+  c.fillStyle='#111';c.font='bold 9px system-ui';c.textAlign='center';c.fillText(SM_DIR[cat]||'',x,y+3);c.textAlign='left'}
+ else if(/isolated_danger/.test(t)){c.fillStyle='#111';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.strokeStyle='#d33';c.lineWidth=2;c.stroke()}
+ else if(/safe_water/.test(t)){c.fillStyle='#fff';c.beginPath();c.arc(x,y,r,0,7);c.fill();c.strokeStyle='#d33';c.lineWidth=2;c.stroke()}
+ else if(/special_purpose/.test(t)){c.fillStyle='#f2c200';c.beginPath();c.arc(x,y,r*0.8,0,7);c.fill();c.stroke()}
+ else if(/^light/.test(t)){c.fillStyle='#c0249b';c.beginPath();c.moveTo(x,y);c.arc(x,y,r*1.6,-2.2,-1.0);c.closePath();c.fill();c.beginPath();c.arc(x,y,2.2,0,7);c.fillStyle='#111';c.fill()}
+ else if(/rock|wreck|obstruction/.test(t)){if(z<13)return false;c.strokeStyle='#123';c.lineWidth=1.5;c.beginPath();c.moveTo(x-r,y);c.lineTo(x+r,y);c.moveTo(x,y-r);c.lineTo(x,y+r);c.stroke();if(/wreck/.test(t)){c.beginPath();c.moveTo(x-r,y-r/2);c.lineTo(x+r,y+r/2);c.stroke()}}
+ else if(/harbour|marina/.test(t)){c.fillStyle='#c0249b';c.font='bold 12px system-ui';c.fillText('⚓',x-5,y+5)}
+ else return false;
+ if(o.name&&z>=13){c.font='10px system-ui';c.fillStyle='#123';c.fillText(String(o.name).slice(0,22),x+r+3,y+3)}
+ return true}
+// ritar ruta z/x/y (även överzoomad från maxz) till en 256 px bild
+function vtTile(z,x,y){if(z<VT.minz)return null;const k=z+'/'+x+'/'+y;let im=VT.img[k];if(im&&im.ok)return im.cv;
+ const dz=Math.max(0,z-VT.maxz),f=2**dz,pz=z-dz,px=Math.floor(x/f),py=Math.floor(y/f),R=vtRaw(pz,px,py);if(R.st!==1)return null;
+ const cv=document.createElement('canvas');cv.width=cv.height=256;const c=cv.getContext('2d');const L=R.L;
+ const ext=(L.water||L.seamark||L.place||{ext:4096}).ext||4096,sc=256*f/ext,ox=(x-px*f)*256,oy=(y-py*f)*256;
+ const T=(p)=>[p[0]*sc-ox,p[1]*sc-oy];
+ c.fillStyle='#efe9dc';c.fillRect(0,0,256,256);   // land
+ const poly=(lay,fill,stroke,lw)=>{const Ly=L[lay];if(!Ly)return;for(const F of Ly.feats){if(F.type!==3)continue;c.beginPath();for(const r of mvtGeom(F)){r.forEach((p,i)=>{const q=T(p);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])});c.closePath()}
+  if(fill){c.fillStyle=fill;c.fill('evenodd')}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||1;c.stroke()}}};
+ poly('water','#aad3df');poly('shoal',null,'#4d7f99',1);
+ const Lp=L.pier;if(Lp)for(const F of Lp.feats){c.strokeStyle='#6b6b6b';c.fillStyle='#bdbdbd';c.lineWidth=Math.max(1.5,z-11);c.beginPath();for(const r of mvtGeom(F)){r.forEach((p,i)=>{const q=T(p);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])})}F.type===3?c.fill():c.stroke()}
+ const pts=(lay,cb)=>{const Ly=L[lay];if(!Ly)return;for(const F of Ly.feats){if(F.type!==1)continue;const o=mvtProps(Ly,F);for(const r of mvtGeom(F))for(const p of r){if(p[0]<0||p[1]<0||p[0]>=ext||p[1]>=ext)continue;const q=T(p);if(q[0]<-20||q[1]<-20||q[0]>276||q[1]>276)continue;cb(q[0],q[1],o)}}};
+ pts('place',(x2,y2,o)=>{if(!o.name)return;const big=/city|town/.test(o.p),isl=/island|islet/.test(o.p);if(o.p==='islet'&&z<13)return;if(o.p==='hamlet'&&z<12)return;
+  c.font=(isl?'italic ':'')+(big?'bold 13px':'11px')+' system-ui';c.fillStyle=isl?'#5a4a2a':'#333';c.textAlign='center';c.fillText(o.name,x2,y2);c.textAlign='left'});
+ pts('harbour',(x2,y2,o)=>{c.fillStyle='#c0249b';c.font='bold 13px system-ui';c.fillText('⚓',x2-6,y2+5);if(o.name&&z>=13){c.font='10px system-ui';c.fillText(String(o.name).slice(0,20),x2+8,y2+4)}});
+ pts('seamark',(x2,y2,o)=>vtMark(c,x2,y2,o,z));
+ VT.img[k]={ok:true,cv,src:pz+'/'+px+'/'+py};const ks=Object.keys(VT.img);if(ks.length>200)delete VT.img[ks[0]];return cv}
 </script></body></html>
 )rawliteral";
