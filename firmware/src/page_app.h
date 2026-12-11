@@ -17,6 +17,9 @@ button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radi
 button.pri{background:var(--cal);color:#000;font-weight:600}body.red button.pri{color:#000}
 button:disabled{opacity:.4}
 .top{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:var(--mut)}
+.menu{display:flex;flex-direction:column;gap:8px;width:min(420px,92vw);margin:auto}.menu button{min-height:52px;font-size:17px}#menuSheet{align-items:center}
+#t-cal .acc>h3,#t-cal .acc .step h3{cursor:pointer}#t-cal .acc>h3::after,#t-cal .acc .step h3::after{content:' ▸';color:var(--mut)}#t-cal .acc.open>h3::after,#t-cal .acc.open .step h3::after{content:' ▾'}
+#t-cal .acc:not(.open):not(.hasStep)>*:not(h3){display:none}#t-cal .acc.hasStep:not(.open) .step>div:last-child>*:not(h3){display:none}#t-cal .acc:not(.open){padding-top:10px;padding-bottom:10px}
 .rpbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 10px 8px;padding:10px 12px;border-radius:12px;background:#3a2a0a;color:#ffd48a;font-size:15px}.rpbar select,.rpbar button{min-height:40px}.rpbar label{display:flex;gap:6px;align-items:center}
 .pill{padding:5px 12px;border-radius:999px;background:var(--card);color:var(--fg);font-weight:600}
 .pill.lift{color:var(--ok)}.pill.ras{color:var(--bad)}
@@ -115,13 +118,19 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <span id="stat"></span><span class="sp"></span>
  <div class="topbtns">
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
- <button id="snd" onclick="sound()">Ljud av</button>
- <button onclick="theme()">Tema</button>
- <button class="noDemo" onclick="location.href='/enheter'">Enheter</button>
- <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
- <button id="appBtn" style="display:none" onclick="NativeNet.menu()">App</button>
+ <button onclick="$('menuSheet').style.display='flex'">☰ Meny</button>
  </div>
 </div>
+<div class="sheet" id="menuSheet" onclick="if(event.target===this)this.style.display='none'"><div class="card menu">
+ <h3>Meny</h3>
+ <button id="snd" onclick="sound()">Ljud av</button>
+ <button onclick="theme()">Tema</button>
+ <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
+ <button class="noDemo" onclick="location.href='/enheter'">Enheter och NMEA</button>
+ <button class="noDemo" onclick="location.href='/test'">Test in och ut</button>
+ <button class="noDemo" onclick="location.href='/ota'">Uppdatera</button>
+ <button id="appBtn" style="display:none" onclick="NativeNet.menu()">Appen</button>
+ <button onclick="$('menuSheet').style.display='none'">Stäng</button></div></div>
 <div class="alarm" id="alarm"></div>
 <div class="rpbar" id="rpBar" style="display:none"><b>▶ Uppspelning</b> <span id="rpTxt"></span>
  <select id="rpSpd" onchange="rpCmd({speed:+this.value})"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select>
@@ -142,21 +151,48 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <!-- SEGLING -->
 <section class="tab on" id="t-sail">
  <div class="grid" id="tiles"></div>
- <div class="card" id="winCard"><h3>Vinner eller tappar <small id="winSub">mot polaren</small></h3>
+ 
+ <div class="card"><h3>Sann vind, 10 min <small>grå = rå · blå = kalibrerad · skuggat = läns</small></h3><div class="chart"><canvas id="cvTws"></canvas></div></div>
+</section>
+<!-- RACE -->
+<section class="tab" id="t-race">
+ <div class="row">
+  <div style="display:flex;flex-direction:column;gap:10px">
+<div class="card" id="crsCard"><h3>Bana <small id="crsInfo">ingen bana</small></h3>
+  <div class="kv" id="crsKv" style="display:none"><div><b id="crsNext">–</b><span>nästa märke</span></div><div><b id="crsDist">–</b><span>distans, nm</span></div><div><b id="crsBrg">–</b><span>bäring</span></div><div><b id="crsTwa">–</b><span>TWA dit</span></div><div><b id="crsEta">–</b><span>tid dit enligt polaren</span></div><div><b id="crsTot">–</b><span>kvar av banan, nm</span></div></div>
+  <div id="crsList"></div>
+  <div class="btns"><button class="pri" onclick="$('crsImg').click()">Fota plotterns rutt</button><button onclick="$('crsFile').click()">Läs in fil</button><button id="crsPickB" onclick="crsPick(-1)">Lägg till märke i kartan</button><button onclick="crsToRoute()">Rutt till nästa märke</button><button onclick="crsClear()">Ta bort banan</button></div>
+  <input type="file" id="crsImg" accept="image/*" capture="environment" style="display:none" onchange="crsPhoto(this.files[0]);this.value=''">
+  <input type="file" id="crsFile" accept=".gpx,.kml,.csv,.txt" style="display:none" onchange="crsImportFile(this.files[0]);this.value=''">
+  <p class="hint" id="crsHint">Fota plotterns rutt- eller waypointlista där positionerna syns – AI läser av namn och positioner (kräver API-nyckel under Fråga → AI-inställningar och internet). Syns inte positionerna: banan läggs in med namnen och du trycker ut märkena i kartan. Fil: GPX (export från plottern), KML eller CSV med namn, lat, lon. Märket räknas som rundat när båten varit inom 60 m och avståndet ökar igen. Kontrollera alltid märkena mot sjökortet.</p></div>
+<div class="card"><h3>Vindskift</h3><div class="kv">
+    <div><b id="wTwd">–</b><span>TWD nu</span></div><div><b id="wRef">–</b><span>medel 15 min</span></div>
+    <div><b id="wShift">–</b><span>skift</span></div><div><b id="wLift">–</b><span>lyft / ras på bogen</span></div></div>
+    <p class="hint">Lyft: du kan gå högre (kryss) eller djupare (läns) än för 15 min sedan. Ras: tvärtom – överväg att slå.</p></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+<div class="card" id="winCard"><h3>Vinner eller tappar <small id="winSub">mot polaren</small></h3>
   <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div><div id="folKv" style="display:none"><b id="folPct">–</b><span id="folName">% av följd båts VMG</span></div></div>
   <div class="rivbox"></div>
   <p class="hint" id="winH">Markera båtar i kartan (tryck på en båt → Markera för jämförelse). Höjd = vinkeln mellan kursen över grund och vinden: lägre vinkel går högre. Ledning och m/min räknas längs vinden (mot vinden på kryss, med vinden på läns), eller mot ruttens mål.</p></div>
- <div class="card"><h3>Sann vind, 10 min <small>grå = rå · blå = kalibrerad · skuggat = läns</small></h3><div class="chart"><canvas id="cvTws"></canvas></div></div>
+<div class="card"><h3>Slag och gippar <small id="manNow"></small></h3>
+    <table><thead><tr><th></th><th>sedan</th><th>vinkel</th><th>fart före</th><th>lägst</th><th>åter</th><th>förlust</th></tr></thead><tbody id="manT"></tbody></table>
+    <p class="hint">Åter = sekunder tills farten är 90 % av före. Förlust = meter VMG jämfört med att segla vidare.</p></div>
+  </div>
+ </div>
+<div class="card"><h3>AIS-båtarnas polar <small id="apInfo">samlar…</small></h3>
+   <div class="btns" style="margin-top:0"><select id="apBoat" onchange="apDraw()"></select><select id="apTws" onchange="apDraw()"></select></div>
+   <svg id="apSvg" viewBox="0 0 420 420" style="width:100%;max-height:44vh"></svg>
+   <div class="scroll"><table><thead><tr><th>TWA</th><th>dess fart</th><th>vår polar</th><th>mål</th><th>skillnad</th><th>mätningar</th></tr></thead><tbody id="apT"></tbody></table></div>
+   <p class="hint">Appen samlar fart över grund mot vindvinkel för AIS-båtar runt omkring, med vår sanna vind (TWD/TWS) som referens, när de håller stadig kurs. Värdet är den 80:e percentilen av mätningarna. Ström och olika vind där de är påverkar – jämför helst båtar nära oss. Sparas i kalibratorn så att alla skärmar ser samma.</p>
+   <div class="btns"><button onclick="if(confirm('Radera all insamlad AIS-polar?'))apReset()">Radera insamlat</button></div></div>
 </section>
 <!-- VIND -->
 <section class="tab" id="t-wind">
  <div class="row">
   <div class="card" style="display:flex;justify-content:center"><svg id="inst" viewBox="0 0 400 400" style="width:100%;max-width:460px"></svg></div>
   <div style="display:flex;flex-direction:column;gap:10px">
-   <div class="card"><h3>Vindskift</h3><div class="kv">
-    <div><b id="wTwd">–</b><span>TWD nu</span></div><div><b id="wRef">–</b><span>medel 15 min</span></div>
-    <div><b id="wShift">–</b><span>skift</span></div><div><b id="wLift">–</b><span>lyft / ras på bogen</span></div></div>
-    <p class="hint">Lyft: du kan gå högre (kryss) eller djupare (läns) än för 15 min sedan. Ras: tvärtom – överväg att slå.</p></div>
+   
    <div class="card"><h3>TWD 15 min</h3><div class="chart" style="height:180px"><canvas id="cvTwd"></canvas></div></div>
   </div>
  </div>
@@ -182,9 +218,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
     <div><b id="pPerf">–</b><span>% av din bästa</span></div><div><b id="pVmg">–</b><span>VMG kn</span></div>
     <div><b id="pUp">–</b><span>mål kryss TWA / STW</span></div><div><b id="pDn">–</b><span>mål läns TWA / STW</span></div>
     <div><b id="pTgt">–</b><span id="pTgtL">% av målpolaren</span></div><div><b id="pTgtV">–</b><span>målfart nu, kn</span></div><div><b id="pTUp">–</b><span>målpolar kryss TWA / STW</span></div><div><b id="pTDn">–</b><span>målpolar läns TWA / STW</span></div></div></div>
-   <div class="card"><h3>Slag och gippar <small id="manNow"></small></h3>
-    <table><thead><tr><th></th><th>sedan</th><th>vinkel</th><th>fart före</th><th>lägst</th><th>åter</th><th>förlust</th></tr></thead><tbody id="manT"></tbody></table>
-    <p class="hint">Åter = sekunder tills farten är 90 % av före. Förlust = meter VMG jämfört med att segla vidare.</p></div>
+   
    <div class="card"><h3>Seglingspass <small id="sessT"></small></h3><div class="kv" id="sess"></div>
     <div class="btns"><button onclick="location.href='/api/log.csv'">Ladda ner logg (CSV)</button><button onclick="if(confirm('Nollställa passet?'))act('resetSession','Nytt pass')">Nytt pass</button></div></div>
   </div>
@@ -195,12 +229,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
    <input type="file" id="tpFile" accept=".pol,.txt,.csv,.tsv" style="display:none" onchange="tpImport(this.files[0])">
    <svg id="tpSvg" viewBox="0 0 420 420" style="width:100%;max-height:44vh"></svg><div id="tpLeg" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px"></div>
    <p class="hint">Målpolaren är vad båten ska klara. Den används för % av målpolaren, målvinklar och -farter, och i rutten där den lärda polaren saknar värde. Den delas med alla skärmar via kalibratorn. Egen fil: tabell med TWA i första kolumnen och TWS i första raden (Expedition, OpenCPN och B&amp;G-format fungerar). Xp 38-polaren kommer från ett ORC-certifikat för en Xp 38 (FIN-11448, 2023); 165° och 180° är uppskattade.</p></div>
-  <div class="card"><h3>AIS-båtarnas polar <small id="apInfo">samlar…</small></h3>
-   <div class="btns" style="margin-top:0"><select id="apBoat" onchange="apDraw()"></select><select id="apTws" onchange="apDraw()"></select></div>
-   <svg id="apSvg" viewBox="0 0 420 420" style="width:100%;max-height:44vh"></svg>
-   <div class="scroll"><table><thead><tr><th>TWA</th><th>dess fart</th><th>vår polar</th><th>mål</th><th>skillnad</th><th>mätningar</th></tr></thead><tbody id="apT"></tbody></table></div>
-   <p class="hint">Appen samlar fart över grund mot vindvinkel för AIS-båtar runt omkring, med vår sanna vind (TWD/TWS) som referens, när de håller stadig kurs. Värdet är den 80:e percentilen av mätningarna. Ström och olika vind där de är påverkar – jämför helst båtar nära oss. Sparas i kalibratorn så att alla skärmar ser samma.</p>
-   <div class="btns"><button onclick="if(confirm('Radera all insamlad AIS-polar?'))apReset()">Radera insamlat</button></div></div>
+  
  </div>
 </section>
 <!-- KALIBRERING -->
@@ -276,13 +305,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
   <div class="kv" id="rtKv" style="display:none"><div><b id="rtEta">–</b><span>beräknad ankomst</span></div><div><b id="rtTime">–</b><span>seglingstid</span></div><div><b id="rtDist">–</b><span>distans, nm</span></div><div><b id="rtMan">–</b><span>slag / gippar</span></div><div><b id="rtHdg">–</b><span>styr nu (sann kurs)</span></div><div><b id="rtTwa">–</b><span>TWA / fart enligt rutt</span></div></div>
   <div class="btns"><button class="pri" id="rtPickB" onclick="rtPick()">Välj mål i kartan</button><button onclick="rtRun()">Räkna om</button><button onclick="rtClear()">Ta bort rutten</button></div>
   <p class="hint">Rutten räknas med isokroner: prognosmodellen med bäst betyg, din polar (lärd ombord, annars en standardpolar) och land från sjökortet. Den undviker land men känner inte till grund, bojar eller farleder – kontrollera alltid mot sjökortet.</p></div>
- <div class="card" id="crsCard"><h3>Bana <small id="crsInfo">ingen bana</small></h3>
-  <div class="kv" id="crsKv" style="display:none"><div><b id="crsNext">–</b><span>nästa märke</span></div><div><b id="crsDist">–</b><span>distans, nm</span></div><div><b id="crsBrg">–</b><span>bäring</span></div><div><b id="crsTwa">–</b><span>TWA dit</span></div><div><b id="crsEta">–</b><span>tid dit enligt polaren</span></div><div><b id="crsTot">–</b><span>kvar av banan, nm</span></div></div>
-  <div id="crsList"></div>
-  <div class="btns"><button class="pri" onclick="$('crsImg').click()">Fota plotterns rutt</button><button onclick="$('crsFile').click()">Läs in fil</button><button id="crsPickB" onclick="crsPick(-1)">Lägg till märke i kartan</button><button onclick="crsToRoute()">Rutt till nästa märke</button><button onclick="crsClear()">Ta bort banan</button></div>
-  <input type="file" id="crsImg" accept="image/*" capture="environment" style="display:none" onchange="crsPhoto(this.files[0]);this.value=''">
-  <input type="file" id="crsFile" accept=".gpx,.kml,.csv,.txt" style="display:none" onchange="crsImportFile(this.files[0]);this.value=''">
-  <p class="hint" id="crsHint">Fota plotterns rutt- eller waypointlista där positionerna syns – AI läser av namn och positioner (kräver API-nyckel under Fråga → AI-inställningar och internet). Syns inte positionerna: banan läggs in med namnen och du trycker ut märkena i kartan. Fil: GPX (export från plottern), KML eller CSV med namn, lat, lon. Märket räknas som rundat när båten varit inom 60 m och avståndet ökar igen. Kontrollera alltid märkena mot sjökortet.</p></div>
+ 
  <div class="card" id="rivMapCard" style="display:none"><h3>Markerade båtar <small>jämfört med oss</small></h3><div class="rivbox"></div></div>
  <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
   <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivToggle(AIS.sel)">Markera för jämförelse</button><button id="aisFol" onclick="folToggle(AIS.sel)">Följ</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
@@ -301,10 +324,10 @@ nav button.on{background:var(--accs);color:var(--acc)}
 </section>
 <!-- KÖLVATTEN -->
 <section class="tab" id="t-kolv">
- <div class="card" style="padding:10px 12px"><h3>Kölvatten <small><a id="kolvExt" href="https://affe304.github.io/kolvatten/" target="_blank" rel="noopener" style="color:var(--acc)">öppna i egen flik</a></small></h3>
-  <p class="hint" id="kolvHint" style="margin:0">Analys av loggade turer, samma som på affe304.github.io/kolvatten. Kräver internet.</p></div>
  <div class="card" id="sdCard" style="display:none"><h3>Loggar i kalibratorn <small id="sdSum"></small></h3><div id="sdList"></div>
   <p class="hint">Kalibratorn loggar all NMEA-trafik från båda bussarna och sina kalibrerade värden till SD-kortet. Alla som är anslutna till kalibratorn kan öppna turerna här.</p></div>
+ <div class="card" style="padding:10px 12px"><h3>Kölvatten <small><a id="kolvExt" href="https://affe304.github.io/kolvatten/" target="_blank" rel="noopener" style="color:var(--acc)">öppna i egen flik</a></small></h3>
+  <p class="hint" id="kolvHint" style="margin:0">Analys av loggade turer, samma som på affe304.github.io/kolvatten. Kräver internet.</p></div>
  <div class="btns" id="kolvNat" style="display:none"><button class="pri" onclick="NativeNet.kolv()">Öppna Kölvatten med surfplattans loggar</button></div>
  <iframe class="kolvfr" id="kolvFr" title="Kölvatten" loading="lazy" allow="fullscreen"></iframe>
 </section>
@@ -323,7 +346,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
  </div>
 </section>
 </main>
-<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" data-t="kolv"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Kölvatten</button></nav>
+<nav><button class="on" data-t="sail"><svg viewBox="0 0 24 24"><path d="M12 3v15M12 3l7 13H12M12 6L6 16h6M4 20h16"/></svg>Segling</button><button data-t="race"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h12l-3 4 3 4H5"/></svg>Race</button><button data-t="wind"><svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>Vind</button><button data-t="perf"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg>Prestanda</button><button data-t="cal"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Kalibrering</button><button data-t="map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Karta</button><button data-t="ai"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/></svg>Fråga</button><button id="kolvBtn" data-t="kolv"><svg viewBox="0 0 24 24"><path d="M3 17c3 0 3-2 6-2s3 2 6 2 3-2 6-2M3 12c3 0 3-2 6-2s3 2 6 2 3-2 6-2"/></svg>Loggar</button></nav>
 <div class="focus" id="focus" onclick="focusTile(null)"><div class="l" id="fL"></div><div class="v" id="fV"></div><div class="r" id="fR"></div></div>
 <div class="sheet" id="recSheet" onclick="if(event.target===this)recClose()"><div>
  <h2>Loggning</h2>
@@ -468,14 +491,14 @@ async function pollLive(){
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
  if(L.tw){H.push([L.tw.sr,L.tw.s,Math.abs(L.tw.a)]);if(H.length>MAXH)H.shift()}
  if(tab==='sail')drawTws();
- if(tab==='wind'){drawInst();drawRsw()}
- if(tab==='perf')drawPerfLive();
+ if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind')drawRsw()}
+ if(tab==='perf'||tab==='race')drawPerfLive();
  if(tab==='cal')drawCalLive();
  mapTick();if(tab==='map')drawMap();
 }
 async function pollStats(){try{S=await getJ('/api/stats')}catch(e){return}
- if(tab==='wind')drawTwd();if(tab==='perf')drawPerf();if(tab==='cal')drawCal()}
-async function pollPolar(){if(tab!=='perf')return;try{P=await getJ('/api/polar');drawPolar()}catch(e){}}
+ if(tab==='wind')drawTwd();if(tab==='perf'||tab==='race')drawPerf();if(tab==='cal')drawCal()}
+async function pollPolar(){if(tab!=='perf'&&tab!=='race')return;try{P=await getJ('/api/polar');drawPolar()}catch(e){}}
 async function getCfg(){C=await getJ('/api/config');return C}
 async function act(a,ok){const r=await fetch('/api/action?do='+a,{method:'POST'});const j=await r.json().catch(()=>({}));toast(r.ok?ok:(j.msg||'Fel'));pollStats();getCfg()}
 async function saveCfg(patch){const c=Object.assign(await getCfg(),patch);const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});return r.ok}
@@ -1120,7 +1143,7 @@ function polSvg(el,curves,dots){const W=420,cx=40,cy=210,R=190;let mx=0;curves.f
  curves.forEach(c=>{const p=c.pts.filter(q=>q[1]>0).map(q=>xy(q[0],q[1]));if(p.length>1)h+=`<polyline points="${p.map(q=>q.map(x=>x.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${c.col}" stroke-width="2.5"${c.dash?' stroke-dasharray="6 5"':''}/>`});
  (dots||[]).forEach(d=>{const[x,y]=xy(d[0],d[1]);h+=`<circle cx="${x}" cy="${y}" r="${4+Math.min(5,(d[2]||1)/3)}" fill="#D95A96" fill-opacity=".85"/>`});
  el.innerHTML=h}
-function tpUi(){$('tpSel').value=TP?(TP.src==='orc'?'xp38':'file'):'';$('tpInfo').textContent=TP?TP.name:'ingen vald';
+function tpUi(){$('tpSvg').style.display=TP?'':'none';$('tpSel').value=TP?(TP.src==='orc'?'xp38':'file'):'';$('tpInfo').textContent=TP?TP.name:'ingen vald';
  if(TP){const cs=TP.tws.map((w,i)=>({col:TP_COL[i%TP_COL.length],pts:TP.twa.map((a,j)=>[a,TP.v[i][j]])}));polSvg($('tpSvg'),cs);
   $('tpLeg').innerHTML=TP.tws.map((w,i)=>`<span><b style="color:${TP_COL[i%TP_COL.length]}">●</b> ${w} kn</span>`).join('')}else{$('tpSvg').innerHTML='';$('tpLeg').innerHTML=''}
  tpTick()}
@@ -1150,7 +1173,7 @@ function apReset(){APS.d={};try{localStorage.removeItem('aisPol')}catch(e){}shPu
 function apDraw(keep){const bs=$('apBoat'),ts=$('apTws');const ms=Object.keys(APS.d).sort((x,y)=>(RIVS[y]?1e6:0)+(APS.d[y].c||0)-((RIVS[x]?1e6:0)+(APS.d[x].c||0)));
  $('apInfo').textContent=ms.length?ms.length+' båtar':'samlar… (behöver sann vind och AIS-båtar i rörelse)';
  const cur=bs.value;bs.innerHTML=ms.map(m=>`<option value="${m}">${esc(APS.d[m].n||'MMSI '+m)}${RIVS[m]?' ★':''} (${APS.d[m].c||0})</option>`).join('');if(ms.includes(cur))bs.value=cur;
- const o=APS.d[bs.value];if(!o){$('apSvg').innerHTML='';$('apT').innerHTML='';return}
+ const o=APS.d[bs.value];$('apSvg').style.display=o?'':'none';if(!o){$('apSvg').innerHTML='';$('apT').innerHTML='';return}
  const wset=[...new Set(Object.keys(o.b).map(k=>+k.split('|')[0]))].sort((a,b)=>a-b);const cw=ts.value;
  ts.innerHTML=wset.map(w=>`<option value="${w}">${w} kn (${Object.keys(o.b).filter(k=>+k.split('|')[0]===w).reduce((n,k)=>n+o.b[k].length,0)})</option>`).join('');
  if(wset.map(String).includes(cw))ts.value=cw;else if(!keep||!cw){const now=g(L,'tw','sS');if(now>0&&wset.length)ts.value=String(wset.reduce((b,x)=>Math.abs(x-now)<Math.abs(b-now)?x:b))}
@@ -1160,7 +1183,7 @@ function apDraw(keep){const bs=$('apBoat'),ts=$('apTws');const ms=Object.keys(AP
  polSvg($('apSvg'),curves,dots);
  $('apT').innerHTML=dots.map(d=>{const us=polV(w,d[0]),tg=TP?tpV(w,d[0]):0;const df=us>0.3?Math.round(100*(d[1]/us-1)):null;
   return `<tr><td>${d[0]}°</td><td>${f(d[1],1)}</td><td>${us>0.3?f(us,1):'–'}</td><td>${tg>0.3?f(tg,1):'–'}</td><td style="color:${df==null?'':df>0?'var(--warn)':'var(--ok)'}">${df==null?'–':(df>0?'+':'')+df+' %'}</td><td>${d[2]}</td></tr>`}).join('')||'<tr><td colspan="6" class="hint">Inga mätningar vid den här vindstyrkan.</td></tr>'}
-document.querySelectorAll('nav button[data-t="perf"]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{apDraw(true);tpUi()},100)}));
+document.querySelectorAll('nav button[data-t="perf"],nav button[data-t="race"]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{apDraw(true);tpUi();crsUi();folDraw()},100)}));
 
 // ================= Uppspelning av logg från SD-kortet =================
 function rpStart(n){$('rpDlgN').textContent=n;$('rpDlg').dataset.n=n;$('rpDlg').style.display='flex'}
@@ -1331,5 +1354,12 @@ function vtTile(z,x,y){if(z<VT.minz)return null;const k=z+'/'+x+'/'+y;let im=VT.
  pts('harbour',(x2,y2,o)=>{c.fillStyle='#c0249b';c.font='bold 13px system-ui';c.fillText('⚓',x2-6,y2+5);if(o.name&&z>=13){c.font='10px system-ui';c.fillText(String(o.name).slice(0,20),x2+8,y2+4)}});
  pts('seamark',(x2,y2,o)=>vtMark(c,x2,y2,o,z));
  VT.img[k]={ok:true,cv,src:pz+'/'+px+'/'+py};const ks=Object.keys(VT.img);if(ks.length>200)delete VT.img[ks[0]];return cv}
+
+// ================= Kalibrering: stegen hopfällda, ett öppet i taget =================
+(function(){const cards=[...document.querySelectorAll('#t-cal > .card')];let open=null;try{open=localStorage.getItem('calOpen')}catch(e){}
+ cards.forEach((c,i)=>{c.classList.add('acc');if(c.querySelector('.step'))c.classList.add('hasStep');const h=c.querySelector('.step h3')||c.querySelector(':scope > h3');if(!h)return;const k=String(i);
+  if(open===k)c.classList.add('open');
+  h.addEventListener('click',e=>{if(e.target.closest('button,input,select,label'))return;const was=c.classList.contains('open');cards.forEach(x=>x.classList.remove('open'));if(!was){c.classList.add('open');try{localStorage.setItem('calOpen',k)}catch(e){}setTimeout(()=>c.scrollIntoView({block:'nearest',behavior:'smooth'}),50)}else try{localStorage.removeItem('calOpen')}catch(e){}})});
+ if(open===null&&cards[0])cards[0].classList.add('open')})();
 </script></body></html>
 )rawliteral";
