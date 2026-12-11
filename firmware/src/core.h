@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 8                // 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 9                // 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -66,6 +66,15 @@ struct Cal {
   // --- version 8: GPS-antennens plats i båten. Positionen räknas om till fören (0/0 = ingen omräkning) ---
   float gpsAft = 0;                                 // m från fören bakåt till antennen
   float gpsStb = 0;                                 // m från mittlinjen till antennen, + = styrbord, − = babord
+  // --- version 9: två GPS-källor och prestanda mot följd båt till plottern ---
+  uint8_t gpsSrc1 = 255;                            // källadress GPS 1 (255 = automatiskt). gpsAft/gpsStb gäller GPS 1
+  uint8_t gpsSrc2 = 255;                            // källadress GPS 2 (255 = ingen andra GPS)
+  float gpsAft2 = 0, gpsStb2 = 0;                   // GPS 2:s antenn, som gpsAft/gpsStb
+  uint8_t gpsPick = 0;                              // 0 = bästa (HDOP), 1 = GPS 1 i första hand, 2 = GPS 2 i första hand
+  float gpsAlarm = 0;                               // m, larm om GPS 1 och 2 skiljer mer (0 = av)
+  bool  humOn = false;                              // skicka prestanda mot följd båt som luftfuktighet (130313)
+  uint8_t humInst = 9;                              // instans för luftfuktigheten
+  uint8_t humMode = 0;                              // 0 = procent (100 = lika snabb), 1 = 50 + skillnad (50 = lika)
 };
 
 inline double interp7(const float *t, double a) {
@@ -145,7 +154,8 @@ struct Live {
   double varBus = NAN; uint32_t varT = 0;
   uint32_t tx = 0, pass = 0;
   double stwPre = NAN;                              // STW efter faktor, före krängningskorrigering
-  double lat = NAN, lon = NAN; uint32_t posT = 0;   // position (129025/129029)
+  double lat = NAN, lon = NAN; uint32_t posT = 0;   // position (129025/129029), från vald GPS-källa
+  uint8_t posSrc = 255;                             // vald GPS-källa
 };
 
 inline double variation(const Cal &c, const Live &L, uint32_t now) {
@@ -156,16 +166,23 @@ inline double variation(const Cal &c, const Live &L, uint32_t now) {
 
 // Fören: GPS-positionen flyttad från antennen till fören med båtens kurs (rättvisande).
 // Kurs från kompassen + variation, annars COG när båten rör sig. Utan kurs: antennens position.
+inline bool bowPosOf(const Cal &c, const Live &L, uint32_t now, double la, double lo, uint8_t src, double &lat, double &lon);
 inline bool bowPos(const Cal &c, const Live &L, uint32_t now, double &lat, double &lon) {
-  lat = L.lat; lon = L.lon;
-  if (isnan(lat) || (c.gpsAft == 0 && c.gpsStb == 0)) return false;
+  return bowPosOf(c, L, now, L.lat, L.lon, L.posSrc, lat, lon);
+}
+// Samma för en viss källa (antennens plats för GPS 2 om källan är GPS 2)
+inline bool bowPosOf(const Cal &c, const Live &L, uint32_t now, double la, double lo, uint8_t src, double &lat, double &lon) {
+  lat = la; lon = lo;
+  bool two = c.gpsSrc2 != 255 && src == c.gpsSrc2;
+  double aft = two ? c.gpsAft2 : c.gpsAft, stb = two ? c.gpsStb2 : c.gpsStb;
+  if (isnan(lat) || (aft == 0 && stb == 0)) return false;
   double h = NAN, var = variation(c, L, now);
   if (L.hdg.fresh(now, 3000)) h = L.hdg.cal + (isnan(var) ? 0 : var);
   else if (L.cog.fresh(now, 3000) && L.sog.fresh(now, 3000) && L.sog.cal > 1) h = L.cog.cal;
   if (isnan(h)) return false;
   double hr = d2r(h);
-  double e = c.gpsAft * sin(hr) - c.gpsStb * cos(hr);   // framåt gpsAft, åt babord gpsStb
-  double n = c.gpsAft * cos(hr) + c.gpsStb * sin(hr);
+  double e = aft * sin(hr) - stb * cos(hr);   // framåt aft, åt babord stb
+  double n = aft * cos(hr) + stb * sin(hr);
   lat += n / 111320.0; lon += e / (111320.0 * cos(d2r(lat)));
   return true;
 }

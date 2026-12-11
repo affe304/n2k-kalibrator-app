@@ -32,6 +32,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 .pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 
 /* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
+table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{padding:4px 8px;text-align:left}
 </style></head><body>
 <header><span>Inställningar <small id="stat">–</small></span></header>
 <nav class="pnav"><a href="/">← Segling</a><a href="/installningar" class="on">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
@@ -103,20 +104,34 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
  <div class="dev" id="dev"></div>
 </div>
 
-<div class="card"><h2>GPS-antennens plats</h2>
- <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
- <svg id="gpsBoat" viewBox="0 0 80 160" width="70" height="140" aria-label="Båten ovanifrån med antennens plats">
+<div class="card"><h2>GPS och antennernas plats</h2>
+ <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
+ <svg id="gpsBoat" viewBox="0 0 80 160" width="70" height="140" aria-label="Båten ovanifrån med antennernas plats">
   <path d="M40 4 C62 40 66 90 60 156 L20 156 C14 90 18 40 40 4Z" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2"/>
   <line x1="40" y1="4" x2="40" y2="156" stroke="currentColor" stroke-opacity=".2" stroke-dasharray="3 4"/>
-  <circle cx="40" cy="4" r="3.5" fill="var(--cal,#5B93E6)"/><circle id="gpsDot" cx="40" cy="4" r="5" fill="var(--acc,#D95A96)"/>
+  <circle cx="40" cy="4" r="3.5" fill="var(--cal,#5B93E6)"/>
+  <circle id="gpsDot" cx="40" cy="4" r="5" fill="var(--acc,#D95A96)"/><text id="gpsT1" x="40" y="4" font-size="9" fill="#fff" text-anchor="middle" dy="3">1</text>
+  <circle id="gpsDot2" cx="40" cy="4" r="5" fill="var(--warn,#F0B35A)" style="display:none"/><text id="gpsT2" x="40" y="4" font-size="9" fill="#000" text-anchor="middle" dy="3" style="display:none">2</text>
  </svg>
- <div>
- <label>Antennen sitter bakom fören (m)<input type="number" step="0.1" min="0" max="40" id="gpsAft" oninput="gpsDraw()"></label>
- <label>Från mittlinjen (m, + styrbord, − babord)<input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()"></label>
- <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()"></label>
+ <div style="display:grid;grid-template-columns:auto auto auto;gap:6px 12px;align-items:center">
+  <span></span><b>GPS 1</b><b>GPS 2</b>
+  <span>Källadress</span><input type="number" id="gpsSrc1" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" id="gpsSrc2" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
+  <span>Bakom fören (m)</span><input type="number" step="0.1" min="0" max="40" id="gpsAft" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" step="0.1" min="0" max="40" id="gpsAft2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
+  <span>Från mitten (m, + sb, − bb)</span><input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" step="0.1" min="-10" max="10" id="gpsStb2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
  </div></div>
- <p class="hint">Kalibratorn flyttar GPS-positionen från antennen till fören med båtens kurs. Det gäller kartan, det gemensamma spåret, jämförelsen med AIS-båtar och rutten, så att avstånd mäts från fören. Lämna 0 och 0 för att använda antennens position som den är. Positionen som plottern får ändras inte.</p>
+ <label>Använd<select id="gpsPick"><option value="0">den med bäst precision (HDOP)</option><option value="1">GPS 1, GPS 2 som reserv</option><option value="2">GPS 2, GPS 1 som reserv</option></select></label>
+ <label>Larm om de skiljer mer än (m, 0 = av)<input type="number" step="1" min="0" max="500" id="gpsAlarm" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <table class="gpsT" id="gpsTab"></table>
+ <p class="hint">255 i källadress betyder automatiskt för GPS 1 och ingen för GPS 2. Tryck på en hörd GPS nedan för att lägga in den. Positionen räknas om från antennen till fören med båtens kurs, och det gäller kartan, spåret, jämförelsen med AIS-båtar och rutten. Lämna 0 och 0 för att använda antennens position som den är. Positionen som plottern får ändras inte.</p>
  <p id="gpsNow" style="margin:6px 0 0;opacity:.8"></p>
+</div>
+
+<div class="card"><h2>Prestanda till plottern <label><input type="checkbox" id="humOn">på</label></h2>
+ <p id="humNow" style="margin:0 0 8px;font-weight:600">–</p>
+ <label>Visas som<select id="humMode"><option value="0">procent (100 = lika snabb som den följda båten)</option><option value="1">50 + skillnad (50 = lika, 55 = 5 % snabbare)</option></select></label>
+ <label>Instans<input type="number" id="humInst" min="0" max="252" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <p class="hint">Välj en båt att följa i appen (markera den i kartan och tryck Följ). Kalibratorn räknar ut vår VMG i procent av den båtens, utjämnat över ungefär en minut, och skickar det som luftfuktighet (PGN 130313, utomhus). Lägg in luftfuktighet som datafält på plottern. Har båten en riktig fuktgivare: välj en annan instans och visa den instansen.</p>
 </div>
 
 <div class="card"><h2>Djup <label><input type="checkbox" id="enDepth">på</label></h2>
@@ -173,8 +188,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['gpsAft','gpsStb','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
-const bools=['enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
+const nums=['gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const bools=['humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
 const AWSA=[30,45,60,90,120,150,180],at=$('awsT'),ac=$('awaT'),ht=$('heelT');AWSA.forEach((a,i)=>{at.innerHTML+=`<label>${a}°<input type="number" step="0.01" id="aws${i}"></label>`;ac.innerHTML+=`<label>${a}°<input type="number" step="0.5" id="awc${i}"></label>`});
@@ -266,18 +281,28 @@ async function saveApPass(){
  alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
 }
 function gpsDraw(){
- const len=Math.max(3,parseFloat($('gpsLen').value)||12),a=parseFloat($('gpsAft').value)||0,b=parseFloat($('gpsStb').value)||0;
+ const len=Math.max(3,parseFloat($('gpsLen').value)||12);
  try{localStorage.setItem('gpsLen',len)}catch(e){}
- const y=4+Math.min(1,a/len)*152,x=40+Math.max(-1,Math.min(1,b/(len*0.17)))*22;
- $('gpsDot').setAttribute('cx',x);$('gpsDot').setAttribute('cy',y);
+ const put=(dot,t,a,b,show)=>{const y=4+Math.min(1,(parseFloat(a)||0)/len)*152,x=40+Math.max(-1,Math.min(1,(parseFloat(b)||0)/(len*0.17)))*22;
+  for(const e of [$(dot),$(t)]){e.style.display=show?'':'none'}$(dot).setAttribute('cx',x);$(dot).setAttribute('cy',y);$(t).setAttribute('x',x);$(t).setAttribute('y',y)};
+ put('gpsDot','gpsT1',$('gpsAft').value,$('gpsStb').value,true);
+ put('gpsDot2','gpsT2',$('gpsAft2').value,$('gpsStb2').value,(parseInt($('gpsSrc2').value)||255)!==255);
 }
 try{const v=localStorage.getItem('gpsLen');if(v)$('gpsLen').value=v}catch(e){}
+function gpsSet(n,s){$('gpsSrc'+n).value=s;gpsDraw();$('msg').textContent='Tryck Spara för att använda den';setTimeout(()=>$('msg').textContent='',5000)}
 function gpsLive(L){
  const e=$('gpsNow');if(!e)return;
- if(!L.pos){e.textContent='Ingen GPS-position just nu.';return}
- if(L.posRef==='bow'&&L.posAnt){const dn=(L.pos[0]-L.posAnt[0])*111320,de=(L.pos[1]-L.posAnt[1])*111320*Math.cos(L.pos[0]*Math.PI/180);
-  e.textContent='Räknar om till fören: '+Math.hypot(dn,de).toFixed(1)+' m från antennen.'}
- else e.textContent=(parseFloat($('gpsAft').value)||parseFloat($('gpsStb').value))?'Väntar på kurs (kompass, eller COG över 1 kn) – använder antennens position så länge.':'Använder antennens position.';
+ const g=L.gps||[];
+ $('gpsTab').innerHTML=g.length?'<tr><th>Hörd GPS</th><th>HDOP</th><th>satelliter</th><th></th><th></th></tr>'+g.map(x=>`<tr><td>adress ${x.s}${x.n?' · GPS '+x.n:''}${x.use?' · <b>används</b>':''}${x.a>3?' · '+x.a+' s sedan':''}${x.nofix?' · ingen fix':''}</td><td>${x.hdop??'–'}</td><td>${x.sat??'–'}</td><td><button onclick="gpsSet(1,${x.s})">GPS 1</button></td><td><button onclick="gpsSet(2,${x.s})">GPS 2</button></td></tr>`).join(''):'<tr><td class="hint">Ingen GPS hörd än.</td></tr>';
+ let t='';
+ if(!L.pos)t='Ingen GPS-position just nu.';
+ else if(L.posRef==='bow'&&L.posAnt){const dn=(L.pos[0]-L.posAnt[0])*111320,de=(L.pos[1]-L.posAnt[1])*111320*Math.cos(L.pos[0]*Math.PI/180);t='Räknar om till fören: '+Math.hypot(dn,de).toFixed(1)+' m från antennen.'}
+ else t='Använder antennens position'+((parseFloat($('gpsAft').value)||parseFloat($('gpsStb').value))?' tills det finns kurs (kompass, eller COG över 1 kn).':'.');
+ if(L.gpsDiff!=null)t+=' GPS 1 och 2 skiljer '+L.gpsDiff+' m.'+(L.alarm&&L.alarm.gpsOn?' ⚠ Över larmgränsen!':'');
+ e.textContent=t;
+ const h=$('humNow');
+ if(!L.follow)h.textContent='Ingen båt följs. Välj en i appens karta.';
+ else h.textContent='Följer MMSI '+L.follow.m+(L.follow.pct!=null?' · vi går '+L.follow.pct+' % av dess VMG':' · väntar på data (vår och dess fart, kurs och sann vind)')+(L.follow.hum?'':' · skickas inte (slå på ovan)');
 }
 function sig(r){return r>=-60?'stark':r>=-70?'bra':r>=-80?'svag':'mycket svag'}
 function wifiShow(w){

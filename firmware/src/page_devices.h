@@ -39,12 +39,15 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 .pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 
 /* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
+table.src{width:100%;border-collapse:collapse}table.src td,table.src th{padding:8px 6px;border-bottom:1px solid var(--line,#24363F);text-align:left;vertical-align:top}
 </style></head><body>
 <header><span>Enheter och NMEA <small id="stat">–</small></span></header>
 <nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">
+ <div class="ctl"><select id="grp" onchange="try{localStorage.setItem('devGrp',this.value)}catch(e){};drawDevs()"><option value="bus">Per buss</option><option value="cls">Per typ</option><option value="src">Vem skickar vad</option></select>
+  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cmp" onchange="try{localStorage.setItem('devCmp',this.checked?1:0)}catch(e){};drawDevs()">Kompakt</label></div>
  <div id="devs"><p class="hint">Väntar på data…</p></div>
  <p class="hint" id="devHint"></p>
 </div>
@@ -139,6 +142,7 @@ function guess(ps){const h=p=>ps.some(x=>x[0]==p);
  if(h(127488))return'Motor';if(h(127508))return'Batteriövervakning';return'';}
 
 let D={devs:[]},prev={},prevT=0,titles={},split=false;
+try{const g=localStorage.getItem('devGrp');if(g)$('grp').value=g;$('cmp').checked=localStorage.getItem('devCmp')==='1'}catch(e){}
 function devTitle(d){
  const f=d.nm?nameFields(d.nm):null,g=guess(d.p);
  return d.m||g||(f?(CLS[f.cls]||'Enhet'):'Okänd enhet');
@@ -157,7 +161,34 @@ async function pollDevs(){
   $('stat').textContent=(split?'två bussar':'en buss')+' · '+j.devs.length+' enheter'+(j.listen?' · bara lyssna':'');
  }catch(e){$('stat').textContent='ingen kontakt'}
 }
+// Storheter och vilka PGN som ger dem (för "Vem skickar vad")
+const QTY=[['Vind',[130306]],['Fart genom vattnet',[128259]],['Kurs',[127250]],['Position',[129025,129029]],['COG/SOG',[129026]],['Djup',[128267]],['Vattentemp',[130310,130311,130312,130316]],['Krängning/attityd',[127257]],['Variation',[127258]],['Rodervinkel',[127245]],['Autopilot',[65360,65379,127237]],['AIS',[129038,129039,129794,129809,129810]],['Luftfuktighet',[130313]],['Tid',[126992]]];
+function devCard(d,cmp){
+ const f=d.nm?nameFields(d.nm):null;
+ const sub=[f?mfrName(f.mfr):'',f?(CLS[f.cls]||''):'',d.sw?'program '+esc(d.sw):'',d.sn?'serienr '+esc(d.sn):''].filter(Boolean).join(' · ');
+ const bn=split?' · '+(d.b===1?'givarbussen':'plotterbussen'):'';
+ if(cmp)return `<div class="dev ${d.age>30000?'stale':''}"><div class="t">${esc(devTitle(d))}<span>adress ${d.a}${bn} · ${d.p.length} PGN${d.age>5000?' · hörd '+Math.round(d.age/1000)+' s sedan':''}</span></div><div class="s">${sub||'Ingen produktinfo än'}</div></div>`;
+ const rows=d.p.slice().sort((x,y)=>x[0]-y[0]).map(p=>{const v=decode(p[0],p[4],p[3]);
+  return `<tr class="${p[2]>10000?'stale':''}"><td class="n">${p[0]}</td><td>${pgnName(p[0])}${v?'<br>':''}<span class="v" style="color:var(--ok)">${esc(v)}</span></td><td class="r">${p.rate!==undefined?fx(p.rate,1)+' /s':''}${p[2]>10000?'<br>'+Math.round(p[2]/1000)+' s sedan':''}</td></tr>`}).join('');
+ return `<div class="dev ${d.age>30000?'stale':''}"><div class="t">${esc(devTitle(d))}<span>adress ${d.a}${bn}${d.age>5000?' · hörd '+Math.round(d.age/1000)+' s sedan':''}</span></div>
+  <div class="s">${sub||'Ingen produktinfo än'}</div><table>${rows}</table></div>`;
+}
 function drawDevs(){
+ const mode=$('grp').value,cmp=$('cmp').checked;
+ if(mode==='cls'){
+  const by={};for(const d of D.devs){const f=d.nm?nameFields(d.nm):null,k=f?(CLS[f.cls]||'Klass '+f.cls):'Okänd typ';(by[k]=by[k]||[]).push(d)}
+  let h='';for(const k of Object.keys(by).sort()){const ds=by[k].sort((x,y)=>x.b-y.b||x.a-y.a);h+=`<h2>${esc(k)} · ${ds.length} st</h2>`+ds.map(d=>devCard(d,cmp)).join('')}
+  $('devs').innerHTML=h||'<p class="hint">Inga enheter hörda ännu.</p>';$('devHint').textContent='';return}
+ if(mode==='src'){
+  let h='<table class="src"><thead><tr><th>Storhet</th><th>Skickas av</th></tr></thead><tbody>';
+  for(const [q,pg] of QTY){
+   const who=D.devs.filter(d=>d.p.some(p=>pg.includes(p[0])&&p[2]<15000));
+   const own=q==='Luftfuktighet'||['Vind','Fart genom vattnet','Kurs','Djup','Vattentemp'].includes(q);
+   const txt=who.map(d=>`${esc(devTitle(d))} <span class="hint">(${d.a}${split?', '+(d.b===1?'givare':'plotter'):''})</span>`).join('<br>');
+   const warn=who.filter(d=>d.b===0).length>1?' <b style="color:var(--warn)">flera källor på samma buss</b>':'';
+   h+=`<tr><td>${q}</td><td>${txt||'<span class="hint">ingen</span>'}${warn}</td></tr>`}
+  h+='</tbody></table>';$('devs').innerHTML=h;
+  $('devHint').textContent='Visar vilka enheter som skickat respektive storhet de senaste 15 sekunderna. Flera källor på samma buss gör att plottern måste välja – välj kalibratorn där du vill ha kalibrerade värden.';return}
  const groups=split?[[0,'Plotterbussen (kalibratorn skickar hit)'],[1,'Givarbussen (hörs via ESP RX)']]:[[0,'N2K-bussen']];
  let h='';
  for(const [b,label] of groups){
@@ -165,14 +196,7 @@ function drawDevs(){
   h+=`<h2>${label} · ${ds.length} st</h2>`;
   if(b===0&&!D.listen)h+=`<p class="hint">Kalibratorn själv har adress ${D.own} på den här bussen.</p>`;
   if(!ds.length){h+='<p class="hint">Inga enheter hörda ännu.</p>';continue}
-  for(const d of ds){
-   const f=d.nm?nameFields(d.nm):null;
-   const sub=[f?mfrName(f.mfr):'',f?(CLS[f.cls]||''):'',d.sw?'program '+esc(d.sw):'',d.sn?'serienr '+esc(d.sn):''].filter(Boolean).join(' · ');
-   const rows=d.p.slice().sort((x,y)=>x[0]-y[0]).map(p=>{const v=decode(p[0],p[4],p[3]);
-    return `<tr class="${p[2]>10000?'stale':''}"><td class="n">${p[0]}</td><td>${pgnName(p[0])}${v?'<br>':''}<span class="v" style="color:var(--ok)">${esc(v)}</span></td><td class="r">${p.rate!==undefined?fx(p.rate,1)+' /s':''}${p[2]>10000?'<br>'+Math.round(p[2]/1000)+' s sedan':''}</td></tr>`}).join('');
-   h+=`<div class="dev ${d.age>30000?'stale':''}"><div class="t">${esc(devTitle(d))}<span>adress ${d.a}${d.age>5000?' · hörd '+Math.round(d.age/1000)+' s sedan':''}</span></div>
-    <div class="s">${sub||'Ingen produktinfo än'}</div><table>${rows}</table></div>`;
-  }
+  h+=ds.map(d=>devCard(d,cmp)).join('');
  }
  $('devs').innerHTML=h;
  $('devHint').textContent=split?'Givarbussen hörs bara. ESP RX skickar ingen data där, den syns bara som enhet i plotterns enhetslista. Modellnamn för enheterna där syns när plottern på givarbussen frågar efter dem, till exempel när den startar. Utan namn gissas typen av datan.':'';

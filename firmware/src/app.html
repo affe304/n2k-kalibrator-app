@@ -14,6 +14,7 @@ button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radi
 button.pri{background:var(--cal);color:#000;font-weight:600}body.red button.pri{color:#000}
 button:disabled{opacity:.4}
 .top{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:var(--mut)}
+.rpbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 10px 8px;padding:10px 12px;border-radius:12px;background:#3a2a0a;color:#ffd48a;font-size:15px}.rpbar select,.rpbar button{min-height:40px}.rpbar label{display:flex;gap:6px;align-items:center}
 .pill{padding:5px 12px;border-radius:999px;background:var(--card);color:var(--fg);font-weight:600}
 .pill.lift{color:var(--ok)}.pill.ras{color:var(--bad)}
 .sp{flex:1}
@@ -119,12 +120,16 @@ nav button.on{background:var(--accs);color:var(--acc)}
  </div>
 </div>
 <div class="alarm" id="alarm"></div>
+<div class="rpbar" id="rpBar" style="display:none"><b>▶ Uppspelning</b> <span id="rpTxt"></span>
+ <select id="rpSpd" onchange="rpCmd({speed:+this.value})"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select>
+ <label><input type="checkbox" id="rpOut" onchange="if(this.checked&&!confirm('Skicka uppspelade och kalibrerade värden ut på bussen? Plottern visar då gammal data. Bara för test hemma.')){this.checked=false;return}rpCmd({out:this.checked})"> till plottern</label>
+ <button id="rpPz" onclick="rpCmd({pause:!(L.replay&&L.replay.pause)})">Paus</button><button onclick="rpCmd({stop:true})">Stoppa</button></div>
 <main>
 <!-- SEGLING -->
 <section class="tab on" id="t-sail">
  <div class="grid" id="tiles"></div>
  <div class="card" id="winCard"><h3>Vinner eller tappar <small id="winSub">mot polaren</small></h3>
-  <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div></div>
+  <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div><div id="folKv" style="display:none"><b id="folPct">–</b><span id="folName">% av följd båts VMG</span></div></div>
   <div class="rivbox"></div>
   <p class="hint" id="winH">Markera båtar i kartan (tryck på en båt → Markera för jämförelse). Höjd = vinkeln mellan kursen över grund och vinden: lägre vinkel går högre. Ledning och m/min räknas längs vinden (mot vinden på kryss, med vinden på läns), eller mot ruttens mål.</p></div>
  <div class="card"><h3>Sann vind, 10 min <small>grå = rå · blå = kalibrerad · skuggat = läns</small></h3><div class="chart"><canvas id="cvTws"></canvas></div></div>
@@ -161,13 +166,27 @@ nav button.on{background:var(--accs);color:var(--acc)}
   <div style="display:flex;flex-direction:column;gap:10px">
    <div class="card"><h3>Mål</h3><div class="kv">
     <div><b id="pPerf">–</b><span>% av din bästa</span></div><div><b id="pVmg">–</b><span>VMG kn</span></div>
-    <div><b id="pUp">–</b><span>mål kryss TWA / STW</span></div><div><b id="pDn">–</b><span>mål läns TWA / STW</span></div></div></div>
+    <div><b id="pUp">–</b><span>mål kryss TWA / STW</span></div><div><b id="pDn">–</b><span>mål läns TWA / STW</span></div>
+    <div><b id="pTgt">–</b><span id="pTgtL">% av målpolaren</span></div><div><b id="pTgtV">–</b><span>målfart nu, kn</span></div><div><b id="pTUp">–</b><span>målpolar kryss TWA / STW</span></div><div><b id="pTDn">–</b><span>målpolar läns TWA / STW</span></div></div></div>
    <div class="card"><h3>Slag och gippar <small id="manNow"></small></h3>
     <table><thead><tr><th></th><th>sedan</th><th>vinkel</th><th>fart före</th><th>lägst</th><th>åter</th><th>förlust</th></tr></thead><tbody id="manT"></tbody></table>
     <p class="hint">Åter = sekunder tills farten är 90 % av före. Förlust = meter VMG jämfört med att segla vidare.</p></div>
    <div class="card"><h3>Seglingspass <small id="sessT"></small></h3><div class="kv" id="sess"></div>
     <div class="btns"><button onclick="location.href='/api/log.csv'">Ladda ner logg (CSV)</button><button onclick="if(confirm('Nollställa passet?'))act('resetSession','Nytt pass')">Nytt pass</button></div></div>
   </div>
+ </div>
+ <div class="row">
+  <div class="card"><h3>Målpolar <small id="tpInfo">ingen vald</small></h3>
+   <label>Båtmodell<select id="tpSel" onchange="tpChoose(this.value)"><option value="">Ingen – bara den lärda polaren</option><option value="xp38">X-Yachts Xp 38 (ORC)</option><option value="file">Egen polarfil…</option></select></label>
+   <input type="file" id="tpFile" accept=".pol,.txt,.csv,.tsv" style="display:none" onchange="tpImport(this.files[0])">
+   <svg id="tpSvg" viewBox="0 0 420 420" style="width:100%;max-height:44vh"></svg><div id="tpLeg" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px"></div>
+   <p class="hint">Målpolaren är vad båten ska klara. Den används för % av målpolaren, målvinklar och -farter, och i rutten där den lärda polaren saknar värde. Den delas med alla skärmar via kalibratorn. Egen fil: tabell med TWA i första kolumnen och TWS i första raden (Expedition, OpenCPN och B&amp;G-format fungerar). Xp 38-polaren kommer från ett ORC-certifikat för en Xp 38 (FIN-11448, 2023); 165° och 180° är uppskattade.</p></div>
+  <div class="card"><h3>AIS-båtarnas polar <small id="apInfo">samlar…</small></h3>
+   <div class="btns" style="margin-top:0"><select id="apBoat" onchange="apDraw()"></select><select id="apTws" onchange="apDraw()"></select></div>
+   <svg id="apSvg" viewBox="0 0 420 420" style="width:100%;max-height:44vh"></svg>
+   <div class="scroll"><table><thead><tr><th>TWA</th><th>dess fart</th><th>vår polar</th><th>mål</th><th>skillnad</th><th>mätningar</th></tr></thead><tbody id="apT"></tbody></table></div>
+   <p class="hint">Appen samlar fart över grund mot vindvinkel för AIS-båtar runt omkring, med vår sanna vind (TWD/TWS) som referens, när de håller stadig kurs. Värdet är den 80:e percentilen av mätningarna. Ström och olika vind där de är påverkar – jämför helst båtar nära oss. Sparas i kalibratorn så att alla skärmar ser samma.</p>
+   <div class="btns"><button onclick="if(confirm('Radera all insamlad AIS-polar?'))apReset()">Radera insamlat</button></div></div>
  </div>
 </section>
 <!-- KALIBRERING -->
@@ -245,7 +264,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
   <p class="hint">Rutten räknas med isokroner: prognosmodellen med bäst betyg, din polar (lärd ombord, annars en standardpolar) och land från sjökortet. Den undviker land men känner inte till grund, bojar eller farleder – kontrollera alltid mot sjökortet.</p></div>
  <div class="card" id="rivMapCard" style="display:none"><h3>Markerade båtar <small>jämfört med oss</small></h3><div class="rivbox"></div></div>
  <div class="card" id="aisCard" style="display:none"><h3 id="aisT">–</h3><div class="kv" id="aisKv"></div>
-  <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivToggle(AIS.sel)">Markera för jämförelse</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
+  <p class="hint" id="aisH"></p><div class="btns"><button class="pri" id="aisRiv" onclick="rivToggle(AIS.sel)">Markera för jämförelse</button><button id="aisFol" onclick="folToggle(AIS.sel)">Följ</button><button onclick="AIS.sel=null;aisCardDraw();drawMap()">Stäng</button></div></div>
  <div class="card"><div class="kv">
   <div><b id="mTw">–</b><span>sann vind TWD / TWS</span></div><div><b id="mCur">–</b><span>ström sätter mot / fart</span></div>
   <div><b id="mPos">–</b><span>position</span></div><div><b id="mTrk">–</b><span>spår</span></div></div>
@@ -367,7 +386,7 @@ if(DEMO){
  };
  const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180];return{tws:tw,twa:ta,v:tw.map(s=>ta.map(a=>pol(s,a)))}};
  const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
-  hdgOffset:-1.5,gpsAft:0,gpsStb:0,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,enTemp:true,tempOffset:0,srcTemp:255,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,
+  hdgOffset:-1.5,gpsAft:0,gpsStb:0,gpsSrc1:3,gpsSrc2:255,gpsAft2:0,gpsStb2:0,gpsPick:0,gpsAlarm:0,humOn:false,humInst:9,humMode:0,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,enTemp:true,tempOffset:0,srcTemp:255,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,
   twsBands:false,bandTws:[6,11,17],awaCorrB:[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],awsB:[[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1]],
   srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false};
  const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
@@ -405,7 +424,7 @@ if(DEMO){
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
-  if(s.startsWith('/api/live'))j=Object.assign({sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2}},live);else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
+  if(s.startsWith('/api/live'))j=Object.assign({sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
@@ -424,7 +443,7 @@ async function pollLive(){
  if(lf!==undefined&&Math.abs(lf)>=2){lp.style.display='';lp.className='pill '+(lf>0?'lift':'ras');lp.textContent=(lf>0?'Lyft ':'Ras ')+Math.abs(lf)+'°'}else lp.style.display='none';
  $('stat').textContent=(DEMO?'DEMO · simulerad båt · ':'')+(L.listenEff?'bara lyssna · ':'')+(L.link?'delad buss · ':'')+(L.sta?'WiFi '+(L.wifi&&L.wifi.ssid?L.wifi.ssid+' ':'')+L.sta+' · ':'')+(L.listenEff?'':'adr '+L.addr)+(L.man!==undefined?' · manöver '+L.man+' s':'');
  // larm
- const al=L.alarm||{},msgs=[];if(al.depOn)msgs.push('GRUNT '+f(L.dep.c,1)+' m');if(al.twsOn)msgs.push('HÅRD VIND '+f(L.tw.sS,1)+' kn');
+ const al=L.alarm||{},msgs=[];if(al.depOn)msgs.push('GRUNT '+f(L.dep.c,1)+' m');if(al.twsOn)msgs.push('HÅRD VIND '+f(L.tw.sS,1)+' kn');if(al.gpsOn)msgs.push('GPS 1 OCH 2 SKILJER '+f(L.gpsDiff,0)+' m');
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
  if(L.tw){H.push([L.tw.sr,L.tw.s,Math.abs(L.tw.a)]);if(H.length>MAXH)H.shift()}
  if(tab==='sail')drawTws();
@@ -704,7 +723,7 @@ function simAisStep(){
  const dt=(now-SIM.t)/3600000;SIM.t=now;
  SIM.la+=SIM.s*dt/60*Math.cos(SIM.c*D2R);SIM.lo+=SIM.s*dt/60*Math.sin(SIM.c*D2R)/Math.cos(SIM.la*D2R);
  return{m:'TEST',n:'TESTMÅL (simulerat)',la:SIM.la,lo:SIM.lo,c:SIM.c,s:SIM.s,h:SIM.c,a:0,cl:1,sim:true}}
-async function aisPoll(){if(tab!=='map'&&!Object.keys(RIVS).length)return;let list=[];try{list=await getJ('/api/ais')}catch(e){list=AIS.list.filter(t=>!t.sim)}
+async function aisPoll(){if(tab!=='map'&&!Object.keys(RIVS).length&&Date.now()-(AIS.t||0)<9000)return;/* var 9:e s ändå, för AIS-polaren */let list=[];try{list=await getJ('/api/ais')}catch(e){list=AIS.list.filter(t=>!t.sim)}
  const st=simAisStep();if(st)list=list.concat(st);AIS.list=list;AIS.t=Date.now();rivTick();if(tab==='map'){aisCardDraw();drawMap()}}
 simAisBtn();
 setInterval(aisPoll,3000);
@@ -731,7 +750,7 @@ function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard
   const k=cpa(t);if(k)rows.push(['Närmast (CPA)',f(k.d,2)+' nm',k.t>0.5?'om '+Math.round(k.t)+' min':'nu'])}
  if(t.h!=null&&t.h<360)rows.push(['Stäv',deg(t.h),'']);
  $('aisKv').innerHTML=rows.map(r=>`<div><b>${r[1]}</b><span>${r[0]}${r[2]?' – '+r[2]:''}</span></div>`).join('');
- $('aisRiv').textContent=RIVS[t.m]?'Avmarkera':'Markera för jämförelse';
+ $('aisRiv').textContent=RIVS[t.m]?'Avmarkera':'Markera för jämförelse';$('aisFol').textContent=FOL&&FOL.m===t.m?'Sluta följa':'Följ';
  $('aisH').textContent=t.sim?'Simulerat mål för att prova kartan och CPA. Det skickas inte till plottern. Stäng av med knappen AIS-test på kartan.':'Senast hörd för '+t.a+' s sedan. Fartjämförelsen är fart över grund för båda båtarna.'}
 function aisPick(x,y){if(!MAP.c||!AIS.list.length)return false;const z=MAP.z,box=$('mapBox'),[cx,cy]=ll2px(MAP.c[0],MAP.c[1],z),ox=cx-box.clientWidth/2,oy=cy-box.clientHeight/2;
  let best=null,bd=28;for(const t of AIS.list){const q=ll2px(t.la,t.lo,z),d=Math.hypot(q[0]-ox-x,q[1]-oy-y);if(d<bd){bd=d;best=t}}
@@ -909,7 +928,7 @@ function polV(tws,twa){const a=Math.abs(twa);let v=0;
   const ja=x=>{const A=P.twa;if(x<=A[0])return[0,0,0];for(let j=0;j<A.length-1;j++)if(x<=A[j+1])return[j,j+1,(x-A[j])/(A[j+1]-A[j])];return[A.length-1,A.length-1,0]};
   const[i0,i1,wi]=ix(tws),[j0,j1,wj]=ja(a),q=(i,j)=>P.v[i]&&P.v[i][j]>0?P.v[i][j]:null,c=[q(i0,j0),q(i0,j1),q(i1,j0),q(i1,j1)];
   if(c.every(x=>x!=null))v=(c[0]*(1-wj)+c[1]*wj)*(1-wi)+(c[2]*(1-wj)+c[3]*wj)*wi}
- return v>0?v:polDef(tws,a)}
+ return v>0?v:(typeof TP!=='undefined'&&TP?tpV(tws,a):polDef(tws,a))}
 // land ur OSM-rutor: vatten är #aad3df
 function landTile(z,x,y){const k=z+'/'+x+'/'+y;let o=RT.land[k];if(o)return o;o=RT.land[k]={ok:false,bad:false,d:null};
  const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=256;const x2=c.getContext('2d',{willReadFrequently:true});x2.drawImage(i,0,0);o.d=x2.getImageData(0,0,256,256).data;o.ok=true}catch(e){o.bad=true}};
@@ -973,7 +992,7 @@ async function sdList(){if(DEMO)return;let j;try{const r=await fetch('/api/sd');
  $('sdSum').textContent=(j.on?'loggar':'loggning av')+' · '+mb(j.total-j.used)+' ledigt';
  const fs=(j.files||[]).sort((a,b)=>b.n<a.n?-1:1);
  $('sdList').innerHTML=fs.length?'<div class="scroll"><table><thead><tr><th>Logg</th><th>Storlek</th><th>Senast</th><th></th></tr></thead><tbody>'+fs.map(x=>`<tr><td>${esc(x.n)}${x.n===j.cur?' <span style="color:var(--acc)">● loggar nu</span>':''}</td><td>${mb(x.size)}</td><td>${x.t>1e9?new Date(x.t*1000).toLocaleString('sv-SE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–'}</td>`+
-  `<td style="white-space:nowrap"><button class="pri" onclick="sdOpen('${esc(x.n)}')">Öppna</button> <a href="/api/sdfile?n=${encodeURIComponent(x.n)}" download><button>Ladda ner</button></a>${x.n===j.cur?'':` <button onclick="sdDel('${esc(x.n)}')">Ta bort</button>`}</td></tr>`).join('')+'</tbody></table></div>':'<p class="hint">Inga loggar än.</p>'}
+  `<td style="white-space:nowrap"><button class="pri" onclick="sdOpen('${esc(x.n)}')">Öppna</button>${x.n===j.cur?'':` <button onclick="rpStart('${esc(x.n)}')">Spela upp</button>`} <a href="/api/sdfile?n=${encodeURIComponent(x.n)}" download><button>Ladda ner</button></a>${x.n===j.cur?'':` <button onclick="sdDel('${esc(x.n)}')">Ta bort</button>`}</td></tr>`).join('')+'</tbody></table></div>':'<p class="hint">Inga loggar än.</p>'}
 async function sdDel(n){if(!confirm('Ta bort '+n+' från SD-kortet?'))return;try{await fetch('/api/sddel?n='+encodeURIComponent(n),{method:'POST'})}catch(e){}sdList()}
 async function sdSet(on){try{await fetch('/api/sd',{method:'POST',body:JSON.stringify({on})})}catch(e){}sdList();setTimeout(sdShow,500)}
 async function sdOpen(n){
@@ -996,15 +1015,17 @@ const SH={ver:{},fcT:null};
 async function shGet(k){try{const r=await fetch('/api/state?k='+k);if(!r.ok)return undefined;return await r.json()}catch(e){return undefined}}
 function shPut(k,v){if(DEMO)return;fetch('/api/state?k='+k,{method:'POST',body:JSON.stringify(v)}).then(r=>r.json()).then(j=>{if(j&&j.ver)SH.ver[k]=j.ver}).catch(()=>{})}
 function shFcSoon(){clearTimeout(SH.fcT);SH.fcT=setTimeout(()=>shPut('fcLong',FC.long),60000)}
+const SHX={};   // fler delade nycklar: SHX[k]={apply(d),push()}
 function shApply(k,d){
+ if(SHX[k]){SHX[k].apply(d);return}
  if(k==='route'){if(d==null)return;const nd=d.dest||null;if(JSON.stringify(nd)===JSON.stringify(RT.dest))return;
   RT.dest=nd;try{nd?localStorage.setItem('rtDest',JSON.stringify(nd)):localStorage.removeItem('rtDest')}catch(e){}if(nd){if(L.pos)rtRun()}else{RT.route=null;$('rtKv').style.display='none';$('rtInfo').textContent='välj ett mål i kartan'}if(tab==='map')drawMap()}
  if(k==='rivs'){if(!Array.isArray(d))return;const keep={};for(const o of d)keep[o.m]=RIVS[o.m]||{name:o.name,h:[]};for(const m in RIVS)delete RIVS[m];Object.assign(RIVS,keep);try{localStorage.setItem('rivs',JSON.stringify(d))}catch(e){}winDraw()}
  if(k==='fcLong'){if(!d||typeof d!=='object')return;for(const id in d){FC.long[id]=Object.assign({},d[id],FC.long[id]||{})}try{localStorage.setItem('fcLong',JSON.stringify(FC.long))}catch(e){}fcScore()}}
 async function shPoll(){if(DEMO)return;let v;try{const r=await fetch('/api/state');if(!r.ok)return;v=await r.json()}catch(e){return}if(!v||typeof v!=='object'||Array.isArray(v))return;
- for(const k of ['route','rivs','fcLong']){if(v[k]===undefined||v[k]===SH.ver[k])continue;const first=SH.ver[k]===undefined;SH.ver[k]=v[k];const d=await shGet(k);
+ for(const k of ['route','rivs','fcLong',...Object.keys(SHX)]){if(v[k]===undefined||v[k]===SH.ver[k])continue;const first=SH.ver[k]===undefined;SH.ver[k]=v[k];const d=await shGet(k);
   if(d==null&&first){ // kalibratorn har inget än: lämna det den här skärmen har
-   if(k==='route'&&RT.dest)shPut('route',{dest:RT.dest});if(k==='rivs'&&Object.keys(RIVS).length)rivSave();if(k==='fcLong'&&Object.keys(FC.long).length)shPut('fcLong',FC.long);continue}
+   if(k==='route'&&RT.dest)shPut('route',{dest:RT.dest});if(k==='rivs'&&Object.keys(RIVS).length)rivSave();if(k==='fcLong'&&Object.keys(FC.long).length)shPut('fcLong',FC.long);if(SHX[k]&&SHX[k].push)SHX[k].push();continue}
   shApply(k,d)}}
 if(!DEMO){setTimeout(shPoll,1500);setInterval(shPoll,10000)}
 
@@ -1018,4 +1039,110 @@ async function trkPoll(){if(DEMO)return;const now=Date.now(),since=ET.t?now-ET.t
  if(MAP.track.length>4320)MAP.track.splice(0,MAP.track.length-4320);ET.t=now;mapSave()}
 if(!DEMO){setTimeout(trkPoll,2000);setInterval(trkPoll,10000)}
 theme(th);getCfg();pollLive();pollStats();setInterval(pollLive,500);setInterval(pollStats,2000);setInterval(pollPolar,10000);
+
+// ================= Följd båt (prestanda till plottern som luftfuktighet) =================
+let FOL=null;try{FOL=JSON.parse(localStorage.getItem('follow')||'null')}catch(e){}
+function folSave(){try{localStorage.setItem('follow',JSON.stringify(FOL))}catch(e){}shPut('follow',FOL)}
+function folToggle(m){if(m==null)return;const t=AIS.list.find(x=>x.m===m);
+ if(FOL&&FOL.m===m){FOL=null;toast('Följer ingen båt')}else{FOL={m,name:t&&t.n||('MMSI '+m)};if(!RIVS[m])rivToggle(m);toast('Följer '+FOL.name+' – vår VMG i % av dess visas här och kan skickas till plottern')}
+ folSave();aisCardDraw();folDraw()}
+SHX.follow={apply(d){FOL=d&&d.m?d:null;try{localStorage.setItem('follow',JSON.stringify(FOL))}catch(e){}folDraw()},push(){if(FOL)shPut('follow',FOL)}};
+function folDraw(){const k=$('folKv');if(!FOL){k.style.display='none';return}k.style.display='';
+ $('folName').textContent='% av '+FOL.name+'s VMG'+(L.follow&&L.follow.hum?' · skickas till plottern':'');
+ $('folPct').textContent=L.follow&&L.follow.m===FOL.m&&L.follow.pct!=null?L.follow.pct+' %':(DEMO?'i kalibratorn':'–')}
+setInterval(folDraw,2000);
+
+// ================= Målpolar (båtmodell eller egen fil) =================
+// Xp 38: ORC International 2023, FIN-11448 "Xpress". Kryssvinkel och VMG ger kryssfarten; 165° och 180° uppskattade.
+const ORC_XP38={tws:[6,8,10,12,14,16,20],beatA:[43.0,41.4,40.8,40.5,40.2,40.2,41.4],beatVmg:[3.63,4.34,4.73,4.90,4.98,5.02,4.97],
+ a:[52,60,75,90,110,120,135,150],v:[[5.53,6.50,6.99,7.19,7.29,7.35,7.36],[5.83,6.79,7.27,7.47,7.57,7.63,7.66],[6.15,7.01,7.49,7.76,7.90,8.00,8.09],[6.39,7.30,7.72,7.92,8.10,8.30,8.55],
+ [6.22,7.26,7.80,8.18,8.52,8.81,9.22],[5.91,7.04,7.70,8.15,8.55,8.88,9.61],[5.25,6.50,7.37,7.91,8.37,8.84,9.90],[4.43,5.62,6.61,7.31,7.75,8.09,8.80]]};
+const TP_A=[0,30,33,36,38,40,42,44,46,48,52,60,75,90,110,120,135,150,165,180];
+function orcGrid(o,name){const v=o.tws.map((w,i)=>{const pts=[[o.beatA[i],o.beatVmg[i]/Math.cos(o.beatA[i]*Math.PI/180)]];
+  o.a.forEach((a,j)=>pts.push([a,o.v[j][i]]));const v150=o.v[o.a.length-1][i];pts.push([165,v150*0.9],[180,v150*0.82]);
+  return TP_A.map(a=>{if(a<o.beatA[i]-8)return 0;if(a<o.beatA[i]){return pts[0][1]*(a-(o.beatA[i]-8))/8}
+   for(let k=0;k<pts.length-1;k++)if(a>=pts[k][0]&&a<=pts[k+1][0]){const t=(a-pts[k][0])/(pts[k+1][0]-pts[k][0]);return pts[k][1]+(pts[k+1][1]-pts[k][1])*t}return pts[pts.length-1][1]})});
+ return{name,src:'orc',tws:o.tws.slice(),twa:TP_A.slice(),v}}
+let TP=null;try{TP=JSON.parse(localStorage.getItem('tpol')||'null')}catch(e){}
+function tpV(tws,twa){if(!TP)return 0;const a=Math.abs(twa),T=TP.tws,A=TP.twa;
+ const ix=(X,x)=>{if(x<=X[0])return[0,0,0];for(let i=0;i<X.length-1;i++)if(x<=X[i+1])return[i,i+1,(x-X[i])/(X[i+1]-X[i])];return[X.length-1,X.length-1,0]};
+ const[i0,i1,wi]=ix(T,tws),[j0,j1,wj]=ix(A,a),q=(i,j)=>TP.v[i]&&TP.v[i][j]||0;
+ let v=(q(i0,j0)*(1-wj)+q(i0,j1)*wj)*(1-wi)+(q(i1,j0)*(1-wj)+q(i1,j1)*wj)*wi;
+ if(tws<T[0])v*=Math.max(0,tws/T[0]);return v}
+function tpTargets(tws){if(!TP||!(tws>0))return null;let up=[0,0,0],dn=[0,0,0];
+ for(let a=25;a<=180;a++){const v=tpV(tws,a),c=v*Math.cos(a*Math.PI/180);if(a<=90&&c>up[2])up=[a,v,c];if(a>=90&&-c>dn[2])dn=[a,v,-c]}
+ return up[2]>0&&dn[2]>0?{up,dn}:null}
+function tpSet(o,share){TP=o;try{o?localStorage.setItem('tpol',JSON.stringify(o)):localStorage.removeItem('tpol')}catch(e){}if(share)shPut('tpol',o);tpUi()}
+SHX.tpol={apply(d){if(JSON.stringify(d||null)===JSON.stringify(TP))return;tpSet(d&&d.v?d:null,false)},push(){if(TP)shPut('tpol',TP)}};
+function tpChoose(v){if(v==='file'){$('tpFile').click();$('tpSel').value=TP?(TP.src==='orc'?'xp38':'file'):'';return}
+ if(v==='xp38')tpSet(orcGrid(ORC_XP38,'X-Yachts Xp 38 (ORC)'),true);else{if(TP&&!confirm('Ta bort målpolaren för alla skärmar?')){tpUi();return}tpSet(null,true)}}
+function tpParse(txt){const rows=txt.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!/^[#;!]/.test(l)).map(l=>l.split(/[\t;, ]+/));
+ if(rows.length<3)throw'för få rader';
+ const head=rows[0].slice(1).map(Number);if(head.some(isNaN)||!head.length)throw'första raden ska vara vindstyrkor';
+ let body=rows.slice(1).map(r=>r.map(Number)).filter(r=>!isNaN(r[0]));
+ let tws=head,twa=body.map(r=>r[0]),grid=tws.map((_,i)=>body.map(r=>r[i+1]>0?r[i+1]:0));
+ if(Math.max(...head)>60&&Math.max(...twa)<=60){const t=tws;tws=twa;twa=t;grid=tws.map((_,i)=>twa.map((_,j)=>body[i][j+1]>0?body[i][j+1]:0))}   // TWS i raderna
+ if(Math.max(...twa)>180||Math.max(...tws)>60)throw'kan inte läsa ut TWA och TWS';
+ const ord=twa.map((a,j)=>j).sort((x,y)=>twa[x]-twa[y]);twa=ord.map(j=>twa[j]);grid=grid.map(r=>ord.map(j=>r[j]));
+ if(twa[0]>0){twa.unshift(0);grid.forEach(r=>r.unshift(0))}
+ const ot=tws.map((w,i)=>i).sort((x,y)=>tws[x]-tws[y]);return{tws:ot.map(i=>tws[i]),twa,v:ot.map(i=>grid[i])}}
+function tpImport(file){if(!file)return;const r=new FileReader();r.onload=()=>{try{const o=tpParse(String(r.result));o.name=file.name.replace(/\.[^.]+$/,'');o.src='file';tpSet(o,true);toast('Målpolaren inläst')}catch(e){alert('Kunde inte läsa polarfilen: '+e)}$('tpFile').value=''};r.readAsText(file)}
+const TP_COL=['#5B93E6','#6BCB93','#F0B35A','#D95A96','#B48CF2','#E4ECEF','#FF7A5A','#5AD1FF'];
+function polSvg(el,curves,dots){const W=420,cx=40,cy=210,R=190;let mx=0;curves.forEach(c=>c.pts.forEach(p=>mx=Math.max(mx,p[1])));(dots||[]).forEach(p=>mx=Math.max(mx,p[1]));mx=Math.ceil((mx||8)+0.5);
+ const xy=(a,v)=>[cx+R*v/mx*Math.sin(a*Math.PI/180),cy-R*v/mx*Math.cos(a*Math.PI/180)];let h='';
+ for(let k=2;k<=mx;k+=2){h+=`<path d="M${cx} ${cy-R*k/mx} A${R*k/mx} ${R*k/mx} 0 0 1 ${cx} ${cy+R*k/mx}" fill="none" stroke="currentColor" stroke-opacity=".12"/><text x="${cx+3}" y="${cy-R*k/mx-2}" font-size="11" fill="currentColor" fill-opacity=".5">${k}</text>`}
+ for(let a=0;a<=180;a+=30){const[x,y]=xy(a,mx);h+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="currentColor" stroke-opacity=".1"/><text x="${xy(a,mx*1.04)[0]}" y="${xy(a,mx*1.04)[1]+4}" font-size="11" fill="currentColor" fill-opacity=".5" text-anchor="middle">${a}°</text>`}
+ curves.forEach(c=>{const p=c.pts.filter(q=>q[1]>0).map(q=>xy(q[0],q[1]));if(p.length>1)h+=`<polyline points="${p.map(q=>q.map(x=>x.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="${c.col}" stroke-width="2.5"${c.dash?' stroke-dasharray="6 5"':''}/>`});
+ (dots||[]).forEach(d=>{const[x,y]=xy(d[0],d[1]);h+=`<circle cx="${x}" cy="${y}" r="${4+Math.min(5,(d[2]||1)/3)}" fill="#D95A96" fill-opacity=".85"/>`});
+ el.innerHTML=h}
+function tpUi(){$('tpSel').value=TP?(TP.src==='orc'?'xp38':'file'):'';$('tpInfo').textContent=TP?TP.name:'ingen vald';
+ if(TP){const cs=TP.tws.map((w,i)=>({col:TP_COL[i%TP_COL.length],pts:TP.twa.map((a,j)=>[a,TP.v[i][j]])}));polSvg($('tpSvg'),cs);
+  $('tpLeg').innerHTML=TP.tws.map((w,i)=>`<span><b style="color:${TP_COL[i%TP_COL.length]}">●</b> ${w} kn</span>`).join('')}else{$('tpSvg').innerHTML='';$('tpLeg').innerHTML=''}
+ tpTick()}
+function tpTick(){const tws=g(L,'tw','sS'),twa=g(L,'tw','aS'),stw=g(L,'tw','stwS');
+ const v=TP&&tws>0&&twa!=null?tpV(tws,twa):0;$('pTgtV').textContent=v>0.3?f(v,2):'–';$('pTgt').textContent=v>0.3&&stw!=null?Math.round(100*stw/v):'–';
+ const t=tpTargets(tws);$('pTUp').textContent=t?Math.round(t.up[0])+'° / '+f(t.up[1],1):'–';$('pTDn').textContent=t?Math.round(t.dn[0])+'° / '+f(t.dn[1],1):'–'}
+setInterval(tpTick,1000);setTimeout(tpUi,50);
+
+// ================= AIS-båtarnas polar =================
+const AP_TWS=[4,6,8,10,12,14,16,20,25];
+let APS={d:{},last:{}};try{APS.d=JSON.parse(localStorage.getItem('aisPol')||'{}')}catch(e){}
+function apBinW(w){let b=AP_TWS[0];for(const x of AP_TWS)if(Math.abs(x-w)<Math.abs(b-w))b=x;return b}
+function apTick(){const twd=g(L,'tw','dS'),tws=g(L,'tw','sS');if(twd==null||!(tws>2)||!AIS||!AIS.list)return;const now=Date.now();let ch=false;
+ for(const t of AIS.list){if(t.sim||t.s==null||t.c==null||t.a>30||t.s<0.8)continue;
+  const p=APS.last[t.m];APS.last[t.m]={c:t.c,s:t.s,t:now};
+  if(!p||now-p.t>40000||Math.abs(((t.c-p.c+540)%360)-180)>12||Math.abs(t.s-p.s)>1.5)continue;   // stadig kurs och fart
+  const twa=Math.abs(((t.c-twd+540)%360)-180);if(twa<25)continue;
+  const k=apBinW(tws)+'|'+Math.min(180,Math.round(twa/10)*10);
+  const o=APS.d[t.m]=APS.d[t.m]||{n:t.n||'',b:{}};if(t.n)o.n=t.n;const a=o.b[k]=o.b[k]||[];
+  a.push(Math.round(t.s*10)/10);a.sort((x,y)=>y-x);if(a.length>15)a.splice(10,a.length-10);   // behåll de bästa
+  o.c=(o.c||0)+1;ch=true}
+ if(ch){try{localStorage.setItem('aisPol',JSON.stringify(APS.d))}catch(e){}if(!APS.shT)APS.shT=setTimeout(()=>{APS.shT=null;shPut('aisPol',APS.d)},300000);if(tab==='perf')apDraw(true)}}
+setInterval(apTick,10000);
+SHX.aisPol={apply(d){if(!d||typeof d!=='object')return;for(const m in d){const o=APS.d[m];if(!o||(d[m].c||0)>(o.c||0))APS.d[m]=d[m]}try{localStorage.setItem('aisPol',JSON.stringify(APS.d))}catch(e){}apDraw(true)},push(){if(Object.keys(APS.d).length)shPut('aisPol',APS.d)}};
+function apP80(a){if(!a||!a.length)return null;const s=a.slice().sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*0.8))]}
+function apReset(){APS.d={};try{localStorage.removeItem('aisPol')}catch(e){}shPut('aisPol',{});apDraw(true)}
+function apDraw(keep){const bs=$('apBoat'),ts=$('apTws');const ms=Object.keys(APS.d).sort((x,y)=>(RIVS[y]?1e6:0)+(APS.d[y].c||0)-((RIVS[x]?1e6:0)+(APS.d[x].c||0)));
+ $('apInfo').textContent=ms.length?ms.length+' båtar':'samlar… (behöver sann vind och AIS-båtar i rörelse)';
+ const cur=bs.value;bs.innerHTML=ms.map(m=>`<option value="${m}">${esc(APS.d[m].n||'MMSI '+m)}${RIVS[m]?' ★':''} (${APS.d[m].c||0})</option>`).join('');if(ms.includes(cur))bs.value=cur;
+ const o=APS.d[bs.value];if(!o){$('apSvg').innerHTML='';$('apT').innerHTML='';return}
+ const wset=[...new Set(Object.keys(o.b).map(k=>+k.split('|')[0]))].sort((a,b)=>a-b);const cw=ts.value;
+ ts.innerHTML=wset.map(w=>`<option value="${w}">${w} kn (${Object.keys(o.b).filter(k=>+k.split('|')[0]===w).reduce((n,k)=>n+o.b[k].length,0)})</option>`).join('');
+ if(wset.map(String).includes(cw))ts.value=cw;else if(!keep||!cw){const now=g(L,'tw','sS');if(now>0&&wset.length)ts.value=String(wset.reduce((b,x)=>Math.abs(x-now)<Math.abs(b-now)?x:b))}
+ const w=+ts.value;const ang=[];for(let a=30;a<=180;a+=10)ang.push(a);
+ const dots=ang.map(a=>{const x=o.b[w+'|'+a];return x?[a,apP80(x),x.length]:null}).filter(Boolean);
+ const curves=[{col:'#5B93E6',pts:ang.map(a=>[a,polV(w,a)])}];if(TP)curves.push({col:'#6BCB93',dash:true,pts:ang.map(a=>[a,tpV(w,a)])});
+ polSvg($('apSvg'),curves,dots);
+ $('apT').innerHTML=dots.map(d=>{const us=polV(w,d[0]),tg=TP?tpV(w,d[0]):0;const df=us>0.3?Math.round(100*(d[1]/us-1)):null;
+  return `<tr><td>${d[0]}°</td><td>${f(d[1],1)}</td><td>${us>0.3?f(us,1):'–'}</td><td>${tg>0.3?f(tg,1):'–'}</td><td style="color:${df==null?'':df>0?'var(--warn)':'var(--ok)'}">${df==null?'–':(df>0?'+':'')+df+' %'}</td><td>${d[2]}</td></tr>`}).join('')||'<tr><td colspan="6" class="hint">Inga mätningar vid den här vindstyrkan.</td></tr>'}
+document.querySelectorAll('nav button[data-t="perf"]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{apDraw(true);tpUi()},100)}));
+
+// ================= Uppspelning av logg från SD-kortet =================
+async function rpStart(n){if(!confirm('Spela upp '+n+' i kalibratorn?\n\nUnder uppspelningen använder kalibratorn loggens värden i stället för givarna, och inget skickas till plottern om du inte väljer det. Kalibrera inte under uppspelning.'))return;
+ try{const r=await fetch('/api/replay',{method:'POST',body:JSON.stringify({n,speed:+$('rpSpd').value||1,out:false})});const j=await r.json().catch(()=>({}));if(!r.ok)throw j.err||r.status;toast('Spelar upp '+n);document.querySelector('nav button[data-t="sail"]')?.click()}catch(e){alert('Kunde inte spela upp: '+e)}}
+async function rpCmd(o){try{await fetch('/api/replay',{method:'POST',body:JSON.stringify(o)})}catch(e){}}
+function rpShow(){const r=L.replay,bar=$('rpBar');if(!r||!r.on){bar.style.display='none';if(r&&r.msg&&rpShow.was){toast('Uppspelningen klar: '+r.msg)}rpShow.was=false;return}rpShow.was=true;
+ bar.style.display='';const t=r.t||0;$('rpTxt').textContent=r.n+' · '+Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+' in i loggen · '+(r.size?Math.round(100*r.pos/r.size):0)+' %'+(r.pause?' · pausad':'');
+ if(document.activeElement!==$('rpSpd'))$('rpSpd').value=String(r.speed>=20?20:r.speed>=10?10:r.speed>=5?5:r.speed>=2?2:1);$('rpOut').checked=!!r.out;$('rpPz').textContent=r.pause?'Fortsätt':'Paus'}
+setInterval(rpShow,1000);
 </script></body></html>

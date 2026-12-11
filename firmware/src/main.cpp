@@ -42,6 +42,7 @@ static void apNoGateway();
 #include "page_test.h"
 #include <LittleFS.h>
 #include "sdlog.h"
+#include "replay.h"
 
 using namespace core;
 
@@ -55,7 +56,7 @@ tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
 
-const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 0};
+const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 130313L, 0};
 
 WebServer web(80);
 
@@ -94,9 +95,9 @@ void loadCal() {
   if (n == sizeof(cal)) { Cal t; prefs.getBytes("c", &t, sizeof(t)); if (t.version == CAL_VERSION) cal = t; }
   else if (n > 0 && n < sizeof(cal)) {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
-    // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats.
+    // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats. Version 8: före två GPS-källor.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : 0;
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
@@ -221,7 +222,7 @@ static void canHwListenOnly(bool on) {
 }
 
 // ---------- Skicka ----------
-static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); SdLog::rec(m, MainBus.GetN2kSource()); return true; } return false; }
+static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen || (Replay::on && !Replay::out)) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); SdLog::rec(m, MainBus.GetN2kSource()); return true; } return false; }
 static bool isManagementPGN(unsigned long p) {
   switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
@@ -235,7 +236,7 @@ static bool isProprietaryPGN(unsigned long p) {
 }
 static bool passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
-  if (listenOnly || !busOpen || !splitActive()) return false;
+  if (listenOnly || !busOpen || !splitActive() || (Replay::on && !Replay::out)) return false;
   if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return false;
   tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); return true; }
   return false;
@@ -277,6 +278,41 @@ static void aisName(uint32_t mmsi, const char *n) {
 }
 
 // ---------- Ta emot och kalibrera ----------
+static uint32_t followMmsi = 0;                         // följd AIS-båt (se perfTick)
+static double perfPct = NAN; static uint32_t perfT = 0;
+
+// ---------- GPS-källor: följ upp till fyra, välj en ----------
+struct GpsSrc { uint8_t src = 255; double lat = NAN, lon = NAN, hdop = NAN; int sats = -1; uint32_t t = 0, t25 = 0, t29 = 0; bool noFix = false; };
+static GpsSrc gps[4];
+static bool gpsFresh(const GpsSrc &g, uint32_t now) { return g.t && now - g.t < 3000 && !g.noFix && !isnan(g.lat); }
+static GpsSrc *gpsBySrc(uint8_t s) { for (auto &g : gps) if (g.t && g.src == s) return &g; return nullptr; }
+static void gpsPick(uint32_t now) {
+  GpsSrc *g1 = cal.gpsSrc1 != 255 ? gpsBySrc(cal.gpsSrc1) : nullptr, *g2 = cal.gpsSrc2 != 255 ? gpsBySrc(cal.gpsSrc2) : nullptr;
+  bool f1 = g1 && gpsFresh(*g1, now), f2 = g2 && gpsFresh(*g2, now);
+  GpsSrc *best = nullptr;
+  if (cal.gpsPick == 1 && f1) best = g1;
+  else if (cal.gpsPick == 2 && f2) best = g2;
+  else if (f1 && f2) {   // bästa HDOP, med marginal så att den inte hoppar fram och tillbaka
+    GpsSrc *cur = live.posSrc == g1->src ? g1 : (live.posSrc == g2->src ? g2 : nullptr), *oth = cur == g1 ? g2 : g1;
+    if (!cur) best = (isnan(g2->hdop) || (!isnan(g1->hdop) && g1->hdop <= g2->hdop)) ? g1 : g2;
+    else best = (!isnan(oth->hdop) && !isnan(cur->hdop) && oth->hdop < cur->hdop * 0.7) ? oth : cur;
+  } else if (f1) best = g1; else if (f2) best = g2;
+  else {   // ingen inlagd GPS är aktuell: ta den aktuella källa som hörts senast (som förut)
+    for (auto &g : gps) if (gpsFresh(g, now) && (!best || g.t > best->t)) best = &g;
+  }
+  if (best) { live.lat = best->lat; live.lon = best->lon; live.posT = best->t; live.posSrc = best->src; }
+}
+static void gpsNote(uint8_t src, double lat, double lon, double hdop, int sats, bool noFix, bool is29, uint32_t now) {
+  GpsSrc *g = gpsBySrc(src);
+  if (!g) { g = &gps[0]; for (auto &x : gps) { if (!x.t) { g = &x; break; } if (x.t < g->t) g = &x; } *g = GpsSrc(); g->src = src; }
+  // Har källan både 129025 och 129029 används 129025 för positionen (kommer oftare), 129029 för HDOP och satelliter
+  if (is29) {
+    g->hdop = hdop; g->sats = sats; g->noFix = noFix; g->t29 = now;
+    if (!g->t25 || now - g->t25 > 2000) { g->lat = lat; g->lon = lon; g->t = now; }
+  } else { g->lat = lat; g->lon = lon; g->t25 = now; g->t = now; if (g->t29 && now - g->t29 > 5000) g->noFix = false; }
+  gpsPick(now);
+}
+
 void handleMsg(const tN2kMsg &m, bool fromSensors) {
   tN2kMsg out; unsigned char sid; uint32_t now = millis();
   switch (m.PGN) {
@@ -439,14 +475,14 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     }
     case 129025L: {
       double lat, lon;
-      if (ParseN2kPGN129025(m, lat, lon) && !N2kIsNA(lat) && !N2kIsNA(lon)) { live.lat = lat; live.lon = lon; live.posT = now; }
+      if (ParseN2kPGN129025(m, lat, lon) && !N2kIsNA(lat) && !N2kIsNA(lon)) gpsNote(m.Source, lat, lon, NAN, -1, false, false, now);
       break;
     }
-    case 129029L: {   // reserv om ingen 129025 finns
-      if (live.posT && now - live.posT < 2000) break;
+    case 129029L: {   // ger också HDOP och antal satelliter
       unsigned char s2; uint16_t days; double secs, lat, lon, alt; tN2kGNSStype gt; tN2kGNSSmethod gm;
       unsigned char nSat; double hdop, pdop, geo; unsigned char nRef; tN2kGNSStype rt; uint16_t rid; double age;
-      if (ParseN2kPGN129029(m, s2, days, secs, lat, lon, alt, gt, gm, nSat, hdop, pdop, geo, nRef, rt, rid, age) && !N2kIsNA(lat) && !N2kIsNA(lon)) { live.lat = lat; live.lon = lon; live.posT = now; }
+      if (ParseN2kPGN129029(m, s2, days, secs, lat, lon, alt, gt, gm, nSat, hdop, pdop, geo, nRef, rt, rid, age) && !N2kIsNA(lat) && !N2kIsNA(lon))
+        gpsNote(m.Source, lat, lon, N2kIsNA(hdop) ? NAN : hdop, nSat == 0xFF ? -1 : nSat, gm == N2kGNSSm_noGNSS, true, now);
       break;
     }
     case 129026L: {
@@ -464,7 +500,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
 void onMainMsg(const tN2kMsg &m) {
   devNote(m, 0);
   SdLog::rec(m, m.Source);
-  if (m.Source == MainBus.GetN2kSource()) return;
+  if (m.Source == MainBus.GetN2kSource() || Replay::on) return;   // under uppspelning används inte riktiga data
   if (splitActive()) {
     // Givarna sitter på sensorbussen; huvudbussen ger GPS, variation och krängning om de finns där
     if (m.PGN == 129026L || m.PGN == 129025L || m.PGN == 129029L || m.PGN == 127258L || m.PGN == 127257L) handleMsg(m, false);
@@ -508,14 +544,14 @@ static void linkPoll() {
         linkMsgs++;
         devNote(m, 1);
         SdLog::rec(m, buf[3]);
-        handleMsg(m, true);
+        if (!Replay::on) handleMsg(m, true);
       } break;
     }
   }
 }
 #endif
 #if DUAL_BUS
-void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); handleMsg(m, true); }
+void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if (!Replay::on) handleMsg(m, true); }
 #endif
 
 // ---------- Webb ----------
@@ -536,6 +572,31 @@ void handleLive() {
     if (st == WL_CONNECTED) { w["ip"] = WiFi.localIP().toString(); w["rssi"] = WiFi.RSSI(); w["ch"] = WiFi.channel(); }
     else if (staSsid.length()) w["err"] = st == WL_NO_SSID_AVAIL ? "hittar inte nätet" : st == WL_CONNECT_FAILED ? "fel lösenord?" : "ansluter…";
     w["ap"] = AP_SSID; w["apIp"] = WiFi.softAPIP().toString(); w["apN"] = WiFi.softAPgetStationNum();
+  }
+  {  // GPS-källor
+    uint32_t now = millis(); JsonArray ga = o["gps"].to<JsonArray>();
+    double b1la = NAN, b1lo = NAN, b2la = NAN, b2lo = NAN;
+    for (auto &g : gps) {
+      if (!g.t || now - g.t > 60000) continue;
+      JsonObject j = ga.add<JsonObject>(); j["s"] = g.src; j["a"] = (now - g.t) / 1000;
+      if (!isnan(g.hdop)) j["hdop"] = round(g.hdop * 10) / 10; if (g.sats >= 0) j["sat"] = g.sats; if (g.noFix) j["nofix"] = true;
+      j["use"] = g.src == live.posSrc;
+      if (g.src == cal.gpsSrc1) j["n"] = 1; else if (g.src == cal.gpsSrc2) j["n"] = 2;
+      double la, lo; bowPosOf(cal, live, now, g.lat, g.lon, g.src, la, lo);
+      if (gpsFresh(g, now) && g.src == cal.gpsSrc1) { b1la = la; b1lo = lo; }
+      if (gpsFresh(g, now) && g.src == cal.gpsSrc2) { b2la = la; b2lo = lo; }
+    }
+    if (!isnan(b1la) && !isnan(b2la)) {
+      double dn = (b2la - b1la) * 111320.0, de = (b2lo - b1lo) * 111320.0 * cos(d2r(b1la)), dd = sqrt(dn * dn + de * de);
+      o["gpsDiff"] = round(dd * 10) / 10;
+      if (cal.gpsAlarm > 0) { o["alarm"]["gps"] = cal.gpsAlarm; if (dd > cal.gpsAlarm) o["alarm"]["gpsOn"] = true; }
+    }
+  }
+  if (followMmsi) { JsonObject p = o["follow"].to<JsonObject>(); p["m"] = followMmsi; if (!isnan(perfPct) && millis() - perfT < 10000) p["pct"] = round(perfPct); p["hum"] = cal.humOn; }
+  if (Replay::on || Replay::err[0]) {
+    JsonObject r = o["replay"].to<JsonObject>(); r["on"] = Replay::on;
+    if (Replay::on) { r["n"] = Replay::name; r["pos"] = Replay::pos(); r["size"] = Replay::size; r["t"] = (uint32_t)(Replay::logMs / 1000); r["speed"] = Replay::speed; r["out"] = Replay::out; r["pause"] = Replay::paused; r["msgs"] = Replay::msgs; }
+    else r["msg"] = Replay::err;
   }
   JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes;
   sendJson(d);
@@ -689,6 +750,8 @@ void handleGetConfig() {
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
   d["twsBands"] = cal.twsBands; d["gpsAft"] = cal.gpsAft; d["gpsStb"] = cal.gpsStb;
+  d["gpsSrc1"] = cal.gpsSrc1; d["gpsSrc2"] = cal.gpsSrc2; d["gpsAft2"] = cal.gpsAft2; d["gpsStb2"] = cal.gpsStb2; d["gpsPick"] = cal.gpsPick; d["gpsAlarm"] = cal.gpsAlarm;
+  d["humOn"] = cal.humOn; d["humInst"] = cal.humInst; d["humMode"] = cal.humMode;
   JsonArray bt = d["bandTws"].to<JsonArray>(); for (float v : cal.bandTws) bt.add(v);
   JsonArray bc = d["awaCorrB"].to<JsonArray>(); for (auto &r : cal.awaCorrB) { JsonArray x = bc.add<JsonArray>(); for (float v : r) x.add(v); }
   JsonArray bw = d["awsB"].to<JsonArray>(); for (auto &r : cal.awsB) { JsonArray x = bw.add<JsonArray>(); for (float v : r) x.add(v); }
@@ -734,6 +797,10 @@ void handlePostConfig() {
   readArr2(d, "awsB", c.awsB, 0.6, 1.4);
   c.twsBands = d["twsBands"] | c.twsBands;
   c.gpsAft = clampd(d["gpsAft"] | c.gpsAft, 0, 40); c.gpsStb = clampd(d["gpsStb"] | c.gpsStb, -10, 10);
+  c.gpsSrc1 = d["gpsSrc1"] | c.gpsSrc1; c.gpsSrc2 = d["gpsSrc2"] | c.gpsSrc2;
+  c.gpsAft2 = clampd(d["gpsAft2"] | c.gpsAft2, 0, 40); c.gpsStb2 = clampd(d["gpsStb2"] | c.gpsStb2, -10, 10);
+  c.gpsPick = (uint8_t)clampd(d["gpsPick"] | (int)c.gpsPick, 0, 2); c.gpsAlarm = clampd(d["gpsAlarm"] | c.gpsAlarm, 0, 500);
+  c.humOn = d["humOn"] | c.humOn; c.humInst = d["humInst"] | c.humInst; c.humMode = (uint8_t)clampd(d["humMode"] | (int)c.humMode, 0, 1);
   if (c.twsBands && !cal.twsBands && bandsUntouched(c)) bandsFromSingle(c);   // slås på första gången: börja från de vanliga tabellerna
   cal = c; saveCal();
   web.send(200, "application/json", "{\"ok\":true}");
@@ -888,12 +955,62 @@ void handleSdDel() {
 }
 
 // ---------- Delat läge för alla skärmar: rutt, markerade båtar, prognosbetyg ----------
-static const char *ST_KEYS[] = {"route", "rivs", "fcLong", "recPlan"};
-static uint32_t stVer[4] = {0, 0, 0, 0};
-static int stKey(const String &k) { for (int i = 0; i < 4; i++) if (k == ST_KEYS[i]) return i; return -1; }
+// ---------- Följd båt: prestanda till plottern som luftfuktighet (130313) ----------
+// Vår VMG i procent av den följda AIS-båtens, längs vindaxeln (mot vinden på kryss, med vinden på läns).
+// Plottern visar den som luftfuktighet. Utjämnas över ungefär en minut.
+static void followLoad() {
+  followMmsi = 0;
+  File f = LittleFS.open("/st_follow.json", "r"); if (!f) return;
+  JsonDocument d; if (!deserializeJson(d, f)) followMmsi = d["m"] | 0UL; f.close();
+}
+static void perfTick(uint32_t now) {
+  AisT *t = followMmsi ? aisSlot(followMmsi, false) : nullptr;
+  bool ok = t && now - t->t < 60000 && !isnan(t->sog) && !isnan(t->cog) && live.sog.fresh(now, 3000) && live.cog.fresh(now, 3000) && A.twOk;
+  double ax = NAN;
+  if (ok) {
+    double twd = A.twdS(), us = live.cog.cal;
+    double rel = fabs(fmod(us - twd + 540, 360) - 180);    // vår vinkel mot vinden enligt kurs över grund
+    ax = rel < 90 ? twd : fmod(twd + 180, 360);
+    double vUs = live.sog.cal * cos(d2r(us - ax)), vThem = t->sog * cos(d2r(t->cog - ax));
+    if (vThem > 0.3 && vUs > -1) {
+      double p = 100.0 * vUs / vThem; if (p < 0) p = 0; if (p > 200) p = 200;
+      perfPct = (isnan(perfPct) || now - perfT > 10000) ? p : perfPct + (p - perfPct) * 0.05;   // ca 1 min vid 1 Hz
+      perfT = now;
+    }
+  }
+  if (!cal.humOn || isnan(perfPct) || now - perfT > 10000) return;
+  double v = cal.humMode == 1 ? 50 + (perfPct - 100) : perfPct;
+  if (v < 0) v = 0; if (v > 200) v = 200;
+  tN2kMsg m; SetN2kPGN130313(m, 0xFF, cal.humInst, N2khs_OutsideHumidity, v); m.Priority = 5;
+  sendMain(m);
+}
+
+// ---------- Uppspelning av logg från SD-kortet ----------
+static void replayMsg(const tN2kMsg &m) { handleMsg(m, true); }
+void handleReplay() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  if (d["stop"] | false) Replay::stop();
+  else if (d["n"].is<const char *>()) {
+    if (!SdLog::ok) { web.send(400, "application/json", "{\"err\":\"inget SD-kort\"}"); return; }
+    String n = d["n"].as<String>();
+    if (n == SdLog::cur) { web.send(400, "application/json", "{\"err\":\"loggen skrivs just nu\"}"); return; }
+    Replay::handler = replayMsg;
+    if (!Replay::start(n.c_str(), d["speed"] | 1.0f, d["out"] | false)) { web.send(400, "application/json", String("{\"err\":\"") + Replay::err + "\"}"); return; }
+  } else {
+    if (d["pause"].is<bool>()) Replay::paused = d["pause"];
+    if (d["speed"].is<float>()) { float v = d["speed"]; Replay::speed = v < 0.25f ? 0.25f : (v > 50 ? 50 : v); }
+    if (d["out"].is<bool>()) Replay::out = d["out"];
+  }
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+
+static const char *ST_KEYS[] = {"route", "rivs", "fcLong", "recPlan", "follow", "aisPol", "tpol"};
+static const int ST_N = 7;
+static uint32_t stVer[ST_N] = {0};
+static int stKey(const String &k) { for (int i = 0; i < ST_N; i++) if (k == ST_KEYS[i]) return i; return -1; }
 void handleStateGet() {
   String k = web.arg("k"); int i = stKey(k);
-  if (i < 0) { JsonDocument d; for (int j = 0; j < 4; j++) d[ST_KEYS[j]] = stVer[j]; sendJson(d); return; }
+  if (i < 0) { JsonDocument d; for (int j = 0; j < ST_N; j++) d[ST_KEYS[j]] = stVer[j]; sendJson(d); return; }
   web.sendHeader("Cache-Control", "no-store"); web.sendHeader("X-Ver", String(stVer[i]));
   File f = LittleFS.open(String("/st_") + k + ".json", "r");
   if (!f) { web.send(200, "application/json", "null"); return; }
@@ -904,6 +1021,7 @@ void handleStatePost() {
   if (i < 0 || b.length() > 120000) { web.send(400, "text/plain", "Fel nyckel eller för stort"); return; }
   File f = LittleFS.open(String("/st_") + k + ".json", "w"); if (!f) { web.send(500, "text/plain", "Kan inte spara"); return; }
   f.print(b); f.close(); stVer[i]++;
+  if (k == "follow") followLoad();
   web.send(200, "application/json", String("{\"ok\":true,\"ver\":") + stVer[i] + "}");
 }
 
@@ -994,6 +1112,7 @@ void setup() {
   // Lämna minst 200 kB till WiFi, webbserver och SD-kortet (v1.0.30-32 tog spåret efter loggen och WiFi svalt)
   LittleFS.begin(true);
   trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
+  followLoad();
   long room = ((long)ESP.getFreeHeap() - 200000L) / (long)sizeof(LogRec);
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
@@ -1056,6 +1175,7 @@ void setup() {
   web.on("/api/apqr", HTTP_GET, handleApQr);
   web.on("/api/sd", HTTP_GET, handleSdList);
   web.on("/api/sd", HTTP_POST, handleSdSet);
+  web.on("/api/replay", HTTP_POST, handleReplay);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
   web.on("/api/sddel", HTTP_POST, handleSdDel);
   web.on("/api/state", HTTP_GET, handleStateGet);
@@ -1110,6 +1230,8 @@ void loop() {
   if (now - t1 >= 1000) { t1 = now; update1Hz(A, cal, live, now); }
   { static uint32_t tT = 0; if (now - tT >= 1000) { tT = now; trackTick(now); } }
   SdLog::tick();
+  Replay::tick();
+  { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
 
