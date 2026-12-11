@@ -97,7 +97,12 @@ static void sendFrame(uint32_t pgn, uint8_t src, uint8_t prio, const uint8_t *da
   sent++;
 }
 
+// Under uppspelning i ESP TX/RX skickas inga givardata över länken (förnyas därifrån, släpper efter angiven tid)
+static uint32_t pauseUntil = 0;
+static bool linkPaused() { return pauseUntil && (int32_t)(pauseUntil - millis()) > 0; }
+
 void onMsg(const tN2kMsg &m) {
+  if (linkPaused()) return;
   if (m.Destination != 0xFF || isManagement(m.PGN) || m.DataLen > 223) return;
   sendFrame(m.PGN, m.Source, m.Priority, m.Data, m.DataLen);
 }
@@ -128,11 +133,17 @@ void setup() {
   ArduinoOTA.setPassword(apPass.c_str());
   ArduinoOTA.begin();
   web.on("/api/info", HTTP_GET, []() {
-    char b[224];
-    snprintf(b, sizeof(b), "{\"fw\":\"%s\",\"sent\":%lu,\"dropped\":%lu,\"node\":%s,\"addr\":%d,\"txerr\":%u,\"why\":\"%s\"}",
-             FW_VER, (unsigned long)sent, (unsigned long)dropped, node ? "true" : "false", node ? (int)Bus.GetN2kSource() : -1,
+    char b[288];
+    snprintf(b, sizeof(b), "{\"fw\":\"%s\",\"paused\":%s,\"sent\":%lu,\"dropped\":%lu,\"node\":%s,\"addr\":%d,\"txerr\":%u,\"why\":\"%s\"}",
+             FW_VER, linkPaused() ? "true" : "false", (unsigned long)sent, (unsigned long)dropped, node ? "true" : "false", node ? (int)Bus.GetN2kSource() : -1,
              (unsigned)MODULE_CAN->TXERR.B.TXERR, hiddenWhy);
     web.send(200, "application/json", b);
+  });
+  web.on("/api/pause", HTTP_POST, []() {
+    String b = web.arg("plain"); int i = b.indexOf("\"s\""); long sec = i < 0 ? 0 : b.substring(b.indexOf(':', i) + 1).toInt();
+    if (sec < 0) sec = 0; if (sec > 120) sec = 120;
+    pauseUntil = sec ? millis() + sec * 1000UL : 0;
+    web.send(200, "application/json", sec ? "{\"paused\":true}" : "{\"paused\":false}");
   });
   web.on("/api/appass", HTTP_POST, []() {
     String b = web.arg("plain"); int i = b.indexOf("\"pass\""); int q1 = i < 0 ? -1 : b.indexOf('"', b.indexOf(':', i) + 1);

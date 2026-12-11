@@ -125,8 +125,19 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <div class="alarm" id="alarm"></div>
 <div class="rpbar" id="rpBar" style="display:none"><b>▶ Uppspelning</b> <span id="rpTxt"></span>
  <select id="rpSpd" onchange="rpCmd({speed:+this.value})"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select>
- <label><input type="checkbox" id="rpOut" onchange="if(this.checked&&!confirm('Skicka uppspelade och kalibrerade värden ut på bussen? Plottern visar då gammal data. Bara för test hemma.')){this.checked=false;return}rpCmd({out:this.checked})"> till plottern</label>
- <button id="rpPz" onclick="rpCmd({pause:!(L.replay&&L.replay.pause)})">Paus</button><button onclick="rpCmd({stop:true})">Stoppa</button></div>
+ <label><input type="checkbox" id="rpRep" onchange="rpCmd({repeat:this.checked})"> repris</label>
+ <label><input type="checkbox" id="rpOut" onchange="rpCmd({out:this.checked})"> till skärmarna</label>
+ <button id="rpNx" onclick="rpCmd({next:true})">Nästa</button><button id="rpPz" onclick="rpCmd({pause:!(L.replay&&L.replay.pause)})">Paus</button><button onclick="rpCmd({stop:true})">Stoppa</button>
+ <div id="rpClips" style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px"></div></div>
+<div class="sheet" id="rpDlg" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div class="card" style="max-width:520px;margin:auto">
+ <h3>Spela upp <small id="rpDlgN"></small></h3>
+ <p class="hint">Loggen spelas upp i kalibratorn och går ut på bussen till plotterns skärmar – fart, vind, kurs, position och AIS-båtar som de var. Givarna används inte under tiden och ESP RX slutar skicka. Bra i hamn för att visa passet.</p>
+ <div class="btns"><button class="pri" onclick="rpGo(true)">Höjdpunkter</button><button onclick="rpGo(false)">Hela loggen</button></div>
+ <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="rpDRep" checked> Repris (börja om när den är slut)</label>
+ <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rpDOut" checked> Skicka till skärmarna (av = bara i appen)</label>
+ <label>Hastighet <select id="rpDSpd"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label>
+ <p class="hint">Höjdpunkter = toppfart, hårdaste byn, mest krängning och längsta surf, en minut var. Kalibrera inte och segla inte efter plottern under uppspelning – den visar gammal data.</p>
+ <div class="btns"><button onclick="$('rpDlg').style.display='none'">Avbryt</button></div></div></div>
 <main>
 <!-- SEGLING -->
 <section class="tab on" id="t-sail">
@@ -1141,12 +1152,22 @@ function apDraw(keep){const bs=$('apBoat'),ts=$('apTws');const ms=Object.keys(AP
 document.querySelectorAll('nav button[data-t="perf"]').forEach(b=>b.addEventListener('click',()=>{setTimeout(()=>{apDraw(true);tpUi()},100)}));
 
 // ================= Uppspelning av logg från SD-kortet =================
-async function rpStart(n){if(!confirm('Spela upp '+n+' i kalibratorn?\n\nUnder uppspelningen använder kalibratorn loggens värden i stället för givarna, och inget skickas till plottern om du inte väljer det. Kalibrera inte under uppspelning.'))return;
- try{const r=await fetch('/api/replay',{method:'POST',body:JSON.stringify({n,speed:+$('rpSpd').value||1,out:false})});const j=await r.json().catch(()=>({}));if(!r.ok)throw j.err||r.status;toast('Spelar upp '+n);document.querySelector('nav button[data-t="sail"]')?.click()}catch(e){alert('Kunde inte spela upp: '+e)}}
+function rpStart(n){$('rpDlgN').textContent=n;$('rpDlg').dataset.n=n;$('rpDlg').style.display='flex'}
+async function rpGo(hl){const n=$('rpDlg').dataset.n;$('rpDlg').style.display='none';
+ try{const r=await fetch('/api/replay',{method:'POST',body:JSON.stringify({n,hl,speed:+$('rpDSpd').value||1,out:$('rpDOut').checked,repeat:$('rpDRep').checked})});const j=await r.json().catch(()=>({}));if(!r.ok)throw j.err||r.status;
+  toast(hl?'Letar höjdpunkter i '+n+'…':'Spelar upp '+n);document.querySelector('nav button[data-t="sail"]')?.click()}catch(e){alert('Kunde inte spela upp: '+e)}}
 async function rpCmd(o){try{await fetch('/api/replay',{method:'POST',body:JSON.stringify(o)})}catch(e){}}
-function rpShow(){const r=L.replay,bar=$('rpBar');if(!r||!r.on){bar.style.display='none';if(r&&r.msg&&rpShow.was){toast('Uppspelningen klar: '+r.msg)}rpShow.was=false;return}rpShow.was=true;
- bar.style.display='';const t=r.t||0;$('rpTxt').textContent=r.n+' · '+Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+' in i loggen · '+(r.size?Math.round(100*r.pos/r.size):0)+' %'+(r.pause?' · pausad':'');
- if(document.activeElement!==$('rpSpd'))$('rpSpd').value=String(r.speed>=20?20:r.speed>=10?10:r.speed>=5?5:r.speed>=2?2:1);$('rpOut').checked=!!r.out;$('rpPz').textContent=r.pause?'Fortsätt':'Paus'}
+const hms=t=>Math.floor(t/3600)+':'+String(Math.floor(t/60)%60).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+function rpShow(){const r=L.replay,bar=$('rpBar');if(!r||!r.on){bar.style.display='none';if(r&&r.msg&&rpShow.was){toast('Uppspelning: '+r.msg)}rpShow.was=false;return}rpShow.was=true;
+ bar.style.display='';
+ let t;if(r.scan)t=r.n+' · letar höjdpunkter… '+(r.pct||0)+' %';
+ else if(r.hl&&r.clips&&r.cur>=0){const c=r.clips[r.cur];t='Höjdpunkt '+(r.cur+1)+'/'+r.clips.length+': '+c.k+' '+c.v+' '+c.u+' · '+hms(r.t)+' in i passet'}
+ else t=r.n+' · '+hms(r.t||0)+' in i loggen · '+(r.pct||0)+' %';
+ if(r.loops)t+=' · repris '+r.loops;if(r.pause)t+=' · pausad';if(r.out&&r.sendOk===false)t+=' · kalibratorn är i bara-lyssna-läge, inget går ut';
+ $('rpTxt').textContent=t;
+ $('rpClips').innerHTML=r.hl&&r.clips?r.clips.map((c,i)=>`<span style="padding:4px 10px;border-radius:999px;background:${i===r.cur?'#ffd48a;color:#3a2a0a':'rgba(255,212,138,.15)'}">${c.k} ${c.v} ${c.u}</span>`).join(''):'';
+ $('rpNx').style.display=r.hl&&!r.scan?'':'none';
+ if(document.activeElement!==$('rpSpd'))$('rpSpd').value=String(r.speed>=20?20:r.speed>=10?10:r.speed>=5?5:r.speed>=2?2:1);$('rpOut').checked=!!r.out;$('rpRep').checked=!!r.rep;$('rpPz').textContent=r.pause?'Fortsätt':'Paus'}
 setInterval(rpShow,1000);
 </script></body></html>
 )rawliteral";

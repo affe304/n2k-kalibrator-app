@@ -236,7 +236,9 @@ static bool isProprietaryPGN(unsigned long p) {
 }
 static bool passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
-  if (listenOnly || !busOpen || !splitActive() || (Replay::on && !Replay::out)) return false;
+  if (listenOnly || !busOpen) return false;
+  if (Replay::on) { if (!Replay::out) return false; }   // uppspelning: allt går ut till skärmarna, även med en buss
+  else if (!splitActive()) return false;
   if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return false;
   tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); return true; }
   return false;
@@ -595,7 +597,15 @@ void handleLive() {
   if (followMmsi) { JsonObject p = o["follow"].to<JsonObject>(); p["m"] = followMmsi; if (!isnan(perfPct) && millis() - perfT < 10000) p["pct"] = round(perfPct); p["hum"] = cal.humOn; }
   if (Replay::on || Replay::err[0]) {
     JsonObject r = o["replay"].to<JsonObject>(); r["on"] = Replay::on;
-    if (Replay::on) { r["n"] = Replay::name; r["pos"] = Replay::pos(); r["size"] = Replay::size; r["t"] = (uint32_t)(Replay::logMs / 1000); r["speed"] = Replay::speed; r["out"] = Replay::out; r["pause"] = Replay::paused; r["msgs"] = Replay::msgs; }
+    if (Replay::on) {
+      r["n"] = Replay::name; r["pct"] = round(Replay::progress()); r["t"] = (uint32_t)(Replay::logMs / 1000); r["speed"] = Replay::speed; r["out"] = Replay::out;
+      r["pause"] = Replay::paused; r["msgs"] = Replay::msgs; r["rep"] = Replay::repeat; r["loops"] = Replay::loops; r["hl"] = Replay::hl; r["scan"] = Replay::scanning;
+      r["sendOk"] = !listenOnly && busOpen;
+      if (Replay::hl && !Replay::scanning) {
+        r["cur"] = Replay::cur; JsonArray ca = r["clips"].to<JsonArray>();
+        for (int i = 0; i < Replay::nClips; i++) { JsonObject c = ca.add<JsonObject>(); c["k"] = Replay::KNAME[Replay::clips[i].kind]; c["v"] = round(Replay::clips[i].val * 10) / 10; c["u"] = Replay::KUNIT[Replay::clips[i].kind]; c["t"] = (uint32_t)(Replay::clips[i].t / 1000); }
+      }
+    }
     else r["msg"] = Replay::err;
   }
   JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes;
@@ -987,6 +997,16 @@ static void perfTick(uint32_t now) {
 
 // ---------- Uppspelning av logg från SD-kortet ----------
 static void replayMsg(const tN2kMsg &m) { handleMsg(m, true); }
+// ESP RX slutar skicka givardata över länken under uppspelning. Förnyas var 10:e s; släpper av sig själv efter 30 s.
+static void rxPause(bool on) {
+  if (!bIp[0] || !splitActive()) return;
+  HTTPClient h; h.setTimeout(400); h.setConnectTimeout(400);
+  if (h.begin(String("http://") + bIp + "/api/pause")) { h.addHeader("Content-Type", "application/json"); h.POST(on ? "{\"s\":30}" : "{\"s\":0}"); h.end(); }
+}
+static void rxPauseTick(uint32_t now) {
+  static bool was = false; static uint32_t t = 0;
+  if (Replay::on != was || (Replay::on && now - t > 10000)) { was = Replay::on; t = now; rxPause(Replay::on); }
+}
 void handleReplay() {
   JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
   if (d["stop"] | false) Replay::stop();
@@ -995,11 +1015,13 @@ void handleReplay() {
     String n = d["n"].as<String>();
     if (n == SdLog::cur) { web.send(400, "application/json", "{\"err\":\"loggen skrivs just nu\"}"); return; }
     Replay::handler = replayMsg;
-    if (!Replay::start(n.c_str(), d["speed"] | 1.0f, d["out"] | false)) { web.send(400, "application/json", String("{\"err\":\"") + Replay::err + "\"}"); return; }
+    if (!Replay::start(n.c_str(), d["speed"] | 1.0f, d["out"] | true, d["hl"] | false, d["repeat"] | false)) { web.send(400, "application/json", String("{\"err\":\"") + Replay::err + "\"}"); return; }
   } else {
     if (d["pause"].is<bool>()) Replay::paused = d["pause"];
     if (d["speed"].is<float>()) { float v = d["speed"]; Replay::speed = v < 0.25f ? 0.25f : (v > 50 ? 50 : v); }
     if (d["out"].is<bool>()) Replay::out = d["out"];
+    if (d["repeat"].is<bool>()) Replay::repeat = d["repeat"];
+    if (d["next"] | false) { if (Replay::hl && Replay::nClips && !Replay::scanning) { Replay::cur = (Replay::cur + 1) % Replay::nClips; Replay::seekTo(Replay::clips[Replay::cur].off, Replay::clips[Replay::cur].t); } }
   }
   web.send(200, "application/json", "{\"ok\":true}");
 }
@@ -1231,6 +1253,7 @@ void loop() {
   { static uint32_t tT = 0; if (now - tT >= 1000) { tT = now; trackTick(now); } }
   SdLog::tick();
   Replay::tick();
+  rxPauseTick(now);
   { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
