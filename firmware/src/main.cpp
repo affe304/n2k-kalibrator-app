@@ -43,6 +43,7 @@ static void apNoGateway();
 #include <LittleFS.h>
 #include "sdlog.h"
 #include "replay.h"
+#include "ydvr.h"
 
 using namespace core;
 
@@ -56,7 +57,7 @@ tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
 
-const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 130313L, 0};
+const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 130313L, 129039L, 129809L, 129810L, 0};
 
 WebServer web(80);
 
@@ -559,6 +560,178 @@ void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if 
 // ---------- Webb ----------
 static void sendJson(JsonDocument &d) { String s; serializeJson(d, s); web.sendHeader("Cache-Control", "no-store"); web.send(200, "application/json", s); }
 
+// ---------- Spökbåt: en AIS-båt bara på vår egen buss (ingen radio) ----------
+// Läge 0: seglar målpolaren, 1: vår lärda polar, 2: vår båt från ett gammalt pass på SD-kortet.
+// Med bana seglar den märkena (kryssar och länsar till lay-linjen), utan bana samma vindvinkel som vi.
+// Försprång: + startar så många sekunder före oss, − startar så mycket senare från samma plats.
+namespace Ghost {
+static bool on = false, out = true, scanning = false, fin = false;
+static uint8_t mode = 0; static int offS = 0;
+static double lat = NAN, lon = NAN, cog = 0, sog = 0;
+static uint32_t t0 = 0, tStep = 0, tSent = 0, tStat = 0, tackT = 0, holdUntil = 0;
+static int tack = 0, mark = 0;
+static char err[64] = "", logName[24] = "";
+static const uint32_t MMSI[3] = {999000001UL, 999000002UL, 999000003UL};
+static const char *NAME[3] = {"SPOKE MALPOLAR", "SPOKE VAR POLAR", "SPOKE GAMMALT PASS"};
+// målpolar (från appens delade "tpol")
+static float tT[12], tA[24], tV[12][24]; static int nT = 0, nA = 0;
+// bana (från appens delade "course")
+static double mLa[16], mLo[16]; static int nM = 0;
+// gammalt pass
+static YdvrReader rd; static tN2kMsg rm; static double anchorMs = -1, firstMs = -1, logAt = 0;
+static double sLa = NAN, sLo = NAN;   // vår position när spöket startades (för att hitta samma plats i loggen)
+
+static double idx(const float *X, int n, double x, int &i0) { if (x <= X[0]) { i0 = 0; return 0; } for (int i = 0; i < n - 1; i++) if (x <= X[i + 1]) { i0 = i; return (x - X[i]) / (X[i + 1] - X[i]); } i0 = n - 2; return 1; }
+static double tpAt(double tws, double twa) {
+  if (nT < 2 || nA < 2) return NAN;
+  int i, j; double wi = idx(tT, nT, tws, i), wj = idx(tA, nA, fabs(twa), j);
+  double v = (tV[i][j] * (1 - wj) + tV[i][j + 1] * wj) * (1 - wi) + (tV[i + 1][j] * (1 - wj) + tV[i + 1][j + 1] * wj) * wi;
+  if (tws < tT[0]) v *= tws / tT[0];
+  return v;
+}
+static double polDef(double tws, double twa) {   // grov reserv om polaren saknas
+  double a = fabs(twa); if (a < 35) return 0;
+  double hull = 7.8, f = a < 50 ? (a - 35) / 15 * 0.75 : a < 110 ? 0.75 + (a - 50) / 60 * 0.25 : 1 - (a - 110) / 70 * 0.25;
+  return fmin(hull, 0.55 * tws + 1.2) * f;
+}
+static double vAt(double tws, double twa) {
+  double v = NAN;
+  if (mode == 0) v = tpAt(tws, twa);
+  if (mode == 1 || isnan(v)) v = A.polar.at(tws, twa);
+  if (isnan(v) && mode == 1) v = tpAt(tws, twa);
+  if (isnan(v)) v = polDef(tws, twa);
+  return v;
+}
+static double best(double tws, bool up) {   // vinkeln med bäst VMG mot/med vinden
+  double ba = up ? 42 : 150, bv = 0;
+  for (int a = up ? 30 : 90; a <= (up ? 90 : 180); a++) { double v = vAt(tws, a) * cos(d2r(a)) * (up ? 1 : -1); if (v > bv) { bv = v; ba = a; } }
+  return ba;
+}
+static double brgTo(double la1, double lo1, double la2, double lo2) { double dn = (la2 - la1) * 111320.0, de = (lo2 - lo1) * 111320.0 * cos(d2r(la1)); return wrap360(r2d(atan2(de, dn))); }
+static double distTo(double la1, double lo1, double la2, double lo2) { double dn = (la2 - la1) * 111320.0, de = (lo2 - lo1) * 111320.0 * cos(d2r(la1)); return sqrt(dn * dn + de * de); }
+
+static void loadShared() {
+  nT = nA = 0; nM = 0;
+  File f = LittleFS.open("/st_tpol.json", "r");
+  if (f) { JsonDocument d; if (!deserializeJson(d, f)) {
+      JsonArray T = d["tws"], Aa = d["twa"], V = d["v"];
+      if (T.size() >= 2 && Aa.size() >= 2) { nT = T.size() > 12 ? 12 : T.size(); nA = Aa.size() > 24 ? 24 : Aa.size();
+        for (int i = 0; i < nT; i++) tT[i] = T[i] | 0.0f; for (int j = 0; j < nA; j++) tA[j] = Aa[j] | 0.0f;
+        for (int i = 0; i < nT; i++) for (int j = 0; j < nA; j++) tV[i][j] = V[i][j] | 0.0f; } }
+    f.close(); }
+  f = LittleFS.open("/st_course.json", "r");
+  if (f) { JsonDocument d; if (!deserializeJson(d, f)) {
+      JsonArray M = d["marks"]; int act = d["act"] | 0;
+      for (JsonObject o : M) { if (nM >= 16) break; if (o["la"].isNull() || o["lo"].isNull()) continue; mLa[nM] = o["la"]; mLo[nM] = o["lo"]; nM++; }
+      mark = act < nM ? act : 0; } f.close(); }
+}
+
+static void step(double dt, uint32_t now) {   // polarläge: en sekund framåt
+  if (!A.twOk) return;
+  double twd = A.twdS(), tws = A.twsS; if (isnan(twd) || isnan(tws)) return;
+  double h;
+  if (nM) {
+    if (mark >= nM) { sog = 0; fin = true; return; }
+    if (distTo(lat, lon, mLa[mark], mLo[mark]) < 30) { mark++; tack = 0; if (mark >= nM) { sog = 0; fin = true; return; } }
+    double brg = brgTo(lat, lon, mLa[mark], mLo[mark]), tw = wrap180(brg - twd), up = best(tws, true), dn = best(tws, false);
+    if (fabs(tw) < up || fabs(tw) > dn) {   // kryss eller läns: håll bogen tills märket ligger på lay-linjen
+      bool beat = fabs(tw) < up; double a = beat ? up : dn;
+      double hP = wrap360(twd + a), hS = wrap360(twd - a);
+      if (!tack) tack = fabs(wrap180(brg - hP)) <= fabs(wrap180(brg - hS)) ? 1 : -1;
+      h = tack > 0 ? hP : hS;
+    } else { if (tack) { tackT = now; } tack = 0; h = brg; }
+  } else h = wrap360(twd + A.twaS());   // ingen bana: samma vindvinkel som vi
+  if (tack && fabs(wrap180(h - cog)) > 40) tackT = now;   // slag eller gipp: tappar fart en stund
+  double v = vAt(tws, wrap180(h - twd)); if (now - tackT < 8000) v *= 0.6;
+  cog = h; sog = v;
+  double d = v * 0.514444 * dt;
+  lat += d * cos(d2r(h)) / 111320.0; lon += d * sin(d2r(h)) / (111320.0 * cos(d2r(lat)));
+}
+
+static void stop() { on = false; scanning = false; rd.close(); }
+
+static bool start(uint8_t md, int off, bool sendOut, const char *log) {
+  stop(); err[0] = 0; fin = false;
+  double la, lo; bowPos(cal, live, millis(), la, lo);
+  if (isnan(la)) { strcpy(err, "ingen GPS-position"); return false; }
+  mode = md > 2 ? 0 : md; offS = off < -1800 ? -1800 : (off > 1800 ? 1800 : off); out = sendOut;
+  sLa = la; sLo = lo; lat = la; lon = lo; cog = live.cog.fresh(millis(), 3000) ? live.cog.cal : 0; sog = 0; tack = 0; tackT = 0;
+  t0 = millis(); tStep = t0; tStat = 0; holdUntil = offS < 0 ? t0 + (uint32_t)(-offS) * 1000 : 0;
+  if (mode == 2) {
+    if (!SdLog::ok) { strcpy(err, "inget SD-kort"); return false; }
+    if (!rd.open(log)) { strcpy(err, "hittar inte loggen"); return false; }
+    strncpy(logName, log, sizeof(logName) - 1); logName[sizeof(logName) - 1] = 0;
+    anchorMs = firstMs = -1; scanning = true; on = true; return true;
+  }
+  loadShared();
+  if (mode == 0 && nT < 2) strcpy(err, "ingen målpolar vald – seglar vår polar");
+  on = true;
+  for (int i = 0; i < offS; i++) step(1, t0);   // försprång: segla i förväg
+  return true;
+}
+
+static bool posFrom(const tN2kMsg &m, double &la, double &lo) {
+  if (m.PGN == 129025UL) return ParseN2kPGN129025(m, la, lo) && !N2kIsNA(la) && !N2kIsNA(lo);
+  if (m.PGN == 129029UL) { unsigned char s2; uint16_t days; double secs, alt; tN2kGNSStype gt; tN2kGNSSmethod gm; unsigned char nSat; double hdop, pdop, geo; unsigned char nRef; tN2kGNSStype rt; uint16_t rid; double age;
+    return ParseN2kPGN129029(m, s2, days, secs, la, lo, alt, gt, gm, nSat, hdop, pdop, geo, nRef, rt, rid, age) && !N2kIsNA(la) && !N2kIsNA(lo); }
+  return false;
+}
+
+static void tick(uint32_t now) {
+  if (!on) return;
+  if (scanning) {   // leta upp platsen i loggen där vi är nu
+    uint32_t ts = millis();
+    while (millis() - ts < 20) {
+      if (!rd.next(rm)) {   // hittade inte platsen: börja från loggens första position
+        if (firstMs < 0) { strcpy(err, "loggen saknar position"); stop(); return; }
+        anchorMs = firstMs; strcpy(err, "hittade inte platsen i loggen – börjar från loggens början");
+        rd.rewind(); scanning = false; t0 = now; holdUntil = offS < 0 ? now + (uint32_t)(-offS) * 1000 : 0; logAt = 0; return;
+      }
+      double la, lo;
+      if (posFrom(rm, la, lo)) {
+        if (firstMs < 0) firstMs = rd.logMs;
+        if (distTo(la, lo, sLa, sLo) < 100) { anchorMs = rd.logMs; lat = la; lon = lo; scanning = false; t0 = now; holdUntil = offS < 0 ? now + (uint32_t)(-offS) * 1000 : 0; logAt = rd.logMs; return; }
+      }
+    }
+    return;
+  }
+  if (mode == 2) {
+    double target = anchorMs + (holdUntil && now < holdUntil ? 0 : (double)(now - (holdUntil ? holdUntil : t0)) + (offS > 0 ? offS * 1000.0 : 0));
+    uint32_t ts = millis();
+    while (logAt < target && millis() - ts < 15) {
+      if (!rd.next(rm)) { fin = true; sog = 0; break; }
+      logAt = rd.logMs; double la, lo;
+      if (rd.logMs < anchorMs) continue;
+      if (posFrom(rm, la, lo)) { lat = la; lon = lo; }
+      else if (rm.PGN == 129026UL) { unsigned char sid; tN2kHeadingReference ref; double c, s2; if (ParseN2kPGN129026(rm, sid, ref, c, s2)) { if (!N2kIsNA(c)) cog = r2d(c); if (!N2kIsNA(s2)) sog = s2 / 0.514444; } }
+    }
+  } else if (now - tStep >= 1000) {
+    double dt = (now - tStep) / 1000.0; tStep = now;
+    if (!(holdUntil && now < holdUntil) && !fin) step(dt > 5 ? 5 : dt, now);
+  }
+  if (!out || now - tSent < 2000) return;
+  tSent = now;
+  tN2kMsg m;
+  SetN2kPGN129039(m, 18, N2kaisr_Initial, MMSI[mode], lat, lon, true, false, (now / 1000) % 60, d2r(cog), sog * 0.514444,
+                  N2kaischannel_A_VDL_reception, d2r(cog), N2kaisunit_ClassB_CS, true, false, false, false, N2kaismode_Autonomous, false);
+  sendMain(m);
+  if (!tStat || now - tStat > 30000) {
+    tStat = now;
+    tN2kMsg s; SetN2kPGN129809(s, 24, N2kaisr_Initial, MMSI[mode], NAME[mode]); sendMain(s);
+    tN2kMsg b; SetN2kPGN129810(b, 24, N2kaisr_Initial, MMSI[mode], 36, "SHCAL", "SPOKE", 11.6, 3.6, 1.8, 3.0, 0); sendMain(b);
+  }
+}
+}  // namespace Ghost
+
+void handleGhost() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  if (d["stop"] | false) Ghost::stop();
+  else if (d["mode"].is<int>()) {
+    if (!Ghost::start(d["mode"] | 0, d["off"] | 0, d["out"] | true, d["n"] | "")) { web.send(400, "application/json", String("{\"err\":\"") + Ghost::err + "\"}"); return; }
+  } else if (d["out"].is<bool>()) Ghost::out = d["out"];
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+
 void handleLive() {
   JsonDocument d; JsonObject o = d.to<JsonObject>();
   buildLive(o, cal, live, A, millis());
@@ -595,6 +768,12 @@ void handleLive() {
     }
   }
   if (followMmsi) { JsonObject p = o["follow"].to<JsonObject>(); p["m"] = followMmsi; if (!isnan(perfPct) && millis() - perfT < 10000) p["pct"] = round(perfPct); p["hum"] = cal.humOn; }
+  if (Ghost::on || Ghost::err[0]) {
+    JsonObject g = o["ghost"].to<JsonObject>(); g["on"] = Ghost::on; g["mode"] = Ghost::mode; g["m"] = Ghost::MMSI[Ghost::mode]; g["scan"] = Ghost::scanning;
+    g["fin"] = Ghost::fin; g["out"] = Ghost::out; g["off"] = Ghost::offS; if (Ghost::err[0]) g["msg"] = Ghost::err;
+    if (Ghost::mode == 2) g["n"] = Ghost::logName; else { g["marks"] = Ghost::nM; g["mark"] = Ghost::mark; }
+    if (Ghost::on && !Ghost::scanning) { double la, lo; bowPos(cal, live, millis(), la, lo); if (!isnan(la)) g["d"] = round(Ghost::distTo(la, lo, Ghost::lat, Ghost::lon)); }
+  }
   if (Replay::on || Replay::err[0]) {
     JsonObject r = o["replay"].to<JsonObject>(); r["on"] = Replay::on;
     if (Replay::on) {
@@ -619,6 +798,10 @@ void handleAis() {
     o["m"] = a.mmsi; o["la"] = round(a.lat * 1e6) / 1e6; o["lo"] = round(a.lon * 1e6) / 1e6;
     if (!isnan(a.cog)) o["c"] = round(a.cog); if (!isnan(a.sog)) o["s"] = round(a.sog * 10) / 10; if (!isnan(a.hdg)) o["h"] = round(a.hdg);
     if (a.name[0]) o["n"] = a.name; o["a"] = (now - a.t) / 1000; o["cl"] = a.cls;
+  }
+  if (Ghost::on && !Ghost::scanning && !isnan(Ghost::lat)) {
+    JsonObject o = arr.add<JsonObject>(); o["m"] = Ghost::MMSI[Ghost::mode]; o["la"] = round(Ghost::lat * 1e6) / 1e6; o["lo"] = round(Ghost::lon * 1e6) / 1e6;
+    o["c"] = round(Ghost::cog); o["s"] = round(Ghost::sog * 10) / 10; o["h"] = round(Ghost::cog); o["n"] = Ghost::NAME[Ghost::mode]; o["a"] = 0; o["cl"] = 2; o["g"] = 1;
   }
   sendJson(d);
 }
@@ -1014,6 +1197,7 @@ static void perfTick(uint32_t now) {
   sendMain(m);
 }
 
+
 // ---------- Uppspelning av logg från SD-kortet ----------
 static void replayMsg(const tN2kMsg &m) { handleMsg(m, true); }
 // ESP RX slutar skicka givardata över länken under uppspelning. Förnyas var 10:e s; släpper av sig själv efter 30 s.
@@ -1217,6 +1401,7 @@ void setup() {
   web.on("/api/sd", HTTP_GET, handleSdList);
   web.on("/api/sd", HTTP_POST, handleSdSet);
   web.on("/api/replay", HTTP_POST, handleReplay);
+  web.on("/api/ghost", HTTP_POST, handleGhost);
   web.on("/api/tile", HTTP_GET, handleTile);
   web.on("/api/karta", HTTP_GET, handleKarta);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
@@ -1275,6 +1460,7 @@ void loop() {
   SdLog::tick();
   Replay::tick();
   rxPauseTick(now);
+  Ghost::tick(now);
   { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring

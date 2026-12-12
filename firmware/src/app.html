@@ -168,6 +168,14 @@ nav button.on{background:var(--accs);color:var(--acc)}
     <p class="hint">Lyft: du kan gå högre (kryss) eller djupare (läns) än för 15 min sedan. Ras: tvärtom – överväg att slå.</p></div>
   </div>
   <div style="display:flex;flex-direction:column;gap:10px">
+ <div class="card" id="ghCard"><h3>Spökbåt <small id="ghInfo">av</small></h3>
+  <div class="btns" style="margin-top:0"><select id="ghMode" onchange="ghUi()"><option value="0">Seglar målpolaren</option><option value="1">Seglar vår polar</option><option value="2">Vårt gamla pass från SD-kortet</option></select>
+   <select id="ghLog" style="display:none"></select></div>
+  <label>Försprång i sekunder (+ före oss, − efter oss)<input type="number" id="ghOff" value="0" step="10" min="-1800" max="1800" style="width:110px"></label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ghOut" checked onchange="if(GH.on)ghCmd({out:this.checked})"> Visa på plotterns skärmar (AIS på vår egen buss)</label>
+  <div class="kv" id="ghKv" style="display:none"><div><b id="ghLead">–</b><span id="ghLeadL">före / efter, m</span></div><div><b id="ghDist">–</b><span>avstånd, m</span></div><div><b id="ghSog">–</b><span>spökets fart, kn</span></div></div>
+  <div class="btns"><button class="pri" id="ghGo" onclick="ghStart()">Starta spöket</button><button onclick="ghCmd({stop:true})">Stoppa</button></div>
+  <p class="hint">Spöket startar där vi är och seglar med samma vind som vi mäter. Med bana seglar det märkena med bästa kryss- och länsvinkel och slår vid lay-linjen; utan bana håller det samma vindvinkel som vi. Gamla passet: kalibratorn letar upp stället i loggen där båten var här och spelar upp det därifrån. Spöket skickas som en AIS-båt bara på vår egen buss – aldrig ut över radio.</p></div>
 <div class="card" id="winCard"><h3>Vinner eller tappar <small id="winSub">mot polaren</small></h3>
   <div class="kv"><div><b id="winPol">–</b><span>mot polaren, m/min i VMG</span></div><div id="folKv" style="display:none"><b id="folPct">–</b><span id="folName">% av följd båts VMG</span></div></div>
   <div class="rivbox"></div>
@@ -414,6 +422,7 @@ if(DEMO){
   const cs=0.45,cd=30,hr=hdg*DR,cr=cd*DR,vn=stw*Math.cos(hr)+cs*Math.cos(cr),ve=stw*Math.sin(hr)+cs*Math.sin(cr);
   const sog=Math.hypot(vn,ve),cog=w360(Math.atan2(ve,vn)/DR);
   B.lat+=vn*dt/3600/60;B.lon+=ve*dt/3600/60/Math.cos(B.lat*DR);
+  if(GHD.on){const v=pol(tws,twa)*(GHD.mode===1?0.99:1.02);GHD.c=hdg;GHD.s=v;GHD.la+=v*Math.cos(hdg*DR)*dt/216000;GHD.lo+=v*Math.sin(hdg*DR)*dt/216000/Math.cos(GHD.la*DR)}
   for(const a of ais){a.la+=a.s*Math.cos(a.c*DR)*dt/216000;a.lo+=a.s*Math.sin(a.c*DR)*dt/216000/Math.cos(a.la*DR)}
   const heel=Math.abs(twa)<100?-Math.sign(twa)*Math.min(28,tws*1.5):-Math.sign(twa)*3;
   const dep=9+5*Math.sin(t/90)+nz(.3),vmg=stw*Math.cos(ar),tgt=pol(tws,twa);
@@ -461,11 +470,13 @@ if(DEMO){
  const verify=()=>{const val={awa:live.awa,aws:live.aws,stw:live.stw,hdg:live.hdg,dep:live.dep,tmp:{r:12.4,c:12.4}};const left=Math.max(0,Math.ceil((TEST.until-Date.now())/1000));
   return{split:true,listen:false,own:100,test:left?QK.indexOf(TEST.q):-1,testLeft:left,q:QK.map(k=>{const v=val[k]||{};const c=v.c,o=c==null?null:c+(left&&TEST.q===k?OFS[k]:0);
    return{k,en:true,ofs:OFS[k],ra:100,src:{awa:10,aws:10,stw:20,hdg:30,dep:20,tmp:20}[k],r:v.r==null?null:rnd(v.r,2),c:c==null?null:rnd(c,2),o:o==null?null:rnd(o,2),oa:200,on:Math.round((Date.now()-T0d)/100),op:false,others:[]}})}};
+ var GHD={on:false};
  setInterval(step,500);step();
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
-  if(s.startsWith('/api/live'))j=Object.assign({sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais'))j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));
+  if(s.startsWith('/api/live'))j=Object.assign({ghost:GHD.on?{on:true,mode:GHD.mode,m:999000001+GHD.mode,scan:false,fin:false,out:true,off:GHD.off,marks:0,mark:0,d:Math.round(Math.hypot((GHD.la-B.lat)*111320,(GHD.lo-B.lon)*111320*Math.cos(B.lat*DR)))}:undefined,sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais')){j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));if(GHD.on)j.push({m:999000001+GHD.mode,la:rnd(GHD.la,6),lo:rnd(GHD.lo,6),c:Math.round(GHD.c),s:rnd(GHD.s,1),h:Math.round(GHD.c),n:['SPOKE MALPOLAR','SPOKE VAR POLAR','SPOKE GAMMALT PASS'][GHD.mode],a:0,cl:2,g:1})}
+  else if(s.startsWith('/api/ghost')){const b=JSON.parse(o.body||'{}');if(b.stop)GHD.on=false;else if(b.mode!=null){const d=(b.off||0)*live.sog.c*0.5144,h=live.cog.c*DR;GHD={on:true,mode:b.mode===2?1:b.mode,la:B.lat+d*Math.cos(h)/111320,lo:B.lon+d*Math.sin(h)/111320/Math.cos(B.lat*DR),c:live.cog.c,s:live.sog.c,off:b.off||0}}j={ok:true}}
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
@@ -783,11 +794,11 @@ function aisDraw(c,P){const now=Date.now();
   if(typeof RIVS!=='undefined'&&RIVS[t.m]){c.strokeStyle='#5ad1ff';c.lineWidth=3;c.beginPath();c.arc(q[0],q[1],16,0,7);c.stroke()}
   if(t.s>0.3&&t.c!=null){const nm=t.s*0.1,e=P(t.la+nm/60*Math.cos(t.c*D2R),t.lo+nm/60*Math.sin(t.c*D2R)/Math.cos(t.la*D2R));
    c.strokeStyle=t.sim?'#ffd166':'#ff6b9a';c.lineWidth=2;c.setLineDash([5,4]);c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(e[0],e[1]);c.stroke();c.setLineDash([])}
-  c.save();c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.sim?'#ffd166':t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':t.sim?'#6b4e00':'#5a1030';c.lineWidth=sel?3:1.5;
+  c.save();if(t.g)c.globalAlpha=0.7;c.translate(q[0],q[1]);c.rotate(dir*D2R);c.fillStyle=t.g?'#e8f0ff':t.sim?'#ffd166':t.cl===1?'#ff6b9a':'#ffb3c9';c.strokeStyle=sel?'#fff':t.sim?'#6b4e00':'#5a1030';c.lineWidth=sel?3:1.5;
   c.beginPath();c.moveTo(0,-11);c.lineTo(6,8);c.lineTo(-6,8);c.closePath();c.fill();c.stroke();c.restore();
   if(MAP.z>=13||sel||t.sim){c.font=(sel?'bold ':'')+'12px system-ui';c.fillStyle='#fff';c.fillText(t.n||t.m,q[0]+10,q[1]-7);c.fillStyle='#3a0a1c';c.fillText(t.n||t.m,q[0]+9,q[1]-8)}}}
 function aisCardDraw(){const t=AIS.list.find(x=>x.m===AIS.sel);if(!t){$('aisCard').style.display='none';return}
- $('aisCard').style.display='';$('aisT').textContent=t.sim?'TESTMÅL – simulerat, finns inte på riktigt':(t.n||'Okänt namn')+' · MMSI '+t.m+(t.cl===1?' · klass A':' · klass B');
+ $('aisCard').style.display='';$('aisT').textContent=t.g?'SPÖKBÅT – finns bara på vår buss':t.sim?'TESTMÅL – simulerat, finns inte på riktigt':(t.n||'Okänt namn')+' · MMSI '+t.m+(t.cl===1?' · klass A':' · klass B');
  const p=L.pos,us={s:fresh(L.sog)?L.sog.c:null,c:fresh(L.cog)?L.cog.c:null};const rows=[];
  rows.push(['Fart över grund',t.s!=null?f(t.s,1)+' kn':'–',us.s!=null&&t.s!=null?'vi '+f(us.s,1)+' · '+(t.s-us.s>=0?'+':'')+f(t.s-us.s,1):'']);
  rows.push(['Kurs över grund',t.c!=null?deg(t.c):'–',us.c!=null&&t.c!=null?'vi '+deg(us.c)+' · '+(()=>{const d=((t.c-us.c+540)%360)-180;return(d>=0?'+':'')+Math.round(d)+'°'})():'']);
@@ -1358,4 +1369,27 @@ function vtTile(z,x,y){if(z<VT.minz)return null;const k=z+'/'+x+'/'+y;let im=VT.
   if(open===k)c.classList.add('open');
   h.addEventListener('click',e=>{if(e.target.closest('button,input,select,label'))return;const was=c.classList.contains('open');cards.forEach(x=>x.classList.remove('open'));if(!was){c.classList.add('open');try{localStorage.setItem('calOpen',k)}catch(e){}setTimeout(()=>c.scrollIntoView({block:'nearest',behavior:'smooth'}),50)}else try{localStorage.removeItem('calOpen')}catch(e){}})});
  if(open===null&&cards[0])cards[0].classList.add('open')})();
+
+// ================= Spökbåt =================
+var GH={on:false,mark:0};
+function ghUi(){const m=$('ghMode').value;$('ghLog').style.display=m==='2'?'':'none';if(m==='2'&&!$('ghLog').options.length)ghLogs()}
+async function ghLogs(){try{const j=await getJ('/api/sd');const fs=(j.files||[]).filter(x=>x.n!==j.cur).sort((a,b)=>b.n.localeCompare(a.n));
+ $('ghLog').innerHTML=fs.map(x=>`<option>${esc(x.n)}</option>`).join('')||'<option value="">inga loggar</option>'}catch(e){$('ghLog').innerHTML='<option value="">inget SD-kort</option>'}}
+async function ghCmd(o){try{const r=await fetch('/api/ghost',{method:'POST',body:JSON.stringify(o)});const j=await r.json().catch(()=>({}));if(!r.ok)throw j.err||r.status;return true}catch(e){alert('Spökbåten: '+e);return false}}
+async function ghStart(){const mode=+$('ghMode').value,n=$('ghLog').value;if(mode===2&&!n)return alert('Välj en logg');
+ if(mode===0&&typeof TP!=='undefined'&&!TP&&!confirm('Ingen målpolar är vald (Prestanda → Målpolar). Spöket seglar då vår polar. Fortsätta?'))return;
+ if(await ghCmd({mode,off:+$('ghOff').value||0,out:$('ghOut').checked,n})){toast('Spöket startat');GH.mark=999000001+mode}}
+const g2=(o,a,b)=>o&&o[a]&&o[a][b]!=null?o[a][b]:null;
+function ghTick(){const g=L.ghost;GH.on=!!(g&&g.on);
+ $('ghInfo').textContent=!g?'av':!g.on?(g.msg||'av'):g.scan?'letar upp platsen i loggen…':(['målpolaren','vår polar','gamla passet'][g.mode]+(g.mode===2?' · '+g.n:g.marks?' · märke '+Math.min(g.mark+1,g.marks)+'/'+g.marks:' · samma vindvinkel')+(g.fin?' · i mål':'')+(g.msg?' · '+g.msg:''));
+ $('ghGo').textContent=GH.on?'Starta om':'Starta spöket';$('ghKv').style.display=GH.on&&!g.scan?'':'none';if(!GH.on)return;
+ const t=AIS.list.find(x=>x.g);
+ if(!t&&GH.mark)aisPoll();
+ if(t&&GH.mark&&!RIVS[t.m]){rivToggle(t.m);GH.mark=0}   // spöket märks för jämförelse när det syns
+ $('ghDist').textContent=g.d!=null?g.d:'–';$('ghSog').textContent=t&&t.s!=null?f(t.s,1):'–';
+ const twd=t&&L.pos?g2(L,'tw','dS'):null;if(twd==null){$('ghLead').textContent='–';return}
+ const twa=Math.abs(g2(L,'tw','aS')||0),ax=(twa<90?twd:twd+180)*D2R,dn=(L.pos[0]-t.la)*111320,de=(L.pos[1]-t.lo)*111320*Math.cos(t.la*D2R),lead=dn*Math.cos(ax)+de*Math.sin(ax);
+ $('ghLead').textContent=(lead>=0?'+':'')+Math.round(lead);$('ghLeadL').textContent=(lead>=0?'vi leder':'spöket leder')+', m '+(twa<90?'mot vinden':'med vinden')}
+setInterval(ghTick,2000);
+document.querySelectorAll('nav button[data-t="race"]').forEach(b=>b.addEventListener('click',()=>{ghUi()}));
 </script></body></html>
