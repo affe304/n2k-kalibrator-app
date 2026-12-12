@@ -440,6 +440,11 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       SetN2kPGN130311(out, sid, ts, CToKelvin(c), hs, hum, pr); if (sendMain(out)) outNote(Q_TMP, c, false);
       return;
     }
+    case 127245L: {   // Rodervinkel (autopilotens roderlägesgivare) – läses, skickas inte om
+      double rp; unsigned char ins; tN2kRudderDirectionOrder dor; double ao;
+      if (ParseN2kRudder(m, rp, ins, dor, ao) && ins == 0 && !N2kIsNA(rp)) { live.rud = toDeg(rp); live.rudT = now; }
+      break;
+    }
     case 127257L: {   // Krängning och stampning – läses, skickas inte om
       double yaw, pitch, roll;
       if (ParseN2kPGN127257(m, sid, yaw, pitch, roll) && srcOk(cal.srcHeel, m.Source)) {
@@ -722,6 +727,59 @@ static void tick(uint32_t now) {
   }
 }
 }  // namespace Ghost
+
+
+// ---------- Kryss: VMG mot krängning och roder ----------
+// På kryss (TWA 25–65°, stadig bog i 30 s, STW > 2 kn) samlas VMG i procent av vår bästa VMG enligt polaren
+// (eller målpolaren) per krängning (2°-steg) och lovartsroder (1°-steg), i tre vindstyrkor. Sparas i LittleFS.
+namespace Helm {
+static const int NB = 3, NH = 16, NR = 21;   // roder −5..+14 och en rad för okänt roder
+static float sum[NB][NH][NR]; static uint16_t cnt[NB][NH][NR];
+static bool dirty = false; static uint32_t tSave = 0, tackT = 0; static int lastSide = 0; static uint32_t total = 0;
+static int band(double tws) { return tws < 8 ? 0 : tws < 14 ? 1 : 2; }
+static void save() { File f = LittleFS.open("/helm.bin", "w"); if (f) { f.write((uint8_t *)sum, sizeof(sum)); f.write((uint8_t *)cnt, sizeof(cnt)); f.close(); } dirty = false; }
+static void load() { File f = LittleFS.open("/helm.bin", "r"); if (f && f.size() == sizeof(sum) + sizeof(cnt)) { f.read((uint8_t *)sum, sizeof(sum)); f.read((uint8_t *)cnt, sizeof(cnt)); } if (f) f.close();
+  total = 0; for (auto &a : cnt) for (auto &b : a) for (auto c : b) total += c; }
+static void reset() { memset(sum, 0, sizeof(sum)); memset(cnt, 0, sizeof(cnt)); total = 0; save(); }
+static double bestUpVmg(double tws) {   // bästa VMG mot vinden ur vår polar, annars målpolaren
+  double best = 0;
+  for (int a = 30; a <= 70; a += 2) {
+    double v = A.polar.at(tws, a); if (isnan(v)) v = Ghost::tpAt(tws, a);
+    if (!isnan(v)) { double g = v * cos(d2r(a)); if (g > best) best = g; }
+  }
+  return best;
+}
+static void tick(uint32_t now) {   // 1 Hz
+  if (!A.twOk || !live.heel.fresh(now, 3000) || isnan(A.vmgS) || isnan(A.stwS)) return;
+  double twa = A.twaS(), tws = A.twsS;
+  int side = twa >= 0 ? 1 : -1;
+  if (side != lastSide) { lastSide = side; tackT = now; return; }
+  if (now - tackT < 30000 || fabs(twa) < 25 || fabs(twa) > 65 || A.stwS < 2 || isnan(tws) || tws < 3) return;
+  double best = bestUpVmg(tws); if (best < 1) return;
+  double pct = 100.0 * A.vmgS / best; if (pct < 40 || pct > 140) return;
+  int h = (int)(fabs(live.heel.cal) / 2); if (h >= NH) h = NH - 1;
+  int r = NR - 1;
+  if (live.rudT && now - live.rudT < 3000) { double rw = -live.rud * side; int ri = (int)lround(rw) + 5; r = ri < 0 ? 0 : (ri > NR - 2 ? NR - 2 : ri); }   // + = lovartsroder (rodret mot lä)
+  int b = band(tws);
+  if (cnt[b][h][r] < 60000) { sum[b][h][r] += pct; cnt[b][h][r]++; total++; dirty = true; }
+  if (dirty && now - tSave > 300000) { tSave = now; save(); }
+}
+}  // namespace Helm
+
+void handleHelm() {
+  if (web.method() == HTTP_POST) { if (web.arg("plain").indexOf("reset") >= 0) Helm::reset(); web.send(200, "application/json", "{\"ok\":true}"); return; }
+  String s; s.reserve(6000);
+  s = "{\"total\":"; s += Helm::total; s += ",\"rud\":"; s += (live.rudT && millis() - live.rudT < 3000) ? String(live.rud, 1) : String("null");
+  s += ",\"heel\":"; s += live.heel.fresh(millis(), 3000) ? String(live.heel.cal, 1) : String("null"); s += ",\"b\":[";
+  for (int b = 0; b < Helm::NB; b++) {
+    if (b) s += ','; s += '['; bool first = true;
+    for (int h = 0; h < Helm::NH; h++) for (int r = 0; r < Helm::NR; r++) { uint16_t n = Helm::cnt[b][h][r]; if (!n) continue;
+      if (!first) s += ','; first = false; s += '['; s += h; s += ','; s += r; s += ','; s += n; s += ','; s += String(Helm::sum[b][h][r] / n, 1); s += ']'; }
+    s += ']';
+  }
+  s += "]}";
+  web.sendHeader("Cache-Control", "no-store"); web.send(200, "application/json", s);
+}
 
 void handleGhost() {
   JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
@@ -1247,6 +1305,7 @@ void handleStatePost() {
   File f = LittleFS.open(String("/st_") + k + ".json", "w"); if (!f) { web.send(500, "text/plain", "Kan inte spara"); return; }
   f.print(b); f.close(); stVer[i]++;
   if (k == "follow") followLoad();
+  if (k == "tpol" && !Ghost::on) Ghost::loadShared();
   web.send(200, "application/json", String("{\"ok\":true,\"ver\":") + stVer[i] + "}");
 }
 
@@ -1338,6 +1397,8 @@ void setup() {
   LittleFS.begin(true);
   trk = (TrkPt *)malloc(sizeof(TrkPt) * TRK_N);
   followLoad();
+  Helm::load();
+  Ghost::loadShared();   // målpolaren till krängnings- och roderanalysen
   long room = ((long)ESP.getFreeHeap() - 200000L) / (long)sizeof(LogRec);
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
@@ -1402,6 +1463,7 @@ void setup() {
   web.on("/api/sd", HTTP_POST, handleSdSet);
   web.on("/api/replay", HTTP_POST, handleReplay);
   web.on("/api/ghost", HTTP_POST, handleGhost);
+  web.on("/api/helm", handleHelm);
   web.on("/api/tile", HTTP_GET, handleTile);
   web.on("/api/karta", HTTP_GET, handleKarta);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
@@ -1461,6 +1523,7 @@ void loop() {
   Replay::tick();
   rxPauseTick(now);
   Ghost::tick(now);
+  { static uint32_t tH = 0; if (now - tH >= 1000) { tH = now; Helm::tick(now); } }
   { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring

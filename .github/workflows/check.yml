@@ -1,0 +1,21 @@
+name: Kompilera firmware (prov)
+on:
+  push:
+    branches: [wip-fw]
+jobs:
+  fw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            firmware/.pio/libdeps
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: |
+          pip install -q platformio
+          pio run -d firmware -e devkit 2>&1 | grep -E "error|Error|SUCCESS|FAILED|RAM:|Flash:" | head -80; test ${PIPESTATUS[0]} -eq 0

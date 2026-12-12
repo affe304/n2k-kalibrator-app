@@ -156,6 +156,7 @@ struct Live {
   double stwPre = NAN;                              // STW efter faktor, före krängningskorrigering
   double lat = NAN, lon = NAN; uint32_t posT = 0;   // position (129025/129029), från vald GPS-källa
   uint8_t posSrc = 255;                             // vald GPS-källa
+  double rud = NAN; uint32_t rudT = 0;              // rodervinkel (127245), grader, + = styrbord
 };
 
 inline double variation(const Cal &c, const Live &L, uint32_t now) {
