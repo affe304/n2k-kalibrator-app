@@ -239,6 +239,15 @@ nav button.on{background:var(--accs);color:var(--acc)}
    <p class="hint">Målpolaren är vad båten ska klara. Den används för % av målpolaren, målvinklar och -farter, och i rutten där den lärda polaren saknar värde. Den delas med alla skärmar via kalibratorn. Egen fil: tabell med TWA i första kolumnen och TWS i första raden (Expedition, OpenCPN och B&amp;G-format fungerar). Xp 38-polaren kommer från ett ORC-certifikat för en Xp 38 (FIN-11448, 2023); 165° och 180° är uppskattade.</p></div>
   
  </div>
+
+ <div class="card" id="helmCard"><h3>Kryss: krängning och roder <small id="hmInfo">–</small></h3>
+  <div class="btns" style="margin-top:0"><select id="hmBand" onchange="hmDraw()"><option value="0">Lätt vind, under 8 kn</option><option value="1" selected>Medel, 8–14 kn</option><option value="2">Hård vind, över 14 kn</option></select>
+   <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hmFlip" onchange="try{localStorage.setItem('hmFlip',this.checked?1:0)}catch(e){};hmDraw()"> vänd rodrets tecken</label></div>
+  <p id="hmBest" style="font-weight:600;margin:8px 0"></p>
+  <svg id="hmSvg" viewBox="0 0 640 345" style="width:100%"></svg>
+  <div class="row" style="gap:10px"><svg id="hmHeel" viewBox="0 0 320 150" style="width:100%"></svg><svg id="hmRud" viewBox="0 0 320 150" style="width:100%"></svg></div>
+  <p class="hint">Kalibratorn samlar VMG på kryss i procent av vår bästa VMG enligt polaren, per krängning och lovartsroder (rodret vänt mot lä för att hålla emot lovgirighet). Bara stadig kryss räknas: TWA 25–65°, minst 30 s efter slag, fart över 2 kn. Grönt = bättre VMG, rött = sämre. Siffran i rutan = VMG i procent; håll på en ruta för antal sekunder. Rodervinkel kräver att autopilotens roderlägesgivare skickar PGN 127245; utan den samlas bara krängningen (raden "okänt"). Spela upp gamla loggar under Loggar för att fylla på från tidigare race. Ser lovartsrodret ut att ha fel tecken (mest negativa värden på kryss): kryssa i "vänd rodrets tecken".</p>
+  <div class="btns"><button onclick="if(confirm('Nollställa krängnings- och roderstatistiken?'))fetch('/api/helm',{method:'POST',body:'{\"reset\":1}'}).then(hmLoad)">Nollställ</button></div></div>
 </section>
 <!-- KALIBRERING -->
 <section class="tab" id="t-cal">
@@ -479,6 +488,7 @@ if(DEMO){
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
   if(s.startsWith('/api/live'))j=Object.assign({ghost:GHD.on?{on:true,mode:GHD.mode,m:999000001+GHD.mode,scan:false,fin:false,out:true,off:GHD.off,marks:0,mark:0,d:Math.round(Math.hypot((GHD.la-B.lat)*111320,(GHD.lo-B.lon)*111320*Math.cos(B.lat*DR)))}:undefined,sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais')){j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));if(GHD.on)j.push({m:999000001+GHD.mode,la:rnd(GHD.la,6),lo:rnd(GHD.lo,6),c:Math.round(GHD.c),s:rnd(GHD.s,1),h:Math.round(GHD.c),n:['SPOKE MALPOLAR','SPOKE VAR POLAR','SPOKE GAMMALT PASS'][GHD.mode],a:0,cl:2,g:1})}
+  else if(s.startsWith('/api/helm')){const B2=[];for(let b=0;b<3;b++){const a=[];for(let hh=2;hh<14;hh++)for(let r=0;r<14;r++){const heel=hh*2+1,rud=r-5,opt=[16,20,23][b],p=100-0.12*(heel-opt)**2-0.6*(rud-4)**2+nz(1.5);const n=Math.round(200*Math.exp(-((heel-opt)**2)/60-((rud-3)**2)/12));if(n>2)a.push([hh,r,n,rnd(p,1)])}B2.push(a)}j={total:9000,rud:-3.5,heel:19,b:B2}}
   else if(s.startsWith('/api/ghost')){const b=JSON.parse(o.body||'{}');if(b.stop)GHD.on=false;else if(b.mode!=null){const d=(b.off||0)*live.sog.c*0.5144,h=live.cog.c*DR;GHD={on:true,mode:b.mode===2?1:b.mode,la:B.lat+d*Math.cos(h)/111320,lo:B.lon+d*Math.sin(h)/111320/Math.cos(B.lat*DR),c:live.cog.c,s:live.sog.c,off:b.off||0}}j={ok:true}}
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
@@ -1395,5 +1405,37 @@ function ghTick(){const g=L.ghost;GH.on=!!(g&&g.on);
  $('ghLead').textContent=(lead>=0?'+':'')+Math.round(lead);$('ghLeadL').textContent=(lead>=0?'vi leder':'spöket leder')+', m '+(twa<90?'mot vinden':'med vinden')}
 setInterval(ghTick,2000);
 document.querySelectorAll('nav button[data-t="race"]').forEach(b=>b.addEventListener('click',()=>{ghUi()}));
+
+// ================= Kryss: VMG mot krängning och roder =================
+var HM=null;try{$('hmFlip').checked=localStorage.getItem('hmFlip')==='1'}catch(e){}
+async function hmLoad(){if(tab!=='perf')return;try{HM=await getJ('/api/helm');hmDraw()}catch(e){}}
+setInterval(hmLoad,15000);document.querySelectorAll('nav button[data-t="perf"]').forEach(b=>b.addEventListener('click',()=>setTimeout(hmLoad,200)));
+function hmCol(p,lo,hi){const t=hi>lo?Math.max(0,Math.min(1,(p-lo)/(hi-lo))):0.5;const r=Math.round(217-t*150),g=Math.round(80+t*120),b=Math.round(90-t*20);return`rgb(${r},${g},${b})`}
+function hmDraw(){if(!HM)return;const b=+$('hmBand').value,flip=$('hmFlip').checked,cells=(HM.b[b]||[]).map(c=>({h:c[0],r:c[1]===20?20:(flip?(-(c[1]-5))+5:c[1]),n:c[2],p:c[3]})).filter(c=>c.r>=0&&c.r<=20);
+ const tot=cells.reduce((a,c)=>a+c.n,0);$('hmInfo').textContent=tot?Math.round(tot/60)+' min kryss i den här vinden · '+Math.round(HM.total/60)+' min totalt':'ingen kryss insamlad ännu';
+ const ok=cells.filter(c=>c.n>=10),ps=ok.map(c=>c.p).sort((a,b)=>a-b),lo=ps[Math.floor(ps.length*0.1)]||90,hi=ps[Math.floor(ps.length*0.9)]||100;
+ // rutnät: krängning 0–32° (x), roder −5..+14° och okänt (y)
+ const X0=58,Y0=8,CW=36,CH=14.5;let h='';
+ for(let r=0;r<=20;r++){const y=Y0+(20-r)*CH;h+=`<text x="${X0-6}" y="${y+CH-3}" font-size="10" text-anchor="end" fill="currentColor" fill-opacity=".6">${r===20?'okänt':(r-5)+'°'}</text>`}
+ for(let x=0;x<16;x++)h+=`<text x="${X0+x*CW+CW/2}" y="${Y0+21*CH+12}" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".6">${x*2}</text>`;
+ h+=`<text x="${X0+8*CW}" y="${Y0+21*CH+25}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".7">krängning, grader</text><text x="10" y="${Y0+10*CH}" font-size="11" fill="currentColor" fill-opacity=".7" transform="rotate(-90 10 ${Y0+10*CH})" text-anchor="middle">lovartsroder</text>`;
+ for(const c of cells){const x=X0+c.h*CW,y=Y0+(20-c.r)*CH;h+=`<rect x="${x+1}" y="${y+1}" width="${CW-2}" height="${CH-2}" rx="2" fill="${hmCol(c.p,lo,hi)}" fill-opacity="${Math.min(1,0.25+c.n/60)}"><title>${c.h*2}–${c.h*2+2}° · ${c.r===20?'okänt roder':(c.r-5)+'°'} · ${c.p.toFixed(1)} % · ${c.n} s</title></rect>`;
+  if(c.n>=10)h+=`<text x="${x+CW/2}" y="${y+CH-4}" font-size="8.5" text-anchor="middle" fill="#0c151a">${Math.round(c.p)}</text>`}
+ // nu
+ if(HM.heel!=null){const hb=Math.min(15,Math.floor(Math.abs(HM.heel)/2));let rb=20;const tw=g2(L,'tw','aS');if(HM.rud!=null&&tw!=null){let rw=-HM.rud*(tw>=0?1:-1);if(flip)rw=-rw;rb=Math.max(0,Math.min(19,Math.round(rw)+5))}
+  h+=`<rect x="${X0+hb*CW}" y="${Y0+(20-rb)*CH}" width="${CW}" height="${CH}" fill="none" stroke="#fff" stroke-width="2.5"/>`}
+ $('hmSvg').innerHTML=h;
+ // marginaler
+ const marg=(key,n,lab,el,known)=>{const a=[];for(let i=0;i<n;i++){const cs=cells.filter(c=>c[key]===i&&(!known||c.r!==20));const nn=cs.reduce((s,c)=>s+c.n,0);a.push(nn?{i,n:nn,p:cs.reduce((s,c)=>s+c.p*c.n,0)/nn}:null)}
+  const v=a.filter(x=>x&&x.n>=30),mx=Math.max(...v.map(x=>x.p),100),mn=Math.min(...v.map(x=>x.p),mx-5);let g='';const W=300/n;
+  a.forEach((x,i)=>{if(!x)return;const hh=Math.max(2,(x.p-mn+1)/(mx-mn+1)*100);g+=`<rect x="${10+i*W+1}" y="${120-hh}" width="${W-2}" height="${hh}" fill="${x.n>=30?hmCol(x.p,mn,mx):'#555'}"><title>${lab(i)} · ${x.p.toFixed(1)} % · ${x.n} s</title></rect>`;
+   if(n<=16||i%2===0)g+=`<text x="${10+i*W+W/2}" y="134" font-size="9" text-anchor="middle" fill="currentColor" fill-opacity=".6">${lab(i)}</text>`});
+  g+=`<text x="10" y="148" font-size="10" fill="currentColor" fill-opacity=".7">${key==='h'?'VMG % per krängning':'VMG % per lovartsroder'}</text>`;el.innerHTML=g;
+  const best=v.sort((x,y)=>y.p-x.p)[0];return best?{best,a:v.filter(x=>x.p>=best.p-1)}:null};
+ const H=marg('h',16,i=>i*2,$('hmHeel')),R=marg('r',20,i=>i-5,$('hmRud'),true);
+ const rng=(o,f)=>{if(!o)return null;const is=o.a.map(x=>x.i);return f(Math.min(...is))+'–'+f(Math.max(...is)+1)+'°'};
+ const hs=rng(H,i=>i*2),rs=rng(R,i=>i-5);
+ $('hmBest').textContent=!H?'Segla kryss några minuter för att se vad som ger bäst VMG.':'Bäst VMG: krängning '+hs+' ('+H.best.p.toFixed(1)+' %)'+(rs?' · lovartsroder '+rs+' ('+R.best.p.toFixed(1)+' %)':' · ingen rodervinkel på bussen');
+}
 </script></body></html>
 )rawliteral";
