@@ -35,6 +35,17 @@ button[disabled]{opacity:.4}
 <header><span>Test in och ut <small id="stat">–</small></span></header>
 <nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
 <main>
+ <div class="card" id="simCard" style="border:1px solid var(--line)"><h3>Simulator<span id="simSt">av</span></h3>
+  <p class="hint" style="margin:0 0 8px">En påhittad segling direkt i kalibratorn, utan givare och utan logg: vind med skift och byar, fart efter polaren, kurs, krängning, roder, djup, vattentemperatur, GPS med lite ström och tre AIS-båtar (Godiva följer våra slag). Värdena går genom kalibreringen som vanligt och kan gå ut till plottern. Riktiga givare används inte under tiden och ESP RX slutar skicka.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+   <select id="simMode" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px"><option value="0">Kryss (slår var 3:e min)</option><option value="1">Slör</option><option value="2">Läns (gippar var 4:e min)</option><option value="3">Banan i appen</option></select>
+   <label>TWS <input type="number" id="simTws" value="10" min="2" max="35" step="1" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px" style="width:70px"> kn</label>
+   <label>TWD <input type="number" id="simTwd" value="225" min="0" max="359" step="5" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px" style="width:80px"> °</label>
+  </div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="simErr" checked> Lägg in givarfel att kalibrera bort (vindvinkel +4°, logg 6 % låg, kompass +3°)</label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="simOut" checked> Skicka till plottern</label>
+  <div><button id="simGo" onclick="simStart()" style="background:var(--acc)">Starta simulatorn</button> <button onclick="simCmd({stop:true})">Stoppa</button></div>
+ </div>
  <p class="hint">Här syns vad givaren skickar, vad kalibratorn räknar fram och vad som faktiskt går ut till plottern. För att se att plottern verkligen använder kalibratorns värde: tryck <b>Testa i plottern</b>. Kalibratorn lägger då på en tydlig avvikelse i 30 sekunder, och samma ändring ska synas på plottern. Testa i lugnt läge, inte nära grund, och inte med autopiloten inkopplad.</p>
  <div class="banner" id="ban"><span id="banT"></span><button onclick="stopTest()">Avbryt test</button></div>
  <div id="list"><p class="hint">Väntar på data…</p></div>
@@ -79,6 +90,14 @@ function draw(){
  $('stat').textContent=(D.listen?'bara lyssna':D.split?'två bussar':'en buss')+' · kalibratorn adress '+D.own;
 }
 async function poll(){try{D=await (await fetch('/api/verify')).json();draw()}catch(e){$('stat').textContent='ingen kontakt'}}
+async function simCmd(o){try{await fetch('/api/sim',{method:'POST',body:JSON.stringify(o)})}catch(e){}simPoll()}
+function simStart(){if(!$('simOut').checked||confirm('Skicka påhittade värden till plottern? Plottern visar då simulerad vind, fart och position. Bara för test – inte under segling.'))
+ simCmd({start:true,mode:+$('simMode').value,tws:+$('simTws').value||10,twd:+$('simTwd').value||225,err:$('simErr').checked,out:$('simOut').checked})}
+let simOn=false;
+async function simPoll(){try{const L=await (await fetch('/api/live')).json(),m=L.sim;simOn=!!(m&&m.on);
+ $('simSt').textContent=simOn?(['kryss','slör','läns','banan'][m.mode]+' · '+m.tws+' kn från '+Math.round(m.twd)+'°'+(m.out?(m.sendOk===false?' · bara lyssna-läge, inget går ut':' · går ut till plottern'):' · bara i appen')):'av';
+ $('simSt').style.color=simOn?'var(--warn)':'';$('simGo').textContent=simOn?'Starta om':'Starta simulatorn'}catch(e){}}
+setInterval(simPoll,3000);simPoll();
 async function startTest(k){
  const [name,u]=Q[k],q=D.q.find(x=>x.k===k);
  const what=k==='dep'?'djupet 1 m grundare':name.toLowerCase()+' '+sg(q.ofs,k==='stw'?1:0)+' '+u;

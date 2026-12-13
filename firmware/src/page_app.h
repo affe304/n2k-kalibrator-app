@@ -132,6 +132,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <button id="appBtn" style="display:none" onclick="NativeNet.menu()">Appen</button>
  <button onclick="$('menuSheet').style.display='none'">Stäng</button></div></div>
 <div class="alarm" id="alarm"></div>
+<div class="rpbar" id="simBar" style="display:none;background:#2a1a3a;color:#e0c8ff"><b>⚙ Simulator</b> <span>påhittade värden – inte riktig segling</span> <button onclick="location.href='/test'">Inställningar</button><button onclick="fetch('/api/sim',{method:'POST',body:'{&quot;stop&quot;:true}'})">Stoppa</button></div>
 <div class="rpbar" id="rpBar" style="display:none"><b>▶ Uppspelning</b> <span id="rpTxt"></span>
  <select id="rpSpd" onchange="rpCmd({speed:+this.value})"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select>
  <label><input type="checkbox" id="rpRep" onchange="rpCmd({repeat:this.checked})"> repris</label>
@@ -1224,6 +1225,7 @@ function rpShow(){const r=L.replay,bar=$('rpBar');if(!r||!r.on){bar.style.displa
  $('rpNx').style.display=r.hl&&!r.scan?'':'none';
  if(document.activeElement!==$('rpSpd'))$('rpSpd').value=String(r.speed>=20?20:r.speed>=10?10:r.speed>=5?5:r.speed>=2?2:1);$('rpOut').checked=!!r.out;$('rpRep').checked=!!r.rep;$('rpPz').textContent=r.pause?'Fortsätt':'Paus'}
 setInterval(rpShow,1000);
+setInterval(()=>{$('simBar').style.display=L.sim&&L.sim.on?'':'none'},1000);
 
 // ================= Bana: märken från foto av plottern (AI), fil eller kartan =================
 var crsRteName="";var CRS={name:'',marks:[],act:0,pick:null,near:false,minD:1e9};

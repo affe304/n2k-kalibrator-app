@@ -44,6 +44,10 @@ static void apNoGateway();
 #include "sdlog.h"
 #include "replay.h"
 #include "ydvr.h"
+// Simulatorn (längre ner) och uppspelningen ersätter givarna: riktiga data används inte, och utdata kan stängas av.
+namespace Sim { static bool on = false, out = true; }
+static inline bool fakeIn() { return Replay::on || Sim::on; }
+static inline bool fakeMute() { return (Replay::on && !Replay::out) || (Sim::on && !Sim::out); }
 
 using namespace core;
 
@@ -223,7 +227,7 @@ static void canHwListenOnly(bool on) {
 }
 
 // ---------- Skicka ----------
-static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen || (Replay::on && !Replay::out)) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); SdLog::rec(m, MainBus.GetN2kSource()); return true; } return false; }
+static bool sendMain(tN2kMsg &m) { if (listenOnly || !busOpen || fakeMute()) return false; if (MainBus.SendMsg(m)) { live.tx++; flowPush(m, 2, MainBus.GetN2kSource()); SdLog::rec(m, MainBus.GetN2kSource()); return true; } return false; }
 static bool isManagementPGN(unsigned long p) {
   switch (p) { case 59392L: case 59904L: case 60160L: case 60416L: case 60928L: case 65240L:
     case 126208L: case 126464L: case 126993L: case 126996L: case 126998L: return true; }
@@ -238,7 +242,7 @@ static bool isProprietaryPGN(unsigned long p) {
 static bool passthrough(const tN2kMsg &m) {
   // Bara när givarna sitter på en egen buss (MCP2515 eller ESP RX) ska övrig data skickas vidare
   if (listenOnly || !busOpen) return false;
-  if (Replay::on) { if (!Replay::out) return false; }   // uppspelning: allt går ut till skärmarna, även med en buss
+  if (fakeIn()) { if (fakeMute()) return false; }   // uppspelning/simulator: allt går ut till skärmarna, även med en buss
   else if (!splitActive()) return false;
   if (m.Destination != 0xFF || isManagementPGN(m.PGN) || isProprietaryPGN(m.PGN)) return false;
   tN2kMsg copy = m; if (MainBus.SendMsg(copy)) { live.pass++; flowPush(copy, 2, MainBus.GetN2kSource()); return true; }
@@ -508,7 +512,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
 void onMainMsg(const tN2kMsg &m) {
   devNote(m, 0);
   SdLog::rec(m, m.Source);
-  if (m.Source == MainBus.GetN2kSource() || Replay::on) return;   // under uppspelning används inte riktiga data
+  if (m.Source == MainBus.GetN2kSource() || fakeIn()) return;   // under uppspelning/simulering används inte riktiga data
   if (splitActive()) {
     // Givarna sitter på sensorbussen; huvudbussen ger GPS, variation och krängning om de finns där
     if (m.PGN == 129026L || m.PGN == 129025L || m.PGN == 129029L || m.PGN == 127258L || m.PGN == 127257L) handleMsg(m, false);
@@ -552,14 +556,14 @@ static void linkPoll() {
         linkMsgs++;
         devNote(m, 1);
         SdLog::rec(m, buf[3]);
-        if (!Replay::on) handleMsg(m, true);
+        if (!fakeIn()) handleMsg(m, true);
       } break;
     }
   }
 }
 #endif
 #if DUAL_BUS
-void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if (!Replay::on) handleMsg(m, true); }
+void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if (!fakeIn()) handleMsg(m, true); }
 #endif
 
 // ---------- Webb ----------
@@ -790,6 +794,123 @@ void handleGhost() {
   web.send(200, "application/json", "{\"ok\":true}");
 }
 
+
+// ---------- Simulator: en seglande båt på bussen, utan logg och utan givare ----------
+// Skapar vind, fart, kurs, krängning, roder, djup, vattentemperatur, GPS och tre AIS-båtar som om de kom från givarna.
+// Värdena går genom kalibratorn som vanligt (kalibreras, analyseras) och ut till skärmarna om "out" är på.
+// Med "fel" läggs typiska givarfel in (vindvinkel +4°, logg 6 % låg, kompass +3°) så att kalibreringen har något att hitta.
+namespace Sim {
+static uint8_t mode = 0;           // 0 kryss (slår var 3:e min), 1 slör, 2 läns (gippar var 4:e min), 3 bana
+static float twsBase = 10, twdBase = 225; static bool errs = true;
+static double lat = NAN, lon = NAN, hdg = 0, stw = 0, heel = 0, rud = 0, depth = 15, twd = 225, tws = 10, awa = 0, aws = 0;
+static int side = 1, mk = 0; static uint32_t tStart = 0, tStep = 0, tSlow = 0, tAis = 0, tStat = 0, tTack = 0, tMan = 0;
+static uint8_t sid = 0;
+static const uint8_t SRC_WIND = 201, SRC_DST = 202, SRC_HDG = 203, SRC_GPS = 204, SRC_AP = 205, SRC_AIS = 206;
+struct Boat { uint32_t m; const char *n; double la, lo, c, s; };
+static Boat ais[3] = {{265123451, "GODIVA", 0, 0, 0, 0}, {265123452, "SNABBA LISA", 0, 0, 0, 0}, {265123453, "MOTORBATEN", 0, 0, 0, 0}};
+static double noise(double a) { return a * ((esp_random() % 2001) / 1000.0 - 1.0); }
+static void feed(tN2kMsg &m, uint8_t src) { m.Source = src; m.Destination = 0xFF; handleMsg(m, true); }
+
+static void start(uint8_t md, float tw, float twdir, bool o, bool e) {
+  mode = md > 3 ? 0 : md; twsBase = tw < 2 ? 2 : (tw > 35 ? 35 : tw); twdBase = twdir; out = o; errs = e;
+  double la, lo; bowPos(cal, live, millis(), la, lo);
+  if (isnan(la)) { la = 57.62; lo = 11.62; }   // Vinga om ingen GPS
+  lat = la; lon = lo; side = 1; stw = 4; heel = 0; tws = twsBase; twd = twdBase;
+  hdg = wrap360(twd + side * (mode == 0 ? 42 : mode == 1 ? 100 : 150));
+  tStart = tStep = tSlow = millis(); tTack = tStart; tMan = 0; tAis = tStat = 0;
+  for (int i = 0; i < 3; i++) { double a = d2r(60.0 + 110 * i), d = 300 + 250 * i; ais[i].la = lat + d * cos(a) / 111320; ais[i].lo = lon + d * sin(a) / (111320 * cos(d2r(lat))); }
+  if (!Ghost::on) Ghost::loadShared();
+  mk = Ghost::mark;
+  on = true;
+}
+static void stop() { on = false; }
+
+static void step(double dt, uint32_t now) {
+  double tt = (now - tStart) / 1000.0;
+  // vind: långsamma skift ±8° och byar ±20 %
+  twd = wrap360(twdBase + 8 * sin(tt / 240.0) + 3 * sin(tt / 37.0));
+  tws = twsBase * (1 + 0.12 * sin(tt / 53.0) + 0.08 * sin(tt / 11.0)) + noise(0.3);
+  // kurs: kryss/slör/läns, eller banans märken som spökbåten
+  double target;
+  if (mode == 3 && Ghost::nM) {
+    if (mk >= Ghost::nM) mk = 0;
+    if (Ghost::distTo(lat, lon, Ghost::mLa[mk], Ghost::mLo[mk]) < 30) mk = (mk + 1) % Ghost::nM;
+    double brg = Ghost::brgTo(lat, lon, Ghost::mLa[mk], Ghost::mLo[mk]), tw = wrap180(brg - twd);
+    if (fabs(tw) < 42) { if (side * tw < 0 && now - tTack > 20000 && fabs(tw) > 38) { side = -side; tTack = now; } target = wrap360(twd + side * 42); }
+    else if (fabs(tw) > 150) { if (side * tw < 0 && now - tTack > 20000 && fabs(tw) < 155) { side = -side; tTack = now; } target = wrap360(twd + side * 150); }
+    else { side = tw >= 0 ? 1 : -1; target = brg; }
+  } else {
+    double a = mode == 0 ? 42 : mode == 1 ? 100 : 150; uint32_t every = mode == 0 ? 180000 : mode == 2 ? 240000 : 0;
+    if (every && now - tTack > every) { side = -side; tTack = now; }
+    target = wrap360(twd + side * a);
+  }
+  double dh = wrap180(target - hdg), turn = 12 * dt; hdg = wrap360(hdg + (fabs(dh) < turn ? dh : (dh > 0 ? turn : -turn)) + noise(0.4));
+  // fart mot polaren (målpolaren om den finns), lite långsammare och med tröghet
+  double twa = wrap180(hdg - twd), v = Ghost::tpAt(tws, twa); if (isnan(v)) v = Ghost::polDef(tws, twa);
+  if (fabs(dh) > 25) v *= 0.55;   // i slag/gipp
+  stw += (v * 0.96 - stw) * fmin(1.0, dt / 6.0); if (stw < 0) stw = 0;
+  // skenbar vind
+  double tx = tws * sin(d2r(twa)), ty = tws * cos(d2r(twa)) + stw;
+  aws = sqrt(tx * tx + ty * ty); awa = r2d(atan2(tx, ty));
+  heel += (fmin(28.0, 0.18 * aws * aws * fabs(sin(d2r(awa)))) * (awa >= 0 ? 1 : -1) - heel) * fmin(1.0, dt / 3.0);
+  rud = -(awa >= 0 ? 1 : -1) * (0.18 * fabs(heel) + 0.5) + noise(0.6);   // lovartsroder som ökar med krängningen
+  depth += noise(0.15) + (15 + 10 * sin(tt / 300.0) - depth) * 0.01; if (depth < 3) depth = 3;
+  // rörelse med ström 0,3 kn från 200°
+  double vn = stw * cos(d2r(hdg)) + 0.3 * cos(d2r(20)), ve = stw * sin(d2r(hdg)) + 0.3 * sin(d2r(20));
+  lat += vn * 0.514444 * dt / 111320.0; lon += ve * 0.514444 * dt / (111320.0 * cos(d2r(lat)));
+  for (int i = 0; i < 3; i++) {   // AIS-båtarna seglar samma vind, Godiva lite snabbare
+    Boat &b = ais[i];
+    if (i == 2) { b.c = wrap360(twdBase + 90 + 30 * sin(tt / 400.0)); b.s = 7; }   // motorbåt som korsar
+    else { double a = (mode == 0 || mode == 3) ? (i == 0 ? 40 : 46) : (mode == 1 ? 100 : 150); int sd = i == 0 ? side : -side;   // Godiva följer våra slag, Lisa går på andra bogen
+      b.c = wrap360(twd + sd * a); double pv = Ghost::tpAt(tws, a); if (isnan(pv)) pv = Ghost::polDef(tws, a); b.s = pv * (i == 0 ? 1.01 : 0.93); }
+    b.la += b.s * cos(d2r(b.c)) * 0.514444 * dt / 111320.0; b.lo += b.s * sin(d2r(b.c)) * 0.514444 * dt / (111320.0 * cos(d2r(b.la)));
+  }
+}
+
+static void tick(uint32_t now) {
+  if (!on || now - tStep < 200) return;   // 5 Hz
+  double dt = (now - tStep) / 1000.0; tStep = now; if (dt > 1) dt = 1;
+  step(dt, now); sid++;
+  double eA = errs ? 4 : 0, eL = errs ? 0.94 : 1, eH = errs ? 3 : 0;
+  tN2kMsg m;
+  SetN2kPGN130306(m, sid, aws * 0.514444, d2r(wrap360(awa + eA + noise(1.5))), N2kWind_Apparent); feed(m, SRC_WIND);
+  SetN2kPGN128259(m, sid, stw * eL * 0.514444 + noise(0.03)); feed(m, SRC_DST);
+  SetN2kPGN127250(m, sid, d2r(wrap360(hdg + eH + noise(0.5) - 5)), N2kDoubleNA, d2r(5), N2khr_magnetic); feed(m, SRC_HDG);
+  SetN2kPGN127257(m, sid, N2kDoubleNA, d2r(noise(1)), d2r(heel + noise(0.5))); feed(m, SRC_DST);
+  SetN2kRudder(m, d2r(rud)); feed(m, SRC_AP);
+  double vn = stw * cos(d2r(hdg)) + 0.3 * cos(d2r(20)), ve = stw * sin(d2r(hdg)) + 0.3 * sin(d2r(20));
+  SetN2kPGN129025(m, lat, lon); feed(m, SRC_GPS);
+  SetN2kPGN129026(m, sid, N2khr_true, d2r(wrap360(r2d(atan2(ve, vn)))), sqrt(vn * vn + ve * ve) * 0.514444); feed(m, SRC_GPS);
+  if (now - tSlow >= 1000) {
+    tSlow = now;
+    SetN2kPGN128267(m, sid, depth, 0.5); feed(m, SRC_DST);
+    SetN2kPGN130316(m, sid, 0, N2kts_SeaTemperature, CToKelvin(16.2 + noise(0.05))); feed(m, SRC_DST);
+    SetN2kPGN127258(m, sid, N2kmagvar_Calc, 0, d2r(5)); feed(m, SRC_GPS);
+    SetN2kPGN129029(m, sid, 0, 0, lat, lon, 20, N2kGNSSt_GPS, N2kGNSSm_GNSSfix, 10, 0.8, 1.4, 0, 0, N2kGNSSt_GPS, 0, 0); feed(m, SRC_GPS);
+  }
+  if (now - tAis >= 3000) {
+    tAis = now;
+    for (auto &b : ais) { SetN2kPGN129039(m, 18, N2kaisr_Initial, b.m, b.la, b.lo, true, false, (now / 1000) % 60, d2r(b.c), b.s * 0.514444,
+                          N2kaischannel_A_VDL_reception, d2r(b.c), N2kaisunit_ClassB_CS, true, false, false, false, N2kaismode_Autonomous, false); feed(m, SRC_AIS); }
+    if (!tStat || now - tStat > 30000) { tStat = now; for (auto &b : ais) { SetN2kPGN129809(m, 24, N2kaisr_Initial, b.m, b.n); feed(m, SRC_AIS); } }
+  }
+}
+}  // namespace Sim
+
+void handleSim() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  if (d["stop"] | false) Sim::stop();
+  else if (d["start"] | false) { if (Replay::on) Replay::stop(); Sim::start(d["mode"] | 0, d["tws"] | 10.0f, d["twd"] | 225.0f, d["out"] | true, d["err"] | true); }
+  else {
+    if (d["tws"].is<float>()) { float v = d["tws"]; Sim::twsBase = v < 2 ? 2 : (v > 35 ? 35 : v); }
+    if (d["twd"].is<float>()) Sim::twdBase = d["twd"];
+    if (d["mode"].is<int>()) { Sim::mode = d["mode"]; if (Sim::mode > 3) Sim::mode = 0; }
+    if (d["out"].is<bool>()) Sim::out = d["out"];
+    if (d["err"].is<bool>()) Sim::errs = d["err"];
+  }
+  web.send(200, "application/json", "{\"ok\":true}");
+}
+
 void handleLive() {
   JsonDocument d; JsonObject o = d.to<JsonObject>();
   buildLive(o, cal, live, A, millis());
@@ -832,6 +953,7 @@ void handleLive() {
     if (Ghost::mode == 2) g["n"] = Ghost::logName; else { g["marks"] = Ghost::nM; g["mark"] = Ghost::mark; }
     if (Ghost::on && !Ghost::scanning) { double la, lo; bowPos(cal, live, millis(), la, lo); if (!isnan(la)) g["d"] = round(Ghost::distTo(la, lo, Ghost::lat, Ghost::lon)); }
   }
+  if (Sim::on) { JsonObject m = o["sim"].to<JsonObject>(); m["on"] = true; m["mode"] = Sim::mode; m["tws"] = Sim::twsBase; m["twd"] = Sim::twdBase; m["out"] = Sim::out; m["err"] = Sim::errs; m["sendOk"] = !listenOnly && busOpen; }
   if (Replay::on || Replay::err[0]) {
     JsonObject r = o["replay"].to<JsonObject>(); r["on"] = Replay::on;
     if (Replay::on) {
@@ -1266,7 +1388,7 @@ static void rxPause(bool on) {
 }
 static void rxPauseTick(uint32_t now) {
   static bool was = false; static uint32_t t = 0;
-  if (Replay::on != was || (Replay::on && now - t > 10000)) { was = Replay::on; t = now; rxPause(Replay::on); }
+  bool f = fakeIn(); if (f != was || (f && now - t > 10000)) { was = f; t = now; rxPause(f); }
 }
 void handleReplay() {
   JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
@@ -1275,7 +1397,7 @@ void handleReplay() {
     if (!SdLog::ok) { web.send(400, "application/json", "{\"err\":\"inget SD-kort\"}"); return; }
     String n = d["n"].as<String>();
     if (n == SdLog::cur) { web.send(400, "application/json", "{\"err\":\"loggen skrivs just nu\"}"); return; }
-    Replay::handler = replayMsg;
+    Replay::handler = replayMsg; Sim::stop();
     if (!Replay::start(n.c_str(), d["speed"] | 1.0f, d["out"] | true, d["hl"] | false, d["repeat"] | false)) { web.send(400, "application/json", String("{\"err\":\"") + Replay::err + "\"}"); return; }
   } else {
     if (d["pause"].is<bool>()) Replay::paused = d["pause"];
@@ -1464,6 +1586,7 @@ void setup() {
   web.on("/api/replay", HTTP_POST, handleReplay);
   web.on("/api/ghost", HTTP_POST, handleGhost);
   web.on("/api/helm", handleHelm);
+  web.on("/api/sim", HTTP_POST, handleSim);
   web.on("/api/tile", HTTP_GET, handleTile);
   web.on("/api/karta", HTTP_GET, handleKarta);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
@@ -1523,6 +1646,7 @@ void loop() {
   Replay::tick();
   rxPauseTick(now);
   Ghost::tick(now);
+  Sim::tick(now);
   { static uint32_t tH = 0; if (now - tH >= 1000) { tH = now; Helm::tick(now); } }
   { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
