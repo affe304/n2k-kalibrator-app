@@ -599,9 +599,9 @@ static double tpAt(double tws, double twa) {
   return v;
 }
 static double polDef(double tws, double twa) {   // grov reserv om polaren saknas
-  double a = fabs(twa); if (a < 35) return 0;
-  double hull = 7.8, f = a < 50 ? (a - 35) / 15 * 0.75 : a < 110 ? 0.75 + (a - 50) / 60 * 0.25 : 1 - (a - 110) / 70 * 0.25;
-  return fmin(hull, 0.55 * tws + 1.2) * f;
+  double a = fabs(twa); if (a < 30) return 0;
+  double hull = 7.8, f = a < 45 ? (a - 30) / 15 * 0.82 : a < 110 ? 0.82 + (a - 45) / 65 * 0.18 : 1 - (a - 110) / 70 * 0.2;
+  return fmin(hull, 0.6 * tws + 1.5) * f;
 }
 static double vAt(double tws, double twa) {
   double v = NAN;
@@ -852,7 +852,7 @@ static void step(double dt, uint32_t now) {
   // skenbar vind
   double tx = tws * sin(d2r(twa)), ty = tws * cos(d2r(twa)) + stw;
   aws = sqrt(tx * tx + ty * ty); awa = r2d(atan2(tx, ty));
-  heel += (fmin(28.0, 0.18 * aws * aws * fabs(sin(d2r(awa)))) * (awa >= 0 ? 1 : -1) - heel) * fmin(1.0, dt / 3.0);
+  heel += (fmin(28.0, 0.13 * aws * aws * fabs(sin(d2r(awa)))) * (awa >= 0 ? 1 : -1) - heel) * fmin(1.0, dt / 3.0);
   rud = -(awa >= 0 ? 1 : -1) * (0.18 * fabs(heel) + 0.5) + noise(0.6);   // lovartsroder som ökar med krängningen
   depth += noise(0.15) + (15 + 10 * sin(tt / 300.0) - depth) * 0.01; if (depth < 3) depth = 3;
   // rörelse med ström 0,3 kn från 200°
