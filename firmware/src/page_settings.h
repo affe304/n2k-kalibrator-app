@@ -120,6 +120,11 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
   <span>Från mitten (m, + sb, − bb)</span><input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" step="0.1" min="-10" max="10" id="gpsStb2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
  </div></div>
  <label>Använd<select id="gpsPick"><option value="0">den med bäst precision (HDOP)</option><option value="1">GPS 1, GPS 2 som reserv</option><option value="2">GPS 2, GPS 1 som reserv</option></select></label>
+ <h3 style="margin:14px 0 4px">Övriga källor</h3>
+ <label>Kurs och fart över grund (COG/SOG)<input type="number" id="srcCog"></label>
+ <label>Variation<input type="number" id="srcVar"></label>
+ <label>Rodervinkel<input type="number" id="srcRud"></label>
+ <p class="hint">Automatiskt: COG/SOG tas från samma GPS som positionen. Med flera GPS (plotter, AIS, GPS-puck, instrumentsystem) väljer kalibratorn den med bäst precision (HDOP) och håller kvar den så länge den inte är klart sämre – välj GPS 1 och 2 ovan för att bestämma själv.</p>
  <label>Larm om de skiljer mer än (m, 0 = av)<input type="number" step="1" min="0" max="500" id="gpsAlarm" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <table class="gpsT" id="gpsTab"></table>
@@ -191,7 +196,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const nums=['srcCog','srcVar','srcRud','gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
 const bools=['humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
@@ -230,7 +235,23 @@ async function poll(){
  }catch(e){$('stat').textContent='ingen kontakt'}
 }
 
-async function load(){
+
+// ---------- Källval: rullistor med de enheter som faktiskt skickar varje storhet ----------
+const SRC_PGN={srcWind:[130306],srcStw:[128259],srcHeel:[127257],srcHdg:[127250],srcDepth:[128267],srcTemp:[130310,130311,130312,130316],gpsSrc1:[129025,129029],gpsSrc2:[129025,129029],srcCog:[129026],srcVar:[127258],srcRud:[127245]};
+let DEVS=[],OWN=-1;
+async function srcFill(){try{const j=await (await fetch('/api/devices')).json();DEVS=j.devs||[];OWN=j.own}catch(e){return}
+ for(const id in SRC_PGN){let el=$(id);if(!el)continue;const cur=el.value===''?'255':String(el.value);
+  if(el.tagName!=='SELECT'){const sel=document.createElement('select');sel.id=id;sel.style.cssText=el.style.cssText;sel.oninput=el.oninput;sel.onchange=el.onchange;el.replaceWith(sel);el=sel}
+  const pg=SRC_PGN[id],who=DEVS.filter(d=>d.a!==OWN&&d.p.some(p=>pg.includes(p[0])));
+  const none=id==='gpsSrc2'?'Ingen':'Automatiskt (alla)';
+  let o=`<option value="255">${none}</option>`;
+  for(const d of who){const name=d.m||d.mi||('Enhet');const age=Math.min(...d.p.filter(p=>pg.includes(p[0])).map(p=>p[2]));
+   o+=`<option value="${d.a}">${name} – adress ${d.a}${d.b===1?', givarbussen':''}${age>15000?' (tyst nu)':''}</option>`}
+  if(cur!=='255'&&!who.some(d=>String(d.a)===cur))o+=`<option value="${cur}">adress ${cur} – hörs inte nu</option>`;
+  el.innerHTML=o;el.value=cur}}
+
+async function load(){await load_();await srcFill();gpsDraw()}
+async function load_(){
  const c=await (await fetch('/api/config')).json();
  nums.forEach(k=>$(k).value=c[k]);bools.forEach(k=>$(k).checked=c[k]);
  gpsDraw();

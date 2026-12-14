@@ -104,7 +104,7 @@ void loadCal() {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
     // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats. Version 8: före två GPS-källor.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : 0;
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
@@ -306,8 +306,15 @@ static void gpsPick(uint32_t now) {
     if (!cur) best = (isnan(g2->hdop) || (!isnan(g1->hdop) && g1->hdop <= g2->hdop)) ? g1 : g2;
     else best = (!isnan(oth->hdop) && !isnan(cur->hdop) && oth->hdop < cur->hdop * 0.7) ? oth : cur;
   } else if (f1) best = g1; else if (f2) best = g2;
-  else {   // ingen inlagd GPS är aktuell: ta den aktuella källa som hörts senast (som förut)
-    for (auto &g : gps) if (gpsFresh(g, now) && (!best || g.t > best->t)) best = &g;
+  else {   // ingen inlagd GPS är aktuell: bäst HDOP bland alla som hörs, och håll kvar den valda om den inte är klart sämre
+    GpsSrc *cur = nullptr; for (auto &g : gps) if (g.t && g.src == live.posSrc && gpsFresh(g, now)) cur = &g;
+    for (auto &g : gps) {
+      if (!gpsFresh(g, now)) continue;
+      if (!best) { best = &g; continue; }
+      double hb = isnan(best->hdop) ? 99 : best->hdop, hg = isnan(g.hdop) ? 99 : g.hdop;
+      if (hg < hb) best = &g;
+    }
+    if (cur && best && best != cur) { double hc = isnan(cur->hdop) ? 99 : cur->hdop, hb = isnan(best->hdop) ? 99 : best->hdop; if (!(hb < hc * 0.7)) best = cur; }
   }
   if (best) { live.lat = best->lat; live.lon = best->lon; live.posT = best->t; live.posSrc = best->src; }
 }
@@ -321,6 +328,10 @@ static void gpsNote(uint8_t src, double lat, double lon, double hdop, int sats, 
   } else { g->lat = lat; g->lon = lon; g->t25 = now; g->t = now; if (g->t29 && now - g->t29 > 5000) g->noFix = false; }
   gpsPick(now);
 }
+
+// Har den valda GPS-källan skickat COG/SOG nyligen? Då tas COG/SOG bara från den.
+static uint32_t cogPosT = 0; static uint8_t cogPosSrc = 255;
+static bool cogFromPos(uint32_t now) { return cogPosSrc == live.posSrc && cogPosT && now - cogPosT < 3000; }
 
 void handleMsg(const tN2kMsg &m, bool fromSensors) {
   tN2kMsg out; unsigned char sid; uint32_t now = millis();
@@ -448,7 +459,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     }
     case 127245L: {   // Rodervinkel (autopilotens roderlägesgivare) – läses, skickas inte om
       double rp; unsigned char ins; tN2kRudderDirectionOrder dor; double ao;
-      if (ParseN2kRudder(m, rp, ins, dor, ao) && ins == 0 && !N2kIsNA(rp)) { live.rud = toDeg(rp); live.rudT = now; }
+      if (ParseN2kRudder(m, rp, ins, dor, ao) && ins == 0 && !N2kIsNA(rp) && srcOk(cal.srcRud, m.Source)) { live.rud = toDeg(rp); live.rudT = now; }
       break;
     }
     case 127257L: {   // Krängning och stampning – läses, skickas inte om
@@ -461,7 +472,7 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     }
     case 127258L: {
       tN2kMagneticVariation src; uint16_t days; double var;
-      if (ParseN2kPGN127258(m, sid, src, days, var) && !N2kIsNA(var)) { live.varBus = toDeg(var); live.varT = now; }
+      if (ParseN2kPGN127258(m, sid, src, days, var) && !N2kIsNA(var) && srcOk(cal.srcVar, m.Source)) { live.varBus = toDeg(var); live.varT = now; }
       break;
     }
     case 129038L: {   // AIS klass A position
@@ -501,7 +512,11 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
     }
     case 129026L: {
       tN2kHeadingReference ref; double cog, sog;
-      if (ParseN2kPGN129026(m, sid, ref, cog, sog)) {
+      // COG/SOG: vald källa, annars samma GPS som positionen (om den skickar 129026), annars vilken som helst
+      if (m.Source == live.posSrc) { cogPosT = now; cogPosSrc = m.Source; }
+      bool cogOk = cal.srcCog != 255 ? m.Source == cal.srcCog
+                 : (live.posSrc == 255 || m.Source == live.posSrc || !cogFromPos(now));
+      if (cogOk && ParseN2kPGN129026(m, sid, ref, cog, sog)) {
         if (!N2kIsNA(sog)) live.sog.set(toKn(sog), toKn(sog), m.Source, now);
         if (!N2kIsNA(cog)) live.cog.set(toDeg(cog), toDeg(cog), m.Source, now);
       }
@@ -1136,7 +1151,7 @@ void handleGetConfig() {
   JsonArray bt = d["bandTws"].to<JsonArray>(); for (float v : cal.bandTws) bt.add(v);
   JsonArray bc = d["awaCorrB"].to<JsonArray>(); for (auto &r : cal.awaCorrB) { JsonArray x = bc.add<JsonArray>(); for (float v : r) x.add(v); }
   JsonArray bw = d["awsB"].to<JsonArray>(); for (auto &r : cal.awsB) { JsonArray x = bw.add<JsonArray>(); for (float v : r) x.add(v); }
-  d["srcWind"] = cal.srcWind; d["srcStw"] = cal.srcStw; d["srcHdg"] = cal.srcHdg; d["srcDepth"] = cal.srcDepth; d["srcHeel"] = cal.srcHeel;
+  d["srcCog"] = cal.srcCog; d["srcVar"] = cal.srcVar; d["srcRud"] = cal.srcRud; d["srcWind"] = cal.srcWind; d["srcStw"] = cal.srcStw; d["srcHdg"] = cal.srcHdg; d["srcDepth"] = cal.srcDepth; d["srcHeel"] = cal.srcHeel;
   prefs.begin("wifi", true); d["staSsid"] = prefs.getString("ssid", ""); d["apDefault"] = !prefs.isKey("apPass"); prefs.end();
   sendJson(d);
 }
@@ -1170,6 +1185,7 @@ void handlePostConfig() {
   c.alarmDepth = clampd(d["alarmDepth"] | c.alarmDepth, 0, 100); c.alarmTws = clampd(d["alarmTws"] | c.alarmTws, 0, 80);
   c.srcWind = d["srcWind"] | c.srcWind; c.srcStw = d["srcStw"] | c.srcStw; c.srcHdg = d["srcHdg"] | c.srcHdg;
   c.srcDepth = d["srcDepth"] | c.srcDepth; c.srcHeel = d["srcHeel"] | c.srcHeel;
+  c.srcCog = d["srcCog"] | c.srcCog; c.srcVar = d["srcVar"] | c.srcVar; c.srcRud = d["srcRud"] | c.srcRud;
   c.sendTrue = d["sendTrue"] | c.sendTrue;
   // Avancerat: vindtabeller per vindstyrka
   readArr(d, "bandTws", c.bandTws, 2, 40);

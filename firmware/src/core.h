@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 9                // 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 10               // 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -75,6 +75,10 @@ struct Cal {
   bool  humOn = false;                              // skicka prestanda mot följd båt som luftfuktighet (130313)
   uint8_t humInst = 9;                              // instans för luftfuktigheten
   uint8_t humMode = 0;                              // 0 = procent (100 = lika snabb), 1 = 50 + skillnad (50 = lika)
+  // --- version 10: fler källval (255 = automatiskt) ---
+  uint8_t srcCog = 255;                             // COG/SOG (129026); automatiskt = samma GPS som positionen
+  uint8_t srcVar = 255;                             // variation (127258)
+  uint8_t srcRud = 255;                             // rodervinkel (127245)
 };
 
 inline double interp7(const float *t, double a) {
