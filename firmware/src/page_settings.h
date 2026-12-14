@@ -161,6 +161,7 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <p class="hint">Andra telefoner och plattor skannar koden med kameran och ansluter direkt till N2K-Kalibrator. Visas bara när du själv är ansluten till N2K-Kalibrator.</p>
  <p id="apInfo" style="margin:12px 0 8px;opacity:.8"></p>
  <p id="apNow" style="margin:0 0 8px;opacity:.8"></p>
+ <p id="sysNow" style="margin:0 0 8px;opacity:.8"></p>
  <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
  <button onclick="saveApPass()">Byt och starta om</button>
  <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
@@ -221,6 +222,7 @@ async function poll(){
   row('l-heel',[box('Krängning',L.heel.c,1,'°'),box('Källa',L.heel.s,0,''),box('Variation',L.var,1,'°')],L.heel.a);
   $('bandNowTxt').textContent=L.bands&&L.band!==undefined?'Gäller nu: '+BNAME[L.band].toLowerCase()+' vind':'';
   wifiShow(L.wifi);
+  if(L.sys){const u=L.sys,h=Math.floor(u.up/3600),m=Math.floor(u.up/60)%60;$('sysNow').textContent='Igång '+(h?h+' h ':'')+m+' min · senaste start: '+u.rr+' · start nr '+u.boots+' · ledigt minne '+Math.round(u.heap/1024)+' kB (lägst '+Math.round(u.minHeap/1024)+' kB)'}
   gpsLive(L);
   $('stat').textContent=(L.sta?(L.wifi&&L.wifi.ssid?L.wifi.ssid+' ':'')+L.sta+' · ':'')+`adr ${L.addr} · ${L.dual?'två bussar':'en bus'} · skickat ${L.tx}`+(L.dual?` · genomsläppt ${L.pass}`:'');
  }catch(e){$('stat').textContent='ingen kontakt'}

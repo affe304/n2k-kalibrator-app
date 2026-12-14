@@ -46,6 +46,7 @@ static void apNoGateway();
 #include "ydvr.h"
 // Simulatorn (längre ner) och uppspelningen ersätter givarna: riktiga data används inte, och utdata kan stängas av.
 namespace Sim { static bool on = false, out = true; }
+static uint32_t bootCount = 0;   // antal starter (sparas i prefs "sys")
 static inline bool fakeIn() { return Replay::on || Sim::on; }
 static inline bool fakeMute() { return (Replay::on && !Replay::out) || (Sim::on && !Sim::out); }
 
@@ -916,6 +917,12 @@ void handleLive() {
   buildLive(o, cal, live, A, millis());
   o["addr"] = MainBus.GetN2kSource(); o["dual"] = DUAL_BUS;
   o["fw"] = FW_VER; o["bIp"] = bIp; o["bVer"] = bVer;
+  {  // drift: hur länge kalibratorn varit igång, varför den startade senast och minnet (för felsökning av omstarter)
+    static const char *RR[] = {"okänd", "ström på", "extern reset", "omstart från programmet", "programfel (krasch)", "vakthund (avbrott)", "vakthund (uppgift)", "vakthund (annan)", "djupsömn", "spänningsfall", "SDIO"};
+    int rr = (int)esp_reset_reason(); JsonObject u = o["sys"].to<JsonObject>();
+    u["up"] = millis() / 1000; u["rr"] = rr >= 0 && rr <= 10 ? RR[rr] : "okänd"; u["boots"] = bootCount;
+    u["heap"] = ESP.getFreeHeap(); u["minHeap"] = ESP.getMinFreeHeap(); u["blk"] = ESP.getMaxAllocHeap();
+  }
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
   {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Kalibrator
@@ -1560,6 +1567,7 @@ void setup() {
   apNoGateway();
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
   MDNS.begin("kalibrator");
+  { Preferences pr; pr.begin("sys", false); bootCount = pr.getUInt("boots", 0) + 1; pr.putUInt("boots", bootCount); pr.end(); }
   Serial.printf("Ledigt minne efter start: %u (största block %u)\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
   web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
