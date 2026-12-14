@@ -30,6 +30,7 @@
 #include <Preferences.h>
 #include <Update.h>
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <driver/gpio.h>
 #include <esp_netif.h>
 static void apNoGateway();
@@ -45,7 +46,7 @@ static void apNoGateway();
 #include "replay.h"
 #include "ydvr.h"
 // Simulatorn (längre ner) och uppspelningen ersätter givarna: riktiga data används inte, och utdata kan stängas av.
-namespace Sim { static bool on = false, out = true; }
+namespace Sim { static bool on = false, out = true, hum = true; static const uint32_t GODIVA = 265123451UL; }
 static uint32_t bootCount = 0;   // antal starter (sparas i prefs "sys")
 static inline bool fakeIn() { return Replay::on || Sim::on; }
 static inline bool fakeMute() { return (Replay::on && !Replay::out) || (Sim::on && !Sim::out); }
@@ -817,7 +818,16 @@ void handleGhost() {
 // Värdena går genom kalibratorn som vanligt (kalibreras, analyseras) och ut till skärmarna om "out" är på.
 // Med "fel" läggs typiska givarfel in (vindvinkel +4°, logg 6 % låg, kompass +3°) så att kalibreringen har något att hitta.
 namespace Sim {
-static uint8_t mode = 0;           // 0 kryss (slår var 3:e min), 1 slör, 2 läns (gippar var 4:e min), 3 bana
+static uint8_t mode = 0;           // 0 kryss (slår var 3:e min), 1 slör, 2 läns (gippar var 4:e min), 3 bana, 4 till Shetland
+static float k = 1;                // tidsfaktor: 1 = verklig tid, 60 = en timme per minut
+static double simEpoch = 0;        // simulerad tid (unix s) – följer prognosens klocka
+// Till Shetland: ut ur Skagerrak söder om Norge och över Nordsjön till Lerwick
+static const double SHL_LA[] = {57.85, 57.80, 57.85, 59.00, 59.80, 60.10, 60.155};
+static const double SHL_LO[] = {10.60, 8.00, 6.00, 3.50, 0.50, -1.05, -1.145};
+static const int SHL_N = 7;
+// Prognos (Open-Meteo) för simulatorns plats, hämtas över båtens WiFi
+static bool fcOn = false; static float fcS[168], fcD[168]; static uint32_t fcT0 = 0; static int fcN = 0;
+static double fcLa = NAN, fcLo = NAN; static uint32_t fcTry = 0; static char fcMsg[48] = "";
 static float twsBase = 10, twdBase = 225; static bool errs = true;
 static double lat = NAN, lon = NAN, hdg = 0, stw = 0, heel = 0, rud = 0, depth = 15, twd = 225, tws = 10, awa = 0, aws = 0;
 static int side = 1, mk = 0; static uint32_t tStart = 0, tStep = 0, tSlow = 0, tAis = 0, tStat = 0, tTack = 0, tMan = 0;
@@ -829,7 +839,7 @@ static double noise(double a) { return a * ((esp_random() % 2001) / 1000.0 - 1.0
 static void feed(tN2kMsg &m, uint8_t src) { m.Source = src; m.Destination = 0xFF; handleMsg(m, true); }
 
 static void start(uint8_t md, float tw, float twdir, bool o, bool e) {
-  mode = md > 3 ? 0 : md; twsBase = tw < 2 ? 2 : (tw > 35 ? 35 : tw); twdBase = twdir; out = o; errs = e;
+  mode = md > 4 ? 0 : md; fcOn = mode == 4; fcN = 0; fcT0 = 0; fcLa = NAN; fcMsg[0] = 0; simEpoch = 0; twsBase = tw < 2 ? 2 : (tw > 35 ? 35 : tw); twdBase = twdir; out = o; errs = e;
   double la, lo; bowPos(cal, live, millis(), la, lo);
   if (isnan(la)) { la = 57.62; lo = 11.62; }   // Vinga om ingen GPS
   lat = la; lon = lo; side = 1; stw = 4; heel = 0; tws = twsBase; twd = twdBase;
@@ -843,16 +853,23 @@ static void start(uint8_t md, float tw, float twdir, bool o, bool e) {
 static void stop() { on = false; }
 
 static void step(double dt, uint32_t now) {
-  double tt = (now - tStart) / 1000.0;
+  double tt = (now - tStart) / 1000.0;   // vindens svängningar i verklig tid (syns i appen även när tiden går fortare)
   // vind: långsamma skift ±8° och byar ±20 %
-  twd = wrap360(twdBase + 8 * sin(tt / 240.0) + 3 * sin(tt / 37.0));
-  tws = twsBase * (1 + 0.12 * sin(tt / 53.0) + 0.08 * sin(tt / 11.0)) + noise(0.3);
+  double bS = twsBase, bD = twdBase;
+  if (fcOn && fcN && simEpoch > 0) {   // prognosens vind just nu i simulerad tid
+    double h = (simEpoch - fcT0) / 3600.0; int i = (int)floor(h); double w = h - i;
+    if (i >= 0 && i < fcN - 1) { bS = fcS[i] * (1 - w) + fcS[i + 1] * w; bD = wrap360(fcD[i] + wrap180(fcD[i + 1] - fcD[i]) * w); }
+    else if (i >= fcN - 1) { bS = fcS[fcN - 1]; bD = fcD[fcN - 1]; }
+  }
+  twd = wrap360(bD + 6 * sin(tt / 240.0) + 3 * sin(tt / 37.0));
+  tws = fmax(0.5, bS * (1 + 0.10 * sin(tt / 53.0) + 0.07 * sin(tt / 11.0)) + noise(0.3));
   // kurs: kryss/slör/läns, eller banans märken som spökbåten
   double target;
-  if (mode == 3 && Ghost::nM) {
-    if (mk >= Ghost::nM) mk = 0;
-    if (Ghost::distTo(lat, lon, Ghost::mLa[mk], Ghost::mLo[mk]) < 30) mk = (mk + 1) % Ghost::nM;
-    double brg = Ghost::brgTo(lat, lon, Ghost::mLa[mk], Ghost::mLo[mk]), tw = wrap180(brg - twd);
+  const double *ML = mode == 4 ? SHL_LA : Ghost::mLa, *MO = mode == 4 ? SHL_LO : Ghost::mLo; int MN = mode == 4 ? SHL_N : Ghost::nM;
+  if ((mode == 3 || mode == 4) && MN) {
+    if (mk >= MN) mk = mode == 4 ? MN - 1 : 0;
+    if (Ghost::distTo(lat, lon, ML[mk], MO[mk]) < (mode == 4 ? 400 : 30)) { if (mode == 4 && mk == MN - 1) { stw = 0; return; } mk = (mk + 1) % MN; }   // i Lerwick: stanna
+    double brg = Ghost::brgTo(lat, lon, ML[mk], MO[mk]), tw = wrap180(brg - twd);
     if (fabs(tw) < 42) { if (side * tw < 0 && now - tTack > 20000 && fabs(tw) > 38) { side = -side; tTack = now; } target = wrap360(twd + side * 42); }
     else if (fabs(tw) > 150) { if (side * tw < 0 && now - tTack > 20000 && fabs(tw) < 155) { side = -side; tTack = now; } target = wrap360(twd + side * 150); }
     else { side = tw >= 0 ? 1 : -1; target = brg; }
@@ -884,10 +901,39 @@ static void step(double dt, uint32_t now) {
   }
 }
 
+
+// Hämtar vindprognosen för simulatorns plats (Open-Meteo, 7 dygn, timvärden) när båten flyttat sig 20 nm eller prognosen tar slut.
+static void fcTick(uint32_t now) {
+  if (!fcOn) return;
+  bool need = !fcN || isnan(fcLa) || Ghost::distTo(lat, lon, fcLa, fcLo) > 37000 || (simEpoch > 0 && simEpoch > fcT0 + 3600.0 * (fcN - 2));
+  if (!need || (fcTry && now - fcTry < 60000)) return;
+  fcTry = now;
+  if (WiFi.status() != WL_CONNECTED) { strcpy(fcMsg, "ingen internet (båtens WiFi) – fast vind"); return; }
+  WiFiClientSecure cli; cli.setInsecure(); HTTPClient h; h.setTimeout(6000); h.setConnectTimeout(5000);
+  char url[200];
+  long startH = simEpoch > 0 ? (long)(simEpoch / 3600) * 3600 : 0;
+  snprintf(url, sizeof(url), "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&timeformat=unixtime&forecast_days=7&current=wind_speed_10m", lat, lon);
+  if (!h.begin(cli, url)) { strcpy(fcMsg, "prognosen gick inte att hämta"); return; }
+  int code = h.GET();
+  if (code != 200) { snprintf(fcMsg, sizeof(fcMsg), "prognosen svarade %d", code); h.end(); return; }
+  JsonDocument filt; filt["current"]["time"] = true; filt["hourly"]["time"] = true; filt["hourly"]["wind_speed_10m"] = true; filt["hourly"]["wind_direction_10m"] = true;
+  JsonDocument d; DeserializationError e = deserializeJson(d, h.getStream(), DeserializationOption::Filter(filt)); h.end();
+  if (e) { strcpy(fcMsg, "prognosen kunde inte läsas"); return; }
+  JsonArray T = d["hourly"]["time"], S = d["hourly"]["wind_speed_10m"], D = d["hourly"]["wind_direction_10m"];
+  int n = T.size(); if (n < 2) { strcpy(fcMsg, "tom prognos"); return; }
+  if (n > 168) n = 168;
+  fcT0 = T[0]; for (int i = 0; i < n; i++) { fcS[i] = S[i] | 0.0f; fcD[i] = D[i] | 0.0f; } fcN = n; fcLa = lat; fcLo = lon;
+  if (simEpoch <= 0) simEpoch = d["current"]["time"] | (double)fcT0;
+  (void)startH;
+  snprintf(fcMsg, sizeof(fcMsg), "prognos %.2f N %.2f E", lat, lon);
+}
 static void tick(uint32_t now) {
   if (!on || now - tStep < 200) return;   // 5 Hz
   double dt = (now - tStep) / 1000.0; tStep = now; if (dt > 1) dt = 1;
-  step(dt, now); sid++;
+  double sdt = dt * k; if (simEpoch > 0) simEpoch += sdt;
+  while (sdt > 0) { double d = sdt > 2 ? 2 : sdt; step(d, now); sdt -= d; }   // fortare tid: flera steg om högst 2 s
+  sid++;
+  fcTick(now);
   double eA = errs ? 4 : 0, eL = errs ? 0.94 : 1, eH = errs ? 3 : 0;
   tN2kMsg m;
   SetN2kPGN130306(m, sid, aws * 0.514444, d2r(wrap360(awa + eA + noise(1.5))), N2kWind_Apparent); feed(m, SRC_WIND);
@@ -917,11 +963,13 @@ static void tick(uint32_t now) {
 void handleSim() {
   JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
   if (d["stop"] | false) Sim::stop();
-  else if (d["start"] | false) { if (Replay::on) Replay::stop(); Sim::start(d["mode"] | 0, d["tws"] | 10.0f, d["twd"] | 225.0f, d["out"] | true, d["err"] | true); }
+  else if (d["start"] | false) { if (Replay::on) Replay::stop(); { float v = d["k"] | 1.0f; Sim::k = v < 1 ? 1 : (v > 120 ? 120 : v); } Sim::hum = d["hum"] | true; Sim::start(d["mode"] | 0, d["tws"] | 10.0f, d["twd"] | 225.0f, d["out"] | true, d["err"] | true); }
   else {
     if (d["tws"].is<float>()) { float v = d["tws"]; Sim::twsBase = v < 2 ? 2 : (v > 35 ? 35 : v); }
     if (d["twd"].is<float>()) Sim::twdBase = d["twd"];
-    if (d["mode"].is<int>()) { Sim::mode = d["mode"]; if (Sim::mode > 3) Sim::mode = 0; }
+    if (d["mode"].is<int>()) { Sim::mode = d["mode"]; if (Sim::mode > 4) Sim::mode = 0; Sim::fcOn = Sim::mode == 4; }
+    if (d["k"].is<float>()) { float v = d["k"]; Sim::k = v < 1 ? 1 : (v > 120 ? 120 : v); }
+    if (d["hum"].is<bool>()) Sim::hum = d["hum"];
     if (d["out"].is<bool>()) Sim::out = d["out"];
     if (d["err"].is<bool>()) Sim::errs = d["err"];
   }
@@ -976,7 +1024,10 @@ void handleLive() {
     if (Ghost::mode == 2) g["n"] = Ghost::logName; else { g["marks"] = Ghost::nM; g["mark"] = Ghost::mark; }
     if (Ghost::on && !Ghost::scanning) { double la, lo; bowPos(cal, live, millis(), la, lo); if (!isnan(la)) g["d"] = round(Ghost::distTo(la, lo, Ghost::lat, Ghost::lon)); }
   }
-  if (Sim::on) { JsonObject m = o["sim"].to<JsonObject>(); m["on"] = true; m["mode"] = Sim::mode; m["tws"] = Sim::twsBase; m["twd"] = Sim::twdBase; m["out"] = Sim::out; m["err"] = Sim::errs; m["sendOk"] = !listenOnly && busOpen; }
+  if (Sim::on) { JsonObject m = o["sim"].to<JsonObject>(); m["on"] = true; m["mode"] = Sim::mode; m["tws"] = Sim::twsBase; m["twd"] = Sim::twdBase; m["out"] = Sim::out; m["err"] = Sim::errs; m["sendOk"] = !listenOnly && busOpen;
+    m["k"] = Sim::k; m["hum"] = Sim::hum; if (Sim::simEpoch > 0) m["t"] = (uint32_t)Sim::simEpoch;
+    if (Sim::mode == 4) { m["mk"] = Sim::mk; m["mn"] = Sim::SHL_N; m["left"] = round(Ghost::distTo(Sim::lat, Sim::lon, Sim::SHL_LA[Sim::SHL_N - 1], Sim::SHL_LO[Sim::SHL_N - 1]) / 1852.0); }
+    if (Sim::fcMsg[0]) m["fc"] = Sim::fcMsg; if (Sim::fcN) { m["ftws"] = round(Sim::tws * 10) / 10; m["ftwd"] = round(Sim::twd); } }
   if (Replay::on || Replay::err[0]) {
     JsonObject r = o["replay"].to<JsonObject>(); r["on"] = Replay::on;
     if (Replay::on) {
@@ -1380,7 +1431,8 @@ static void followLoad() {
   JsonDocument d; if (!deserializeJson(d, f)) followMmsi = d["m"] | 0UL; f.close();
 }
 static void perfTick(uint32_t now) {
-  AisT *t = followMmsi ? aisSlot(followMmsi, false) : nullptr;
+  uint32_t fm = followMmsi ? followMmsi : (Sim::on ? Sim::GODIVA : 0);   // i simulatorn: Godiva om ingen båt följs
+  AisT *t = fm ? aisSlot(fm, false) : nullptr;
   bool ok = t && now - t->t < 60000 && !isnan(t->sog) && !isnan(t->cog) && live.sog.fresh(now, 3000) && live.cog.fresh(now, 3000) && A.twOk;
   double ax = NAN;
   if (ok) {
@@ -1394,7 +1446,7 @@ static void perfTick(uint32_t now) {
       perfT = now;
     }
   }
-  if (!cal.humOn || isnan(perfPct) || now - perfT > 10000) return;
+  if (!(cal.humOn || (Sim::on && Sim::hum)) || isnan(perfPct) || now - perfT > 10000) return;
   double v = cal.humMode == 1 ? 50 + (perfPct - 100) : perfPct;
   if (v < 0) v = 0; if (v > 200) v = 200;
   tN2kMsg m; SetN2kPGN130313(m, 0xFF, cal.humInst, N2khs_OutsideHumidity, v); m.Priority = 5;
