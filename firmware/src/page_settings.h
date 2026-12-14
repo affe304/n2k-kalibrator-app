@@ -150,6 +150,8 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
 </div>
 
 <div class="card"><h2>Läge</h2>
+ <label><input type="checkbox" id="oneBus"> En buss – läs givarna och skicka kalibrerat på samma buss (t.ex. B&amp;G)</label>
+ <p class="hint">För system där givarna inte tystnar när plottern väljer en annan källa, som B&amp;G. Kalibratorn läser på plotterbussen och skickar de kalibrerade värdena tillbaka på samma buss, även om ESP RX är ansluten (den används då inte). Välj sedan kalibratorn (Spruce Hill Calibrator) som källa för vind, fart, kurs och djup i plottern. Har båten en H5000 som redan kalibrerar: kalibrera inte samma sak på båda ställena, och ange gärna källadressen för H5000 eller givaren under respektive storhet så att kalibratorn inte läser fel källa.</p>
  <label><input type="checkbox" id="listenOnly"> Bara lyssna – skickar inget på bussen</label>
  <p class="hint">För en ensam kalibrator på den vanliga, odelade bussen. Den syns inte för plottern och påverkar inget, men du ser kalibrerade värden, statistik och kalibreringsförslag i appen. När ESP RX på givarbussen är ansluten gäller inte läget: då är plottern beroende av kalibratorn, så den skickar alltid.</p>
  <p class="hint" id="linkSt"></p>
@@ -270,11 +272,11 @@ function avgStw(){
 }
 async function saveMode(){
  if(!confirm('Byta läge och starta om kalibratorn?'))return;
- await fetch('/api/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({listen:$('listenOnly').checked})}).catch(()=>{});
+ await fetch('/api/mode',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({listen:$('listenOnly').checked,oneBus:$('oneBus').checked})}).catch(()=>{});
  $('msg').textContent='Startar om…';setTimeout(()=>location.reload(),6000);
 }
-async function loadMode(){try{const l=await (await fetch('/api/live')).json();$('listenOnly').checked=!!l.listen;
- $('linkSt').textContent=l.dual?'Delad buss via MCP2515.':l.link?'ESP RX (givarbussen) är ansluten – delad buss aktiv, '+l.linkMsgs+' meddelanden mottagna.'+(l.listen?' Bara lyssna gäller inte nu.':''):'Ingen ESP RX ansluten – kör på en buss.'}catch(e){}}
+async function loadMode(){try{const l=await (await fetch('/api/live')).json();$('listenOnly').checked=!!l.listen;$('oneBus').checked=!!l.oneBus;
+ $('linkSt').textContent=l.oneBus?'En buss: läser och skickar på plotterbussen'+(l.listen?' – men Bara lyssna är på, så inget skickas.':'.'):l.dual?'Delad buss via MCP2515.':l.link?'ESP RX (givarbussen) är ansluten – delad buss aktiv, '+l.linkMsgs+' meddelanden mottagna.'+(l.listen?' Bara lyssna gäller inte nu.':''):'Ingen ESP RX ansluten – kör på en buss.'}catch(e){}}
 async function saveApPass(){
  const p=$('apPass').value;
  if(p.length<8||p.length>63){alert('Lösenordet måste ha 8–63 tecken');return;}

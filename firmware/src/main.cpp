@@ -68,6 +68,7 @@ WebServer web(80);
 
 // Lägen: bara lyssna (skickar inget på bussen) och delad buss via ESP RX på serieporten
 bool listenOnly = false, listenPref = false, busOpen = false;
+bool oneBus = false;   // "En buss" (t.ex. B&G): läs givarna och skicka kalibrerat på samma buss, även om ESP RX är ansluten
 #if defined(LINK_RX) && defined(LINK_TX)
 #define HAS_LINK 1
 #else
@@ -79,7 +80,7 @@ char bIp[16] = "", bVer[16] = "";   // ESP RX:s adress och version (från livste
 #define FW_VER "dev"
 #endif
 static void canHwListenOnly(bool on);
-static inline bool splitActive() { return DUAL_BUS || (linkT && millis() - linkT < 5000); }
+static inline bool splitActive() { return !oneBus && (DUAL_BUS || (linkT && millis() - linkT < 5000)); }
 Preferences prefs;
 Cal cal;
 Live live;
@@ -557,14 +558,14 @@ static void linkPoll() {
         linkMsgs++;
         devNote(m, 1);
         SdLog::rec(m, buf[3]);
-        if (!fakeIn()) handleMsg(m, true);
+        if (!fakeIn() && !oneBus) handleMsg(m, true);
       } break;
     }
   }
 }
 #endif
 #if DUAL_BUS
-void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if (!fakeIn()) handleMsg(m, true); }
+void onSensorMsg(const tN2kMsg &m) { devNote(m, 1); SdLog::rec(m, m.Source); if (!fakeIn() && !oneBus) handleMsg(m, true); }
 #endif
 
 // ---------- Webb ----------
@@ -923,7 +924,7 @@ void handleLive() {
     u["up"] = millis() / 1000; u["rr"] = rr >= 0 && rr <= 10 ? RR[rr] : "okänd"; u["boots"] = bootCount;
     u["heap"] = ESP.getFreeHeap(); u["minHeap"] = ESP.getMinFreeHeap(); u["blk"] = ESP.getMaxAllocHeap();
   }
-  o["listen"] = listenPref; o["listenEff"] = listenOnly; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
+  o["listen"] = listenPref; o["listenEff"] = listenOnly; o["oneBus"] = oneBus; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
   {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Kalibrator
     JsonObject w = o["wifi"].to<JsonObject>();
@@ -1500,7 +1501,7 @@ void handleOtaDone() {
 void handleMode() {
   JsonDocument d;
   if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
-  prefs.begin("n2k", false); prefs.putBool("listen", d["listen"] | false); prefs.end();
+  prefs.begin("n2k", false); prefs.putBool("listen", d["listen"] | false); prefs.putBool("oneBus", d["oneBus"] | false); prefs.end();
   web.send(200, "application/json", "{\"ok\":true}"); delay(500); ESP.restart();
 }
 
@@ -1534,7 +1535,7 @@ void setup() {
 
   uint8_t mac[6]; WiFi.macAddress(mac);
   uint32_t unique = ((uint32_t)mac[3] << 16 | mac[4] << 8 | mac[5]) & 0x1FFFFF;
-  prefs.begin("n2k", true); int addrMain = prefs.getUChar("addrM", 36); listenPref = prefs.getBool("listen", false); listenOnly = listenPref;
+  prefs.begin("n2k", true); int addrMain = prefs.getUChar("addrM", 36); listenPref = prefs.getBool("listen", false); listenOnly = listenPref; oneBus = prefs.getBool("oneBus", false);
 #if DUAL_BUS
   int addrSens = prefs.getUChar("addrS", 37);
 #endif
@@ -1547,7 +1548,7 @@ void setup() {
   Serial2.begin(921600, SERIAL_8N1, LINK_RX, LINK_TX);
   gpio_pullup_en((gpio_num_t)LINK_RX);   // håll ingången stilla när ESP RX inte är inkopplad
   for (uint32_t t0 = millis(); millis() - t0 < 3500 && !linkT; ) { linkPoll(); delay(5); }
-  if (linkT) listenOnly = false;
+  if (linkT && !oneBus) listenOnly = false;
 #endif
   setupBus(MainBus, "Spruce Hill Calibrator", addrMain, unique, true);
   MainBus.SetMsgHandler(onMainMsg); MainBus.Open(); busOpen = true;
