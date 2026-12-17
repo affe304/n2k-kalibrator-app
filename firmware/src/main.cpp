@@ -14,7 +14,11 @@
 #endif
 #define ESP32_CAN_TX_PIN ((gpio_num_t)CAN_TX)
 #define ESP32_CAN_RX_PIN ((gpio_num_t)CAN_RX)
+#if BOARD_S3DISP
+#include "NMEA2000_twai.h"   // ESP32-S3: chipets CAN via ESP-IDF:s TWAI-drivrutin
+#else
 #include <NMEA2000_esp32.h>
+#endif
 #include <N2kMessages.h>
 
 #if DUAL_BUS
@@ -56,9 +60,13 @@ using namespace core;
 static const char *AP_SSID = "N2K-Kalibrator";
 static const char *AP_PASS_DEFAULT = "segla1234";   // fabriksläge – byt under Inställningar
 static String apPass, staSsid;   // staSsid = båtens nät som är inlagt
+#if BOARD_S3DISP
+static const int LOG_RECORDS = 6 * 3600;   // 6 h vid 1 Hz – skärmkortet har 8 MB PSRAM
+tNMEA2000_twai MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
+#else
 static const int LOG_RECORDS = 3600;   // 1 h vid 1 Hz (halveras automatiskt om minnet inte räcker)
-
 tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
+#endif
 #if DUAL_BUS
 tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
@@ -79,6 +87,13 @@ uint32_t linkT = 0, linkMsgs = 0;
 char bIp[16] = "", bVer[16] = "";   // ESP RX:s adress och version (från livstecknet)
 #ifndef FW_VER
 #define FW_VER "dev"
+#endif
+#if BOARD_S3DISP
+#define HW_ID "s3disp"   // appen väljer firmwarefil efter detta
+#elif BOARD_TCAN485
+#define HW_ID "tcan485"
+#else
+#define HW_ID "devkit"
 #endif
 static void canHwListenOnly(bool on);
 static inline bool splitActive() { return !oneBus && (DUAL_BUS || (linkT && millis() - linkT < 5000)); }
@@ -224,9 +239,13 @@ static void devRequests() {
 // Sätt CAN-styrenheten i hårdvarans lyssningsläge (SJA1000 LOM): den skickar varken data,
 // kvittenser (ACK) eller felramar – helt osynlig på bussen.
 static void canHwListenOnly(bool on) {
+#if BOARD_S3DISP
+  MainBus.setListenOnly(on);
+#else
   MODULE_CAN->MOD.B.RM = 1;
   MODULE_CAN->MOD.B.LOM = on ? 1 : 0;
   MODULE_CAN->MOD.B.RM = 0;
+#endif
 }
 
 // ---------- Skicka ----------
@@ -980,12 +999,15 @@ void handleLive() {
   JsonDocument d; JsonObject o = d.to<JsonObject>();
   buildLive(o, cal, live, A, millis());
   o["addr"] = MainBus.GetN2kSource(); o["dual"] = DUAL_BUS;
-  o["fw"] = FW_VER; o["bIp"] = bIp; o["bVer"] = bVer;
+  o["fw"] = FW_VER; o["hw"] = HW_ID; o["bIp"] = bIp; o["bVer"] = bVer;
   {  // drift: hur länge kalibratorn varit igång, varför den startade senast och minnet (för felsökning av omstarter)
     static const char *RR[] = {"okänd", "ström på", "extern reset", "omstart från programmet", "programfel (krasch)", "vakthund (avbrott)", "vakthund (uppgift)", "vakthund (annan)", "djupsömn", "spänningsfall", "SDIO"};
     int rr = (int)esp_reset_reason(); JsonObject u = o["sys"].to<JsonObject>();
     u["up"] = millis() / 1000; u["rr"] = rr >= 0 && rr <= 10 ? RR[rr] : "okänd"; u["boots"] = bootCount;
     u["heap"] = ESP.getFreeHeap(); u["minHeap"] = ESP.getMinFreeHeap(); u["blk"] = ESP.getMaxAllocHeap();
+#if BOARD_S3DISP
+    u["psram"] = ESP.getFreePsram();
+#endif
   }
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["oneBus"] = oneBus; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
@@ -1377,9 +1399,9 @@ static bool safeName(const String &n) { if (n.length() < 5 || n.length() > 20) r
 void handleSdList() {
   JsonDocument d; d["ok"] = SdLog::ok; d["on"] = SdLog::on; d["cur"] = SdLog::cur;
   if (SdLog::ok) {
-    d["total"] = (double)SD.totalBytes(); d["used"] = (double)SD.usedBytes();
+    d["total"] = (double)SDX.totalBytes(); d["used"] = (double)SDX.usedBytes();
     JsonArray a = d["files"].to<JsonArray>();
-    File dir = SD.open("/logs");
+    File dir = SDX.open("/logs");
     if (dir) { for (File e = dir.openNextFile(); e; e = dir.openNextFile()) { if (!e.isDirectory()) { JsonObject o = a.add<JsonObject>(); o["n"] = e.name(); o["size"] = (double)e.size(); o["t"] = (double)e.getLastWrite(); } e.close(); } dir.close(); }
   }
   sendJson(d);
@@ -1394,7 +1416,7 @@ void handleTile() {
   int z = web.arg("z").toInt(), x = web.arg("x").toInt(), y = web.arg("y").toInt();
   if (!SdLog::ok || z < 0 || z > 20 || x < 0 || y < 0) { web.send(404, "text/plain", ""); return; }
   char p[48]; snprintf(p, sizeof(p), "/karta/%d/%d/%d.pbf", z, x, y);
-  File f = SD.open(p, FILE_READ);
+  File f = SDX.open(p, FILE_READ);
   web.sendHeader("Cache-Control", "max-age=86400");
   web.sendHeader("Access-Control-Allow-Origin", "*");
   if (!f) { web.send(204, "application/x-protobuf", ""); return; }   // ingen ruta här: tomt (bara hav eller utanför kartan)
@@ -1402,7 +1424,7 @@ void handleTile() {
 }
 void handleKarta() {
   web.sendHeader("Cache-Control", "no-store");
-  File f = SdLog::ok ? SD.open("/karta/karta.json", FILE_READ) : File();
+  File f = SdLog::ok ? SDX.open("/karta/karta.json", FILE_READ) : File();
   if (!f) { web.send(200, "application/json", "{\"ok\":false}"); return; }
   String s = f.readString(); f.close();
   web.send(200, "application/json", String("{\"ok\":true,\"meta\":") + s + "}");
@@ -1411,14 +1433,14 @@ void handleKarta() {
 void handleSdFile() {
   String n = web.arg("n"); if (!SdLog::ok || !safeName(n)) { web.send(404, "text/plain", "Finns inte"); return; }
   if (n == SdLog::cur) { SdLog::flushBuf(); if (SdLog::f) SdLog::f.flush(); }
-  File f = SD.open(String("/logs/") + n, FILE_READ); if (!f) { web.send(404, "text/plain", "Finns inte"); return; }
+  File f = SDX.open(String("/logs/") + n, FILE_READ); if (!f) { web.send(404, "text/plain", "Finns inte"); return; }
   web.sendHeader("Content-Disposition", String("attachment; filename=\"") + n + "\"");
   web.sendHeader("Cache-Control", "no-store");
   web.streamFile(f, "application/octet-stream"); f.close();
 }
 void handleSdDel() {
   String n = web.arg("n"); if (!SdLog::ok || !safeName(n) || n == SdLog::cur) { web.send(400, "text/plain", "Kan inte ta bort"); return; }
-  SD.remove(String("/logs/") + n); handleSdList();
+  SDX.remove(String("/logs/") + n); handleSdList();
 }
 
 // ---------- Delat läge för alla skärmar: rutt, markerade båtar, prognosbetyg ----------
@@ -1583,8 +1605,18 @@ void setupBus(tNMEA2000 &bus, const char *model, int addr, uint32_t unique, bool
   if (tx) bus.ExtendTransmitMessages(TxPGNs);
 }
 
+#if BOARD_S3DISP
+#include "display.h"
+#endif
+
 void setup() {
   Serial.begin(115200);
+#if BOARD_S3DISP
+  Serial.setTxTimeoutMs(0);   // USB-serien: vänta aldrig på en dator som inte är ansluten (laddare i båten)
+#endif
+#if BOARD_S3DISP
+  Disp::begin();   // startbilden visas medan resten startar
+#endif
 #ifdef BOARD_TCAN485
   pinMode(23, OUTPUT); digitalWrite(23, LOW);
   pinMode(16, OUTPUT); digitalWrite(16, HIGH);
@@ -1597,7 +1629,11 @@ void setup() {
   followLoad();
   Helm::load();
   Ghost::loadShared();   // målpolaren till krängnings- och roderanalysen
+#if BOARD_S3DISP
+  long room = ((long)ESP.getFreePsram() - 1500000L) / (long)sizeof(LogRec);   // stora block hamnar i PSRAM; spara 1,5 MB till skärmen m.m.
+#else
   long room = ((long)ESP.getFreeHeap() - 200000L) / (long)sizeof(LogRec);
+#endif
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
 
@@ -1703,6 +1739,10 @@ static void apNoGateway() {
 void loop() {
   { static uint32_t gwT = 0; if (millis() - gwT > 5000) { gwT = millis(); apNoGateway(); } }
   MainBus.ParseMessages();
+#if BOARD_S3DISP
+  MainBus.tick();
+  Disp::loopTick();
+#endif
 #if DUAL_BUS
   SensorBus.ParseMessages();
 #endif

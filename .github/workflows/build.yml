@@ -23,17 +23,22 @@ jobs:
             ~/.platformio
             firmware/.pio/libdeps
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
-      - name: Bygg firmware (ESP A och ESP B)
+      - name: Bygg firmware (ESP A, ESP B och skärmkortet)
         run: |
           pip install -q platformio
-          pio run -d firmware -e devkit -e givare 2>&1 | tee fw.log; test ${PIPESTATUS[0]} -eq 0
+          pio run -d firmware -e devkit -e givare -e skarm 2>&1 | tee fw.log; test ${PIPESTATUS[0]} -eq 0
           mkdir -p app/src/main/assets/fw
           cp firmware/.pio/build/devkit/firmware.bin app/src/main/assets/fw/devkit.bin
           cp firmware/.pio/build/givare/firmware.bin app/src/main/assets/fw/givare.bin
+          cp firmware/.pio/build/skarm/firmware.bin app/src/main/assets/fw/skarm.bin
           echo "{\"ver\":\"${GITHUB_RUN_NUMBER}\"}" > app/src/main/assets/fw/fw.json
           cp firmware/src/app.html app/src/main/assets/app.html
           cp app/src/main/assets/fw/devkit.bin firmware-espA-devkit.bin
           cp app/src/main/assets/fw/givare.bin firmware-espB-givare.bin
+          cp app/src/main/assets/fw/skarm.bin firmware-skarm-fnk0104s.bin
+          python3 ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin -o firmware-skarm-fnk0104s-hel.bin --flash_mode qio --flash_size 16MB \
+            0x0 firmware/.pio/build/skarm/bootloader.bin 0x8000 firmware/.pio/build/skarm/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 firmware/.pio/build/skarm/firmware.bin
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.11.1'
@@ -71,4 +76,6 @@ jobs:
             app/build/outputs/apk/release/app-release.apk
             firmware-espA-devkit.bin
             firmware-espB-givare.bin
+            firmware-skarm-fnk0104s.bin
+            firmware-skarm-fnk0104s-hel.bin
           make_latest: true

@@ -86,3 +86,27 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.
+
+## Skärmkalibratorn (Freenove FNK0104S)
+Samma kalibrator på ett ESP32-S3-kort med 4" pekskärm (480x320), byggs med `pio run -e skarm -t upload`.
+Allt i appen fungerar som vanligt. Dessutom visar skärmen fem sidor:
+
+1. **Vind** – instrument med skenbar och sann vind, fart, vindstyrkor, vindriktning och djup.
+2. **Prestanda** – procent av målfarten (målpolaren, annars egen polar) med en gubbe som ler, är sur eller har solglasögon, krängning och följd båt.
+3. **Race** – spökbåten (avstånd, före/efter), följd båt, vindskift de senaste 15 min (lyft/ras), toppfart, slag och distans.
+4. **Spår** – de senaste 4 timmarnas spår med AIS-båtar, spöket, vindpil och skalstock.
+5. **Status** – firmware, buss, WiFi, SD, minne och knappar: simulatorn på/av, nattläge (allt rött) och ljusstyrka.
+
+Svep åt sidan eller tryck vid vänster/höger kant för att byta sida. Ny toppfart firas med konfetti, slag och gippar
+visas som en kort ruta och "DU LEDER!" när du går förbi spöket. Sida, nattläge och ljusstyrka sparas.
+
+**Koppling:** CAN-transceivern SN65HVD230 på kortets UART-kontakt: TXD (IO43) → CTX, RXD (IO44) → CRX, GND.
+3,3 V till transceivern från I2C-kontakten (UART-kontaktens matning är 5 V). USB-C är S3:ans egen USB, så
+serieutskrifter och uppladdning går via den. SD-kortet sitter i kortets egen kortplats (SDIO).
+Kortet har en CAN-styrenhet: kör **En buss** (B&G) eller bara lyssna. Delad buss med ESP RX går inte på det här kortet.
+
+**Första gången** kan `firmware-skarm-fnk0104s-hel.bin` från releasen skrivas på adress 0x0 med en webbflashare
+(t.ex. espressif.github.io/esptool-js) – håll BOOT intryckt när USB ansluts om kortet inte hittas. Sedan uppdaterar appen
+kortet själv (den känner igen skärmkortet och skickar rätt fil).
+
+**Förhandsvisa sidorna på datorn:** `tools/skarm_preview/bygg.sh` ritar alla sidor med exempeldata till PNG-bilder.

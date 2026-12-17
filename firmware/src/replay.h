@@ -3,7 +3,7 @@
 // Hela loggen, eller bara höjdpunkterna (toppfart, hårdaste byn, mest krängning, längsta surf), gärna i repris.
 // Används i hamn för att visa passet på plotterns skärmar, och för att testköra hemma.
 // Under uppspelning används inte riktiga givardata. Med "out" går värdena ut på bussen till skärmarna.
-#include <SD.h>
+#include "sdfs.h"
 #include <NMEA2000.h>
 #include "kv_pgns.h"
 
@@ -133,7 +133,7 @@ static void scanFinish() {
 static bool start(const char *n, float spd, bool sendOut, bool highlights, bool rep) {
   stop(); err[0] = 0;
   if (!n || !n[0] || strchr(n, '/') || strstr(n, "..")) { strcpy(err, "ogiltigt filnamn"); return false; }
-  f = SD.open(String("/logs/") + n, FILE_READ);
+  f = SDX.open(String("/logs/") + n, FILE_READ);
   if (!f) { strcpy(err, "hittar inte filen"); return false; }
   strncpy(name, n, sizeof(name) - 1); name[sizeof(name) - 1] = 0;
   size = f.size(); msgs = 0; loops = 0; calSrc = -1; logMs = playMs = 0; prevMm = -1; havePending = false;
