@@ -109,4 +109,8 @@ Kortet har en CAN-styrenhet: kör **En buss** (B&G) eller bara lyssna. Delad bus
 (t.ex. espressif.github.io/esptool-js) – håll BOOT intryckt när USB ansluts om kortet inte hittas. Sedan uppdaterar appen
 kortet själv (den känner igen skärmkortet och skickar rätt fil).
 
+**Flasha från Windows utan att bygga:** S3-bygget kan stoppa på Windows med "CreateProcess: No such file or directory"
+(kommandoraden blir för lång). Lägg då `firmware-skarm-fnk0104s-hel.bin` som `firmware/bin/skarm-hel.bin` och kör
+Upload i miljön `skarm_bin` – den flashar den färdiga filen.
+
 **Förhandsvisa sidorna på datorn:** `tools/skarm_preview/bygg.sh` ritar alla sidor med exempeldata till PNG-bilder.
