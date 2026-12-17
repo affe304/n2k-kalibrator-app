@@ -1612,6 +1612,9 @@ void setupBus(tNMEA2000 &bus, const char *model, int addr, uint32_t unique, bool
 void setup() {
   Serial.begin(115200);
 #if BOARD_S3DISP
+  Serial.setTxTimeoutMs(0);   // USB-serien: vänta aldrig på en dator som inte är ansluten (laddare i båten)
+#endif
+#if BOARD_S3DISP
   Disp::begin();   // startbilden visas medan resten startar
 #endif
 #ifdef BOARD_TCAN485

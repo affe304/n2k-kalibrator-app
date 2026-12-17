@@ -1,6 +1,6 @@
 // display_ui.h – skärmsidorna för skärmkortet (Freenove FNK0104S, 480x320 liggande).
 // Ritar i en sprite ur ett ögonblicksfoto (Data). Ingen kalibratorkod här, så sidorna kan ritas på datorn
-// och granskas som bilder (tools/skarm_preview).
+// och granskas som bilder (firmware/tools/skarm_preview).
 #pragma once
 #include <math.h>
 #include <stdint.h>
