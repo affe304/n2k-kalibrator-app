@@ -1,0 +1,25 @@
+name: Kompilera firmware (prov skärm)
+on:
+  push:
+    branches: [wip-skarm]
+permissions:
+  contents: write
+jobs:
+  fw:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          pip install -q platformio
+          set +e
+          pio run -d firmware -e skarm > skarm.log 2>&1; echo "skarm=$?" > res.txt
+          pio run -d firmware -e devkit > devkit.log 2>&1; echo "devkit=$?" >> res.txt
+          pio run -d firmware -e givare > givare.log 2>&1; echo "givare=$?" >> res.txt
+          ls -la firmware/.pio/build/skarm/ >> res.txt 2>&1
+          git config user.name "build-bot"; git config user.email "build-bot@users.noreply.github.com"
+          git checkout --orphan wip-skarm-log; git rm -rf --cached . > /dev/null
+          (cat res.txt; echo ---; grep -E "error|warning: unused|RAM:|Flash:|SUCCESS|FAILED" skarm.log | head -150; echo ---; tail -40 skarm.log; echo --- devkit; grep -E "error|RAM:|Flash:|SUCCESS|FAILED" devkit.log | head -40) > log.txt
+          git add log.txt; git commit -qm "logg"; git push -f origin wip-skarm-log

@@ -444,32 +444,33 @@ public class MainActivity extends Activity {
         if (base == null) { info("Kalibratorn är inte hittad ännu."); return; }
         new Thread(() -> {
             Net.Resp r = Net.http(net.wifi, "GET", base + "/api/live", null, null, 3000);
-            String aVer = "?", bVer = "", bIp = "";
+            String aVer = "?", bVer = "", bIp = "", hw = "";
             boolean link = false;
             try {
                 JSONObject o = new JSONObject(r.text());
-                aVer = o.optString("fw", "?"); bVer = o.optString("bVer", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false);
+                aVer = o.optString("fw", "?"); hw = o.optString("hw", ""); bVer = o.optString("bVer", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false);
             } catch (Exception ignored) { }
             final String fa = aVer, fb = bVer, fip = bIp;
+            final boolean skarm = hw.equals("s3disp");   // skärmkortet (ESP32-S3) har egen firmwarefil
             // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.
             final boolean away = bIp.startsWith("192.168.4.") && !base.startsWith("http://192.168.4.");
             final boolean fl = link && !bIp.isEmpty() && !away;
             ui.post(() -> {
                 StringBuilder m = new StringBuilder();
                 m.append("I appen: version ").append(ver).append("\n\n");
-                m.append("ESP TX/RX (plotterbussen): ").append(fa).append(fa.equals(ver) ? " ✓" : " → " + ver).append("\n");
+                m.append(skarm ? "Skärmkalibratorn: " : "ESP TX/RX (plotterbussen): ").append(fa).append(fa.equals(ver) ? " ✓" : " → " + ver).append("\n");
                 if (fl) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " → " + ver).append("\n");
                 else if (away) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " – nås bara via kalibratorns eget WiFi. Anslut telefonen till N2K-Kalibrator och uppdatera igen.").append("\n");
                 else m.append("ESP RX: inte ansluten eller saknar WiFi-adress – uppdateras inte.\n");
                 m.append("\nKalibratorn startar om efter uppdateringen. Gör det inte mitt i en manöver.");
                 new AlertDialog.Builder(this).setTitle("Uppdatera kalibratorn").setMessage(m.toString())
-                        .setPositiveButton("Uppdatera", (d, w) -> runUpdate(ver, fl ? "http://" + fip : null))
+                        .setPositiveButton("Uppdatera", (d, w) -> runUpdate(ver, fl ? "http://" + fip : null, skarm))
                         .setNegativeButton("Avbryt", null).show();
             });
         }).start();
     }
 
-    private void runUpdate(String ver, String bBase) {
+    private void runUpdate(String ver, String bBase, boolean skarm) {
         final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Uppdaterar").setMessage("Förbereder…").setCancelable(false).show();
         new Thread(() -> {
             StringBuilder res = new StringBuilder();
@@ -478,9 +479,10 @@ public class MainActivity extends Activity {
                 String e = fb == null ? "filen saknas i appen" : Updater.upload(net, bBase, fb, "givare.bin", pc -> ui.post(() -> dlg.setMessage("ESP RX (givarbussen): " + pc + " %")));
                 res.append("ESP RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
             }
-            byte[] fa = Updater.bundled(this, "devkit.bin");
-            String e = fa == null ? "filen saknas i appen" : Updater.upload(net, base, fa, "devkit.bin", pc -> ui.post(() -> dlg.setMessage("ESP TX/RX (plotterbussen): " + pc + " %")));
-            res.append("ESP TX/RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e);
+            final String fn = skarm ? "skarm.bin" : "devkit.bin", nm = skarm ? "Skärmkalibratorn" : "ESP TX/RX";
+            byte[] fa = Updater.bundled(this, fn);
+            String e = fa == null ? "filen saknas i appen" : Updater.upload(net, base, fa, fn, pc -> ui.post(() -> dlg.setMessage(nm + ": " + pc + " %")));
+            res.append(nm).append(": ").append(e == null ? "klar ✓" : "misslyckades – " + e);
             ui.post(() -> {
                 dlg.dismiss();
                 new AlertDialog.Builder(this).setTitle("Uppdatering").setMessage(res + "\n\nVid fel startar den gamla versionen som vanligt.")

@@ -1,6 +1,6 @@
 #pragma once
 // Läser en YDVR-04-logg post för post (samma format som SdLog skriver). Används av spökbåten.
-#include <SD.h>
+#include "sdfs.h"
 #include <NMEA2000.h>
 #include "kv_pgns.h"
 
@@ -11,7 +11,7 @@ struct YdvrReader {
   bool open(const char *name) {
     close();
     if (!name || !name[0] || strchr(name, '/') || strstr(name, "..")) return false;
-    f = SD.open(String("/logs/") + name, FILE_READ);
+    f = SDX.open(String("/logs/") + name, FILE_READ);
     logMs = 0; prevMm = -1;
     return (bool)f;
   }

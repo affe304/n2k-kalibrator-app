@@ -3,7 +3,7 @@
 // YDVR-04-format (samma som Yacht Devices voyage recorder) så att Kölvatten läser filerna direkt.
 // Modul: microSD med AMS1117 + 74LVC125A. VCC→VIN (5 V), GND, MISO→19, MOSI→23, SCK→18, CS→5.
 // Sitter inget kort i fortsätter allt annat som vanligt.
-#include <SD.h>
+#include "sdfs.h"
 #include <SPI.h>
 #include <Preferences.h>
 #include "kv_pgns.h"
@@ -57,12 +57,12 @@ static uint32_t pidOf(uint32_t pgn, uint8_t prio, uint8_t src, uint8_t dst) {
 
 static void cleanup() {
   if (!ok) return;
-  while (SD.totalBytes() - SD.usedBytes() < KEEP_FREE) {
-    File d = SD.open("/logs"); if (!d) return;
+  while (SDX.totalBytes() - SDX.usedBytes() < KEEP_FREE) {
+    File d = SDX.open("/logs"); if (!d) return;
     String oldest; for (File e = d.openNextFile(); e; e = d.openNextFile()) { String n = e.name(); if (!e.isDirectory() && n != cur && (oldest == "" || n < oldest)) oldest = n; e.close(); }
     d.close();
     if (oldest == "") return;
-    SD.remove(String("/logs/") + oldest);
+    SDX.remove(String("/logs/") + oldest);
   }
 }
 
@@ -72,7 +72,7 @@ static void openNew() {
   cleanup();
   snprintf(cur, sizeof(cur), "L%05lu.DAT", (unsigned long)nextNo);
   Preferences p; p.begin("sd", false); p.putUInt("n", ++nextNo); p.end();
-  f = SD.open(String("/logs/") + cur, FILE_WRITE);
+  f = SDX.open(String("/logs/") + cur, FILE_WRITE);
   if (!f) { ok = false; cur[0] = 0; return; }
   fileBytes = 0; infoDone = false;
   uint16_t mm = millis() % 60000;
@@ -110,19 +110,31 @@ static void productInfo(uint8_t src) {
   infoDone = true; rec(m, src);
 }
 
+static bool mount() {
+#if defined(SD_MMC_CLK)
+  // Kortplatsen på skärmkortet: SDIO med fyra databitar
+  static bool pins = false;
+  if (!pins) { SD_MMC.setPins(SD_MMC_CLK, SD_MMC_CMD, SD_MMC_D0, SD_MMC_D1, SD_MMC_D2, SD_MMC_D3); pins = true; }
+  return SD_MMC.begin("/sdcard", false, false, 20000);
+#else
+  static bool spi = false;
+  if (!spi) { SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS); spi = true; }
+  return SD.begin(PIN_CS, SPI, 20000000);
+#endif
+}
+
 static void begin(uint8_t own) {
   ownSrc = own;
   Preferences p; p.begin("sd", true); on = p.getBool("on", true); nextNo = p.getUInt("n", 1); p.end();
-  SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
-  ok = SD.begin(PIN_CS, SPI, 20000000);
+  ok = mount();
   if (!ok) { Serial.println("SD: inget kort"); return; }
-  SD.mkdir("/logs");
-  Serial.printf("SD: %llu MB, %llu MB använt\n", SD.totalBytes() >> 20, SD.usedBytes() >> 20);
+  SDX.mkdir("/logs");
+  Serial.printf("SD: %llu MB, %llu MB använt\n", SDX.totalBytes() >> 20, SDX.usedBytes() >> 20);
 }
 
 static void tick() {
   uint32_t now = millis();
-  if (!ok) { if (now - lastCheck > 30000) { lastCheck = now; ok = SD.begin(PIN_CS, SPI, 20000000); if (ok) SD.mkdir("/logs"); } return; }
+  if (!ok) { if (now - lastCheck > 30000) { lastCheck = now; ok = mount(); if (ok) SDX.mkdir("/logs"); } return; }
   if (f && now - lastFlush > 2000) { lastFlush = now; flushBuf(); if (f) f.flush(); }
   if (f && now - lastMsg > GAP_MS) close();
 }
