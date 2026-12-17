@@ -1,0 +1,81 @@
+skarm=0
+devkit=0
+givare=0
+total 50328
+drwxr-xr-x 19 runner runner     4096 Dec 17 12:58 .
+drwxr-xr-x  5 runner runner     4096 Dec 17 12:59 ..
+-rw-r--r--  1 runner runner  2177056 Dec 17 12:58 .sconsign311.dblite
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 FrameworkArduino
+-rw-r--r--  1 runner runner    15104 Dec 17 12:58 bootloader.bin
+-rw-r--r--  1 runner runner  1628208 Dec 17 12:58 firmware.bin
+-rwxr-xr-x  1 runner runner 26975072 Dec 17 12:58 firmware.elf
+-rw-r--r--  1 runner runner 16319191 Dec 17 12:58 firmware.map
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib134
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib1ce
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib30b
+drwxr-xr-x  4 runner runner     4096 Dec 17 12:58 lib4b6
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib552
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib620
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib67b
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib770
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib7aa
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib80d
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib989
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 lib9e5
+-rw-r--r--  1 runner runner  4328322 Dec 17 12:58 libFrameworkArduino.a
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 liba33
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 libc3a
+drwxr-xr-x  3 runner runner     4096 Dec 17 12:58 libe70
+-rw-r--r--  1 runner runner     3072 Dec 17 12:58 partitions.bin
+drwxr-xr-x  2 runner runner     4096 Dec 17 12:58 src
+---
+RAM:   [====      ]  35.9% (used 117712 bytes from 327680 bytes)
+Flash: [==        ]  24.8% (used 1627841 bytes from 6553600 bytes)
+======================== [SUCCESS] Took 107.45 seconds ========================
+skarm          SUCCESS   00:01:47.455
+---
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-matrix.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-misc.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-psram.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-rgb-led.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-rmt.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-sigmadelta.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-spi.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-time.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-timer.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-tinyusb.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-touch.c.o
+Compiling .pio/build/skarm/FrameworkArduino/esp32-hal-uart.c.o
+Compiling .pio/build/skarm/FrameworkArduino/firmware_msc_fat.c.o
+Compiling .pio/build/skarm/FrameworkArduino/libb64/cdecode.c.o
+Compiling .pio/build/skarm/FrameworkArduino/libb64/cencode.c.o
+Compiling .pio/build/skarm/FrameworkArduino/main.cpp.o
+Compiling .pio/build/skarm/FrameworkArduino/stdlib_noniso.c.o
+Compiling .pio/build/skarm/FrameworkArduino/wiring_pulse.c.o
+Compiling .pio/build/skarm/FrameworkArduino/wiring_shift.c.o
+Archiving .pio/build/skarm/libFrameworkArduino.a
+Indexing .pio/build/skarm/libFrameworkArduino.a
+Linking .pio/build/skarm/firmware.elf
+Retrieving maximum program size .pio/build/skarm/firmware.elf
+Checking size .pio/build/skarm/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [====      ]  35.9% (used 117712 bytes from 327680 bytes)
+Flash: [==        ]  24.8% (used 1627841 bytes from 6553600 bytes)
+Building .pio/build/skarm/firmware.bin with action:
+  "$PYTHONEXE" "$OBJCOPY" --chip esp32s3 elf2image --flash_mode ${__get_board_flash_mode(__env__)} --flash_freq ${__get_board_f_image(__env__)} --flash_size 16MB --elf-sha256-offset 0xb0 -o $TARGET $SOURCES
+Building .pio/build/skarm/firmware.bin
+esptool.py v4.5.1
+Creating esp32s3 image...
+Merged 2 ELF sections
+Successfully created esp32s3 image.
+======================== [SUCCESS] Took 107.45 seconds ========================
+
+Environment    Status    Duration
+-------------  --------  ------------
+skarm          SUCCESS   00:01:47.455
+========================= 1 succeeded in 00:01:47.455 =========================
+--- devkit
+RAM:   [===       ]  32.4% (used 106100 bytes from 327680 bytes)
+Flash: [========  ]  77.4% (used 1522257 bytes from 1966080 bytes)
+========================= [SUCCESS] Took 24.58 seconds =========================
+devkit         SUCCESS   00:00:24.576
