@@ -1063,7 +1063,7 @@ void handleLive() {
     }
     else r["msg"] = Replay::err;
   }
-  JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes;
+  JsonObject sd = o["sd"].to<JsonObject>(); sd["ok"] = SdLog::ok; sd["on"] = SdLog::on; sd["cur"] = SdLog::cur; sd["bytes"] = SdLog::fileBytes; if (!SdLog::ok && SdLog::why[0]) sd["why"] = SdLog::why; if (SdLog::ok) sd["mhz"] = SdLog::mhz;
   sendJson(d);
 }
 void handleAis() {
@@ -1397,7 +1397,7 @@ static String otaErr;
 // ---------- SD-loggar ----------
 static bool safeName(const String &n) { if (n.length() < 5 || n.length() > 20) return false; for (char c : n) if (!isalnum((unsigned char)c) && c != '.' && c != '_' && c != '-') return false; return true; }
 void handleSdList() {
-  JsonDocument d; d["ok"] = SdLog::ok; d["on"] = SdLog::on; d["cur"] = SdLog::cur;
+  JsonDocument d; d["ok"] = SdLog::ok; d["on"] = SdLog::on; d["cur"] = SdLog::cur; d["why"] = SdLog::why;
   if (SdLog::ok) {
     d["total"] = (double)SDX.totalBytes(); d["used"] = (double)SDX.usedBytes();
     JsonArray a = d["files"].to<JsonArray>();

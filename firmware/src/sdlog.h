@@ -24,6 +24,8 @@ static const uint32_t MAX_FILE = 64UL * 1024 * 1024;     // ny fil efter 64 MB
 static const uint64_t KEEP_FREE = 200ULL * 1024 * 1024;  // radera äldsta loggar när mindre än 200 MB är ledigt
 
 static bool ok = false, on = true;
+static const char *why = "";   // varför kortet inte monterades, visas i appen
+static float mhz = 0;
 static File f;
 static char cur[24] = "";
 static uint32_t lastMsg = 0, fileBytes = 0, lastFlush = 0, lastCheck = 0, nextNo = 1, written = 0, dropped = 0;
@@ -115,11 +117,23 @@ static bool mount() {
   // Kortplatsen på skärmkortet: SDIO med fyra databitar
   static bool pins = false;
   if (!pins) { SD_MMC.setPins(SD_MMC_CLK, SD_MMC_CMD, SD_MMC_D0, SD_MMC_D1, SD_MMC_D2, SD_MMC_D3); pins = true; }
-  return SD_MMC.begin("/sdcard", false, false, 20000);
+  if (SD_MMC.begin("/sdcard", false, false, 20000)) { why = ""; mhz = 20; return true; }
+  why = "hittar inget kort i kortplatsen (FAT32?)"; return false;
 #else
+  // Prova lägre klockfart om det inte går: långa kopplingssladdar och vissa moduler klarar inte 20 MHz
   static bool spi = false;
   if (!spi) { SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS); spi = true; }
-  return SD.begin(PIN_CS, SPI, 20000000);
+  static const uint32_t hz[] = {20000000, 8000000, 4000000, 1000000};
+  for (uint32_t f : hz) {
+    if (SD.begin(PIN_CS, SPI, f)) {
+      mhz = f / 1000000.0f;
+      if (SD.cardType() == CARD_NONE) { SD.end(); why = "kortet svarar inte"; continue; }
+      why = ""; return true;
+    }
+    SD.end();
+  }
+  why = "hittar inget kort (koppling, 5 V eller FAT32?)";
+  return false;
 #endif
 }
 
@@ -127,14 +141,14 @@ static void begin(uint8_t own) {
   ownSrc = own;
   Preferences p; p.begin("sd", true); on = p.getBool("on", true); nextNo = p.getUInt("n", 1); p.end();
   ok = mount();
-  if (!ok) { Serial.println("SD: inget kort"); return; }
+  if (!ok) { Serial.printf("SD: %s\n", why); return; }
   SDX.mkdir("/logs");
   Serial.printf("SD: %llu MB, %llu MB använt\n", SDX.totalBytes() >> 20, SDX.usedBytes() >> 20);
 }
 
 static void tick() {
   uint32_t now = millis();
-  if (!ok) { if (now - lastCheck > 30000) { lastCheck = now; ok = mount(); if (ok) SDX.mkdir("/logs"); } return; }
+  if (!ok) { if (now - lastCheck > 15000) { lastCheck = now; ok = mount(); if (ok) SDX.mkdir("/logs"); } return; }
   if (f && now - lastFlush > 2000) { lastFlush = now; flushBuf(); if (f) f.flush(); }
   if (f && now - lastMsg > GAP_MS) close();
 }

@@ -1058,7 +1058,7 @@ const SDX={list:null};
 const mb=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.round(b/1024)+' kB';
 async function sdList(){if(DEMO)return;let j;try{const r=await fetch('/api/sd');if(!r.ok)throw 0;j=await r.json()}catch(e){$('sdCard').style.display='none';return}
  SDX.list=j;$('sdCard').style.display='';
- if(!j.ok){$('sdSum').textContent='inget SD-kort';$('sdList').innerHTML='<p class="hint">Inget SD-kort i kalibratorn. Sätt i ett microSD-kort (FAT32, 4–32 GB) så börjar den logga av sig själv.</p>';return}
+ if(!j.ok){$('sdSum').textContent='inget SD-kort';$('sdList').innerHTML='<p class="hint">Inget SD-kort i kalibratorn'+(j.why?' ('+esc(j.why)+')':'')+'. Sätt i ett microSD-kort (FAT32, 4–32 GB) så börjar den logga av sig själv. Kalibratorn letar efter kortet var 15:e sekund.</p>';return}
  $('sdSum').textContent=(j.on?'loggar':'loggning av')+' · '+mb(j.total-j.used)+' ledigt';
  const fs=(j.files||[]).sort((a,b)=>b.n<a.n?-1:1);
  $('sdList').innerHTML=fs.length?'<div class="scroll"><table><thead><tr><th>Logg</th><th>Storlek</th><th>Senast</th><th></th></tr></thead><tbody>'+fs.map(x=>`<tr><td>${esc(x.n)}${x.n===j.cur?' <span style="color:var(--acc)">● loggar nu</span>':''}</td><td>${mb(x.size)}</td><td>${x.t>1e9?new Date(x.t*1000).toLocaleString('sv-SE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'–'}</td>`+
