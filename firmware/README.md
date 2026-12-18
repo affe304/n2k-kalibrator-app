@@ -114,3 +114,18 @@ kortet själv (den känner igen skärmkortet och skickar rätt fil).
 Upload i miljön `skarm_bin` – den flashar den färdiga filen.
 
 **Förhandsvisa sidorna på datorn:** `tools/skarm_preview/bygg.sh` ritar alla sidor med exempeldata till PNG-bilder.
+
+## SD-modul på ESP TX/RX (DevKit)
+Allt på kortets vänstra sida (samma sida som VIN och GND):
+
+| SD-modulen | ESP32-DevKit |
+|---|---|
+| VCC | VIN (5 V) |
+| GND | GND |
+| CS | GPIO 32 |
+| SCK | GPIO 14 |
+| MISO | GPIO 27 |
+| MOSI | GPIO 13 |
+
+GPIO 12 används inte: den styr flashminnets spänning vid start, och SD-kortets pull-up kan då hindra kortet från att starta.
+Formatera kortet som FAT32 och packa upp `karta-vastkusten.zip` i roten.

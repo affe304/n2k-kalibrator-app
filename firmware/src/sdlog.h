@@ -13,7 +13,7 @@
 
 namespace SdLog {
 #ifndef SD_CS
-#define SD_CS 5        // ESP32-DevKit + SD-modul. T-CAN485 har kortplats inbyggd: CS 13, SCK 14, MISO 2, MOSI 15
+#define SD_CS 5        // standard om inget anges. DevKit (platformio.ini): CS 32, SCK 14, MISO 27, MOSI 13. T-CAN485: CS 13, SCK 14, MISO 2, MOSI 15
 #define SD_SCK 18
 #define SD_MISO 19
 #define SD_MOSI 23
