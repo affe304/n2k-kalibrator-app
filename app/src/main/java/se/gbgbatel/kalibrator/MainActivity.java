@@ -352,11 +352,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void menu() { ui.post(() -> openMenu("", "")); }
+        public void menu() { ui.post(() -> showAppMenu("", "")); }
 
         /** Appens meny i samma stil som sidan. view "upd" öppnar uppdateringarna direkt, theme = sidans tema (day/red). */
         @JavascriptInterface
-        public void openMenu(String view, String theme) { ui.post(() -> openMenu(view, theme)); }
+        public void openMenu(String view, String theme) { ui.post(() -> showAppMenu(view, theme)); }
 
         @JavascriptInterface
         public String recState() { return Recorder.get(MainActivity.this).state().toString(); }
@@ -527,7 +527,7 @@ public class MainActivity extends Activity {
     private android.app.Dialog menuDlg;
     private WebView menuWeb;
 
-    private void openMenu(String view, String theme) {
+    private void showAppMenu(String view, String theme) {
         if (menuDlg != null && menuDlg.isShowing()) return;
         menuDlg = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
         menuWeb = new WebView(this);
