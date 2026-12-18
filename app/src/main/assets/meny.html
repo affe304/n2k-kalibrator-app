@@ -132,7 +132,7 @@ function render(){
  if(L){
   var w=L.wifi||{};
   r.push(['Kalibratorn',esc(L.hw==='s3disp'?'Skärmkalibratorn':'ESP TX/RX')+' · '+esc(verTxt(L.fw))+' · adress '+esc(L.addr)]);
-  if(L.bIp)r.push(['ESP RX',esc(L.bIp)+(L.bVer?' · v'+esc(L.bVer):'')]);
+  if(L.bIp||L.link)r.push(['ESP RX',(L.link?'ansluten':'<span class="bad">ingen kontakt</span>')+(L.bVer?' · v'+esc(L.bVer):'')]);
   r.push(['Eget WiFi',esc(w.ap||'N2K-Kalibrator')+' · '+esc(w.apIp||'192.168.4.1')+(w.apN!=null?' · '+esc(w.apN)+(w.apN==1?' ansluten':' anslutna'):'')]);
   r.push(['Båtens WiFi',w.on&&w.ip?esc(w.ssid)+' · '+esc(w.ip):(w.ssid?esc(w.ssid)+' · inte ansluten':'inte inlagt')]);
  }else if(S.manual)r.push(['Sparad adress',esc(host(S.manual))]);
