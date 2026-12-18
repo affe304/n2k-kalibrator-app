@@ -25,23 +25,22 @@ main{padding:0 10px 20px}
 .out b{color:var(--ok)}
 .v{margin:8px 0 0;font-size:14px}.v.ok{color:var(--ok)}.v.bad{color:var(--bad)}.v.mut{color:var(--mut)}
 .oth{font-size:13px;color:var(--warn);margin:6px 0 0}
-button{background:#415a77;color:var(--fg);border:0;border-radius:8px;padding:9px 12px;font-size:14px;margin-top:8px}
+button{background:var(--card2);color:var(--fg);border:0;border-radius:8px;padding:9px 12px;font-size:14px;margin-top:8px}
 button[disabled]{opacity:.4}
 @media (max-width:520px){.nums{grid-template-columns:repeat(2,1fr)}}
 .pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 
-/* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
+/* Appens färger och teman */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--line:#24363F;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--bad:#F08A80}body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--mut:#66777F;--line:#D5DEE2;--acc:#B8246E;--ok:#1D7A4A;--warn:#A15C00;--bad:#B3261E}body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--acc:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}h1,h2,h3{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}button.pri,.pri{background:var(--acc);color:#fff}body.red button.pri{color:#000}
 </style></head><body>
-<header><span>Test in och ut <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
+<div id="tbar" data-title="Test och simulator"><small id="stat">–</small></div><script src="meny.js"></script>
 <main>
  <div class="card" id="simCard" style="border:1px solid var(--line)"><h3>Simulator<span id="simSt">av</span></h3>
   <p class="hint" style="margin:0 0 8px">En påhittad segling direkt i kalibratorn, utan givare och utan logg: vind med skift och byar, fart efter polaren, kurs, krängning, roder, djup, vattentemperatur, GPS med lite ström och tre AIS-båtar (Godiva följer våra slag). Värdena går genom kalibreringen som vanligt och kan gå ut till plottern. Riktiga givare används inte under tiden och ESP RX slutar skicka.</p>
   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-   <select id="simMode" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px"><option value="0">Kryss (slår var 3:e min)</option><option value="1">Slör</option><option value="2">Läns (gippar var 4:e min)</option><option value="3">Banan i appen</option><option value="4">Till Shetland (Lerwick) med prognosen</option></select>
-   <label>TWS <input type="number" id="simTws" value="10" min="2" max="35" step="1" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px" style="width:70px"> kn</label>
-   <label>Tid <select id="simK" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px" onchange="if(simOn)simCmd({k:+this.value})"><option value="1">verklig</option><option value="10">10×</option><option value="30">30×</option><option value="60">60× (1 h per min)</option><option value="120">120×</option></select></label>
-   <label>TWD <input type="number" id="simTwd" value="225" min="0" max="359" step="5" style="padding:9px;border-radius:8px;border:1px solid #415a77;background:var(--bg);color:var(--fg);font-size:14px" style="width:80px"> °</label>
+   <select id="simMode" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px"><option value="0">Kryss (slår var 3:e min)</option><option value="1">Slör</option><option value="2">Läns (gippar var 4:e min)</option><option value="3">Banan i appen</option><option value="4">Till Shetland (Lerwick) med prognosen</option></select>
+   <label>TWS <input type="number" id="simTws" value="10" min="2" max="35" step="1" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px" style="width:70px"> kn</label>
+   <label>Tid <select id="simK" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px" onchange="if(simOn)simCmd({k:+this.value})"><option value="1">verklig</option><option value="10">10×</option><option value="30">30×</option><option value="60">60× (1 h per min)</option><option value="120">120×</option></select></label>
+   <label>TWD <input type="number" id="simTwd" value="225" min="0" max="359" step="5" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:14px" style="width:80px"> °</label>
   </div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="simErr" checked> Lägg in givarfel att kalibrera bort (vindvinkel +4°, logg 6 % låg, kompass +3°)</label>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="simOut" checked> Skicka till plottern</label>

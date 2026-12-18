@@ -16,7 +16,7 @@ a{color:var(--acc);font-size:14px;margin-left:14px}
 .tabs{display:flex;gap:6px;padding:0 10px}
 .tabs button{flex:1;padding:12px;font-size:15px;border-radius:10px 10px 0 0;background:var(--card);opacity:.55}
 .tabs button.on{opacity:1;font-weight:600}
-button{background:#415a77;color:var(--fg);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
+button{background:var(--card2);color:var(--fg);border:0;border-radius:8px;padding:8px 12px;font-size:14px}
 .view{display:none;padding:0 10px 20px}.view.on{display:block}
 h2{font-size:14px;color:var(--mut);font-weight:600;margin:16px 4px 6px;text-transform:none}
 .dev{background:var(--card);border-radius:12px;padding:12px 14px;margin:8px 0}
@@ -31,18 +31,17 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 .stale{opacity:.4}
 .hint{font-size:12px;color:var(--mut);margin:6px 4px}
 .ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.ctl input,.ctl select{font:inherit;font-size:14px;color:var(--fg);background:var(--card);border:1px solid #415a77;border-radius:8px;padding:8px}
+.ctl input,.ctl select{font:inherit;font-size:14px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
 .ctl input{flex:1;min-width:140px}
 #flow td{font-size:12px}
 #flow td.hx{font-family:ui-monospace,monospace;color:var(--mut);word-break:break-all}
 .b0{color:var(--acc)}.b1{color:#c77dff}.b2{color:var(--warn)}
 .pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 
-/* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
+/* Appens färger och teman */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--line:#24363F;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--bad:#F08A80}body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--mut:#66777F;--line:#D5DEE2;--acc:#B8246E;--ok:#1D7A4A;--warn:#A15C00;--bad:#B3261E}body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--acc:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}h1,h2,h3{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}button.pri,.pri{background:var(--acc);color:#fff}body.red button.pri{color:#000}
 table.src{width:100%;border-collapse:collapse}table.src td,table.src th{padding:8px 6px;border-bottom:1px solid var(--line,#24363F);text-align:left;vertical-align:top}
 </style></head><body>
-<header><span>Enheter och NMEA <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
+<div id="tbar" data-title="Enheter och NMEA"><small id="stat">–</small></div><script src="meny.js"></script>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">

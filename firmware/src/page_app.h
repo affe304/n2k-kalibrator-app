@@ -17,7 +17,6 @@ button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radi
 button.pri{background:var(--cal);color:#000;font-weight:600}body.red button.pri{color:#000}
 button:disabled{opacity:.4}
 .top{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:var(--mut)}
-.menu{display:flex;flex-direction:column;gap:8px;width:min(420px,92vw);margin:auto}.menu button{min-height:52px;font-size:17px}#menuSheet{align-items:center}
 #t-cal .acc>h3,#t-cal .acc .step h3{cursor:pointer}#t-cal .acc>h3::after,#t-cal .acc .step h3::after{content:' ▸';color:var(--mut)}#t-cal .acc.open>h3::after,#t-cal .acc.open .step h3::after{content:' ▾'}
 #t-cal .acc:not(.open):not(.hasStep)>*:not(h3){display:none}#t-cal .acc.hasStep:not(.open) .step>div:last-child>*:not(h3){display:none}#t-cal .acc:not(.open){padding-top:10px;padding-bottom:10px}
 .rpbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 10px 8px;padding:10px 12px;border-radius:12px;background:#3a2a0a;color:#ffd48a;font-size:15px}.rpbar select,.rpbar button{min-height:40px}.rpbar label{display:flex;gap:6px;align-items:center}
@@ -118,19 +117,10 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <span id="stat"></span><span class="sp"></span>
  <div class="topbtns">
  <button id="recBtn" onclick="recOpen()"><i></i><span id="recTxt">Logga</span></button>
- <button onclick="$('menuSheet').style.display='flex'">☰ Meny</button>
+ <button onclick="menuOpen()">☰ Meny</button>
  </div>
 </div>
-<div class="sheet" id="menuSheet" onclick="if(event.target===this)this.style.display='none'"><div class="card menu">
- <h3>Meny</h3>
- <button id="snd" onclick="sound()">Ljud av</button>
- <button onclick="theme()">Tema</button>
- <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
- <button class="noDemo" onclick="location.href='/enheter'">Enheter och NMEA</button>
- <button class="noDemo" onclick="location.href='/test'">Test in och ut</button>
- <button class="noDemo" onclick="appMenu('upd')">Uppdateringar</button>
- <button id="appBtn" style="display:none" onclick="appMenu('')">App och anslutning</button>
- <button onclick="$('menuSheet').style.display='none'">Stäng</button></div></div>
+<div id="menuMain" hidden></div>
 <div class="alarm" id="alarm"></div>
 <div class="rpbar" id="simBar" style="display:none;background:#2a1a3a;color:#e0c8ff"><b>⚙ Simulator</b> <span>påhittade värden – inte riktig segling</span> <button onclick="location.href='/test'">Inställningar</button><button onclick="fetch('/api/sim',{method:'POST',body:'{&quot;stop&quot;:true}'})">Stoppa</button></div>
 <div class="rpbar" id="rpBar" style="display:none"><b>▶ Uppspelning</b> <span id="rpTxt"></span>
@@ -706,7 +696,7 @@ async function zeroAwa(){const a=g(L,'awa','r');if(a===undefined){toast('Ingen v
 // ---- Tema, ljud, flikar ----
 const THEMES=['','day','red'];let th=+(localStorage.getItem('th')||0);
 function theme(t){th=t===undefined?(th+1)%3:t;document.body.className=THEMES[th];try{localStorage.setItem('th',th)}catch(e){};drawTiles()}
-function sound(){sndOn=!sndOn;$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
+function sound(){sndOn=!sndOn;if($('snd'))$('snd').textContent=sndOn?'Ljud på':'Ljud av';if(sndOn){actx=actx||new(window.AudioContext||window.webkitAudioContext)();beep(true)}}
 function beep(force){if(!sndOn||!actx)return;const now=Date.now();if(!force&&now-(beep.t||0)<1500)return;beep.t=now;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=880;gn.gain.value=.25;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+.25)}
 document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>{if(b.dataset.t==='kolv')kolvLoad();tab=b.dataset.t;document.querySelectorAll('nav button[data-t]').forEach(x=>x.classList.toggle('on',x===b));
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));document.querySelector('main').scrollTop=0;pollStats();pollPolar();if(tab==='cal')getCfg().then(drawCal);if(tab==='map'){drawMap();fcPoint();fcGrid();aisPoll()}});
@@ -717,8 +707,7 @@ window.__nn=(id,j)=>{if(!NN||!NN.p[id])return;const r=JSON.parse(j);NN.p[id](r);
 async function netFetch(url,opt){opt=opt||{};if(!NN)return fetch(url,opt);const id='r'+(++NN.n);
  const r=await new Promise(res=>{NN.p[id]=res;NativeNet.request(id,opt.method||'GET',url,JSON.stringify(opt.headers||{}),opt.body||'')});
  if(r.status<0)throw new Error(r.body);return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>JSON.parse(r.body)}}
-if(NN)$('appBtn').style.display='';
-function appMenu(v){$('menuSheet').style.display='none';if(NN&&NativeNet.openMenu)NativeNet.openMenu(v,document.body.className);else if(NN&&!v)NativeNet.menu();else location.href='/ota'}
+
 
 // ---- Karta med vind och ström ----
 const MAP={z:14,c:null,follow:true,track:[],img:{},lastPt:0};
@@ -1440,5 +1429,6 @@ function hmDraw(){if(!HM)return;const b=+$('hmBand').value,flip=$('hmFlip').chec
  const hs=rng(H,i=>i*2),rs=rng(R,i=>i-5);
  $('hmBest').textContent=!H?'Segla kryss några minuter för att se vad som ger bäst VMG.':'Bäst VMG: krängning '+hs+' ('+H.best.p.toFixed(1)+' %)'+(rs?' · lovartsroder '+rs+' ('+R.best.p.toFixed(1)+' %)':' · ingen rodervinkel på bussen');
 }
-</script></body></html>
+</script><script src="meny.js"></script>
+</body></html>
 )rawliteral";

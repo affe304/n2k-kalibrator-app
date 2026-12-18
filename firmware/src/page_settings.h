@@ -14,15 +14,15 @@ header small{color:var(--mut);font-weight:400;font-size:12px}
 .card{background:var(--card);margin:10px;border-radius:12px;padding:14px}
 h2{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
 .live{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-variant-numeric:tabular-nums;margin-bottom:10px}
-.live div{background:#0d1b2a;border-radius:8px;padding:6px 8px}
+.live div{background:var(--bg);border-radius:8px;padding:6px 8px}
 .live b{display:block;font-size:20px}.live span{font-size:11px;color:var(--mut)}
 .cal b{color:var(--ok)}
 label{display:flex;justify-content:space-between;align-items:center;margin:6px 0;font-size:14px;gap:10px}
-input[type=number]{width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg);font-size:15px}
+input[type=number]{width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);font-size:15px}
 .dev{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .dev label{flex-direction:column;align-items:stretch;margin:0;font-size:12px;color:var(--mut)}
 .dev input{width:100%}
-button{background:#415a77;color:var(--fg);border:0;border-radius:8px;padding:8px 12px;font-size:14px;margin:4px 4px 0 0}
+button{background:var(--card2);color:var(--fg);border:0;border-radius:8px;padding:8px 12px;font-size:14px;margin:4px 4px 0 0}
 button.pri{background:var(--acc);color:#000;font-weight:600}
 .save{position:sticky;bottom:0;background:var(--bg);padding:10px;text-align:center}
 .save button{width:100%;padding:14px;font-size:16px}
@@ -31,11 +31,10 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 .stale{opacity:.35}
 .pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}
 
-/* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
+/* Appens färger och teman */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--line:#24363F;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--bad:#F08A80}body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--mut:#66777F;--line:#D5DEE2;--acc:#B8246E;--ok:#1D7A4A;--warn:#A15C00;--bad:#B3261E}body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--acc:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}h1,h2,h3{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}button.pri,.pri{background:var(--acc);color:#fff}body.red button.pri{color:#000}
 table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{padding:4px 8px;text-align:left}
 </style></head><body>
-<header><span>Inställningar <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar" class="on">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
+<div id="tbar" data-title="Inställningar"><small id="stat">–</small></div><script src="meny.js"></script>
 
 <div class="card"><h2>Vind (skenbar) <label><input type="checkbox" id="enWind">på</label></h2>
  <div class="live" id="l-wind"></div>
@@ -115,9 +114,9 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  </svg>
  <div style="display:grid;grid-template-columns:auto auto auto;gap:6px 12px;align-items:center">
   <span></span><b>GPS 1</b><b>GPS 2</b>
-  <span>Källadress</span><input type="number" id="gpsSrc1" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" id="gpsSrc2" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
-  <span>Bakom fören (m)</span><input type="number" step="0.1" min="0" max="40" id="gpsAft" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" step="0.1" min="0" max="40" id="gpsAft2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
-  <span>Från mitten (m, + sb, − bb)</span><input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"><input type="number" step="0.1" min="-10" max="10" id="gpsStb2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)">
+  <span>Källadress</span><input type="number" id="gpsSrc1" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><input type="number" id="gpsSrc2" min="0" max="255" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
+  <span>Bakom fören (m)</span><input type="number" step="0.1" min="0" max="40" id="gpsAft" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><input type="number" step="0.1" min="0" max="40" id="gpsAft2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
+  <span>Från mitten (m, + sb, − bb)</span><input type="number" step="0.1" min="-10" max="10" id="gpsStb" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"><input type="number" step="0.1" min="-10" max="10" id="gpsStb2" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)">
  </div></div>
  <label>Använd<select id="gpsPick"><option value="0">den med bäst precision (HDOP)</option><option value="1">GPS 1, GPS 2 som reserv</option><option value="2">GPS 2, GPS 1 som reserv</option></select></label>
  <h3 style="margin:14px 0 4px">Övriga källor</h3>
@@ -125,8 +124,8 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <label>Variation<input type="number" id="srcVar"></label>
  <label>Rodervinkel<input type="number" id="srcRud"></label>
  <p class="hint">Automatiskt: COG/SOG tas från samma GPS som positionen. Med flera GPS (plotter, AIS, GPS-puck, instrumentsystem) väljer kalibratorn den med bäst precision (HDOP) och håller kvar den så länge den inte är klart sämre – välj GPS 1 och 2 ovan för att bestämma själv.</p>
- <label>Larm om de skiljer mer än (m, 0 = av)<input type="number" step="1" min="0" max="500" id="gpsAlarm" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
- <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <label>Larm om de skiljer mer än (m, 0 = av)<input type="number" step="1" min="0" max="500" id="gpsAlarm" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
+ <label>Båtens längd för bilden (m)<input type="number" step="0.5" id="gpsLen" value="12" oninput="gpsDraw()" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <table class="gpsT" id="gpsTab"></table>
  <p class="hint">255 i källadress betyder automatiskt för GPS 1 och ingen för GPS 2. Tryck på en hörd GPS nedan för att lägga in den. Positionen räknas om från antennen till fören med båtens kurs, och det gäller kartan, spåret, jämförelsen med AIS-båtar och rutten. Lämna 0 och 0 för att använda antennens position som den är. Positionen som plottern får ändras inte.</p>
  <p id="gpsNow" style="margin:6px 0 0;opacity:.8"></p>
@@ -135,7 +134,7 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
 <div class="card"><h2>Prestanda till plottern <label><input type="checkbox" id="humOn">på</label></h2>
  <p id="humNow" style="margin:0 0 8px;font-weight:600">–</p>
  <label>Visas som<select id="humMode"><option value="0">procent (100 = lika snabb som den följda båten)</option><option value="1">50 + skillnad (50 = lika, 55 = 5 % snabbare)</option></select></label>
- <label>Instans<input type="number" id="humInst" min="0" max="252" style="width:90px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <label>Instans<input type="number" id="humInst" min="0" max="252" style="width:90px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <p class="hint">Välj en båt att följa i appen (markera den i kartan och tryck Följ). Kalibratorn räknar ut vår VMG i procent av den båtens, utjämnat över ungefär en minut, och skickar det som luftfuktighet (PGN 130313, utomhus). Lägg in luftfuktighet som datafält på plottern. Har båten en riktig fuktgivare: välj en annan instans och visa den instansen.</p>
 </div>
 
@@ -169,15 +168,15 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <p id="apInfo" style="margin:12px 0 8px;opacity:.8"></p>
  <p id="apNow" style="margin:0 0 8px;opacity:.8"></p>
  <p id="sysNow" style="margin:0 0 8px;opacity:.8"></p>
- <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <button onclick="saveApPass()">Byt och starta om</button>
  <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
 </div>
 <div class="card"><h2>Båtens WiFi</h2>
  <p id="staInfo" style="margin:0 0 10px;font-weight:600">–</p>
  <button id="scanBtn" style="display:none" onclick="NativeNet.scanWifi()">Skanna routerns QR-kod</button>
- <label>Nätverksnamn<input type="text" id="staSsid" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
- <label>Lösenord<input type="password" id="staPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid #415a77;background:#0d1b2a;color:var(--fg)"></label>
+ <label>Nätverksnamn<input type="text" id="staSsid" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
+ <label>Lösenord<input type="password" id="staPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <button onclick="saveWifi()">Spara och starta om</button>
  <p class="hint">Valfritt. Eget nät "N2K-Kalibrator" finns alltid kvar. På båtens nät: http://kalibrator.local eller IP-adressen som visas överst.</p>
 </div>

@@ -1,4 +1,4 @@
-# Bygger src/page_app.h från src/app.html. Körs automatiskt av PlatformIO före bygget
+# Bygger src/page_app.h från src/app.html och src/page_menu.h från src/meny.js. Körs automatiskt av PlatformIO före bygget
 # (extra_scripts), eller för hand: python tools/embed.py
 import os
 try:
@@ -17,3 +17,12 @@ out = ('#pragma once\n#include <pgmspace.h>\n// GENERERAD från app.html av tool
 if not os.path.exists(dst) or open(dst, encoding="utf-8").read() != out:
     open(dst, "w", encoding="utf-8").write(out)
     print("page_app.h uppdaterad")
+# Den gemensamma menyn (meny.js) för alla sidor
+js = open(os.path.join(root, "src", "meny.js"), encoding="utf-8").read()
+assert ')rawliteral"' not in js
+out = ('#pragma once\n#include <pgmspace.h>\n// GENERERAD från meny.js av tools/embed.py – ändra i meny.js\n'
+       'const char MENU_JS[] PROGMEM = R"rawliteral(' + js + ')rawliteral";\n')
+dst = os.path.join(root, "src", "page_menu.h")
+if not os.path.exists(dst) or open(dst, encoding="utf-8").read() != out:
+    open(dst, "w", encoding="utf-8").write(out)
+    print("page_menu.h uppdaterad")

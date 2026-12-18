@@ -42,6 +42,7 @@ static void apNoGateway();
 #include <ArduinoJson.h>
 #include "core.h"
 #include "page_app.h"
+#include "page_menu.h"
 #include "page_settings.h"
 #include "page_devices.h"
 #include "page_test.h"
@@ -1373,11 +1374,11 @@ void handleApQr() {
 // ---------- Uppdatering över WiFi (OTA) ----------
 #define FW_BUILD __DATE__ " " __TIME__
 const char OTA_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Uppdatera</title><style>body{font-family:system-ui,sans-serif;background:#0b1622;color:#e8eef4;margin:0;padding:20px;max-width:640px}
-a{color:#4cc9f0}h1{font-size:22px}.c{background:#14273a;border-radius:14px;padding:16px;margin:14px 0}
-button,input{font:inherit;font-size:17px}button{background:#4cc9f0;color:#000;border:0;border-radius:10px;padding:12px 18px;font-weight:600}
-progress{width:100%;height:22px}.m{color:#8aa0b6;font-size:14px}.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}</style></head><body>
-<nav class="pnav" style="padding:0 0 12px"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" class="on">Uppdatera</a></nav><h1>Uppdatera kalibratorn</h1>
+<title>Ladda upp firmware</title><style>:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--line:#24363F;--acc:#D95A96}body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--mut:#66777F;--line:#D5DEE2;--acc:#B8246E}body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--acc:#ff3b30;--line:#2a0000}body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg);margin:0}main{padding:0 16px 20px;max-width:640px}
+a{color:var(--acc)}h1{font-size:22px}.c{background:var(--card);border-radius:14px;padding:16px;margin:14px 0}
+button,input{font:inherit;font-size:17px}button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:600}
+progress{width:100%;height:22px}.m{color:var(--mut);font-size:14px}.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}</style></head><body>
+<div id="tbar" data-title="Ladda upp firmware"></div><script src="meny.js"></script><main>
 <div class="c"><div class="m">Nuvarande version byggd</div><b>%BUILD%</b></div>
 <div class="c"><p>Välj filen <b>firmware.bin</b> (finns efter bygget i <code>.pio/build/devkit/</code>).</p>
 <input type="file" id="f" accept=".bin"><p><button onclick="up()">Ladda upp och starta om</button></p>
@@ -1390,7 +1391,7 @@ function up(){const f=document.getElementById('f').files[0],s=document.getElemen
  x.onload=()=>{if(x.status==200){s.textContent='Klart! Startar om – sidan laddas om om 15 s.';setTimeout(()=>location.href='/',15000)}else s.textContent='Fel: '+x.responseText};
  x.onerror=()=>s.textContent='Tappade kontakten under uppladdningen. Försök igen.';
  x.open('POST','/ota');x.send(fd);s.textContent='Laddar upp…'}
-</script></body></html>)rawliteral";
+</script></main></body></html>)rawliteral";
 
 static String otaErr;
 
@@ -1676,6 +1677,7 @@ void setup() {
   Serial.printf("Ledigt minne efter start: %u (största block %u)\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 
   web.on("/", HTTP_GET, [] { web.send_P(200, "text/html", APP_HTML); });
+  web.on("/meny.js", HTTP_GET, [] { web.sendHeader("Cache-Control", "max-age=300"); web.send_P(200, "application/javascript", MENU_JS); });
   web.on("/installningar", HTTP_GET, [] { web.send_P(200, "text/html", SETTINGS_HTML); });
   web.on("/enheter", HTTP_GET, [] { web.send_P(200, "text/html", DEVICES_HTML); });
   web.on("/api/devices", HTTP_GET, handleDevices);

@@ -33,6 +33,7 @@ jobs:
           cp firmware/.pio/build/skarm/firmware.bin app/src/main/assets/fw/skarm.bin
           echo "{\"ver\":\"${GITHUB_RUN_NUMBER}\"}" > app/src/main/assets/fw/fw.json
           cp firmware/src/app.html app/src/main/assets/app.html
+          cp firmware/src/meny.js app/src/main/assets/meny.js
           cp app/src/main/assets/fw/devkit.bin firmware-espA-devkit.bin
           cp app/src/main/assets/fw/givare.bin firmware-espB-givare.bin
           cp app/src/main/assets/fw/skarm.bin firmware-skarm-fnk0104s.bin

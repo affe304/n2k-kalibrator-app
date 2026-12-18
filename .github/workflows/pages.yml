@@ -3,7 +3,7 @@ name: Demo på webben
 on:
   push:
     branches: [main]
-    paths: ['firmware/src/app.html', 'firmware/src/page_*.h', 'firmware/tools/demo_site.py', '.github/workflows/pages.yml']
+    paths: ['firmware/src/app.html', 'firmware/src/meny.js', 'firmware/src/page_*.h', 'firmware/tools/demo_site.py', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read

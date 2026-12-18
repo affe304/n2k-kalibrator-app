@@ -3,9 +3,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Meny</title>
 <style>
-:root{--bg:#0b1622;--card:#14273a;--card2:#1b3149;--fg:#e8eef4;--mut:#8aa0b6;--cal:#4cc9f0;--ok:#80ed99;--warn:#ffb703;--bad:#ff6b6b;--line:#22384f;
+:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--cal:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--bad:#F08A80;--line:#24363F;
  --fd:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;--fb:"IBM Plex Sans",system-ui,-apple-system,Roboto,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-body.day{--bg:#eef1f4;--card:#fff;--card2:#e3e8ee;--fg:#0d1620;--mut:#56626e;--cal:#0a6fb8;--ok:#1a8a3a;--warn:#b86e00;--bad:#c62828;--line:#d6dde4}
+body.day{--bg:#F3F6F7;--card:#FFFFFF;--card2:#EEF2F4;--fg:#14232B;--mut:#66777F;--cal:#B8246E;--ok:#1D7A4A;--warn:#A15C00;--bad:#B3261E;--line:#D5DEE2}
 body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--cal:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:transparent}
@@ -17,13 +17,13 @@ h1{font:700 24px/1.1 var(--fd);margin:4px 4px 12px;display:flex;align-items:cent
 h1 button{font-size:15px;padding:8px 12px}
 h2{font:600 13px var(--fb);color:var(--mut);margin:16px 6px 6px;letter-spacing:.02em}
 button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:12px 14px;cursor:pointer;min-height:46px}
-button.pri{background:var(--cal);color:#000;font-weight:600}
+button.pri{background:var(--cal);color:#fff;font-weight:600}body.red button.pri{color:#000}
 button:disabled{opacity:.4}
 .card{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px}
 .row{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:8px;min-height:58px;cursor:pointer}
 .row .t{flex:1;font-size:17px}.row .s{display:block;font-size:13px;color:var(--mut);margin-top:2px}
 .row .go{color:var(--mut);font-size:20px}
-.badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--cal);color:#000}
+.badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--cal);color:#fff}
 .ip{font:500 26px var(--fm);letter-spacing:-.01em;word-break:break-all}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--mut)}
 .dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}

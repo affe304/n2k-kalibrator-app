@@ -19,4 +19,5 @@ for hdr, name, title in [('page_settings.h', 'installningar.html', 'Inställning
     m = re.search(r'R"rawliteral\((.*?)\)rawliteral"', t, re.S)
     html = m.group(1).replace('<head>', '<head>' + shim, 1)
     (out / name).write_text(fix(html, title), encoding='utf-8')
+(out / 'meny.js').write_text((src / 'meny.js').read_text(encoding='utf-8'), encoding='utf-8')
 print('demo:', ', '.join(p.name for p in out.iterdir()))
