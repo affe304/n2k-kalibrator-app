@@ -125,8 +125,8 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <button class="noDemo" onclick="location.href='/installningar'">Inställningar</button>
  <button class="noDemo" onclick="location.href='/enheter'">Enheter och NMEA</button>
  <button class="noDemo" onclick="location.href='/test'">Test in och ut</button>
- <button class="noDemo" onclick="location.href='/ota'">Uppdatera</button>
- <button id="appBtn" style="display:none" onclick="NativeNet.menu()">Appen</button>
+ <button class="noDemo" onclick="appMenu('upd')">Uppdateringar</button>
+ <button id="appBtn" style="display:none" onclick="appMenu('')">App och anslutning</button>
  <button onclick="$('menuSheet').style.display='none'">Stäng</button></div></div>
 <div class="alarm" id="alarm"></div>
 <div class="rpbar" id="simBar" style="display:none;background:#2a1a3a;color:#e0c8ff"><b>⚙ Simulator</b> <span>påhittade värden – inte riktig segling</span> <button onclick="location.href='/test'">Inställningar</button><button onclick="fetch('/api/sim',{method:'POST',body:'{&quot;stop&quot;:true}'})">Stoppa</button></div>
@@ -715,6 +715,7 @@ async function netFetch(url,opt){opt=opt||{};if(!NN)return fetch(url,opt);const 
  const r=await new Promise(res=>{NN.p[id]=res;NativeNet.request(id,opt.method||'GET',url,JSON.stringify(opt.headers||{}),opt.body||'')});
  if(r.status<0)throw new Error(r.body);return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>JSON.parse(r.body)}}
 if(NN)$('appBtn').style.display='';
+function appMenu(v){$('menuSheet').style.display='none';if(NN&&NativeNet.openMenu)NativeNet.openMenu(v,document.body.className);else if(NN&&!v)NativeNet.menu();else location.href='/ota'}
 
 // ---- Karta med vind och ström ----
 const MAP={z:14,c:null,follow:true,track:[],img:{},lastPt:0};

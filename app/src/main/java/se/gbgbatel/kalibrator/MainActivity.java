@@ -352,7 +352,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void menu() { ui.post(MainActivity.this::showMenu); }
+        public void menu() { ui.post(() -> openMenu("", "")); }
+
+        /** Appens meny i samma stil som sidan. view "upd" öppnar uppdateringarna direkt, theme = sidans tema (day/red). */
+        @JavascriptInterface
+        public void openMenu(String view, String theme) { ui.post(() -> openMenu(view, theme)); }
 
         @JavascriptInterface
         public String recState() { return Recorder.get(MainActivity.this).state().toString(); }
@@ -437,61 +441,6 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("window.__wifiQR&&window.__wifiQR(" + r + ")", null);
     }
 
-    // ---------------- Uppdatera ESP TX/RX och ESP RX med firmware som följer med appen ----------------
-    private void checkFirmware() {
-        final String ver = Updater.bundledVersion(this);
-        if (ver.isEmpty()) { info("Ingen firmware finns i den här appversionen."); return; }
-        if (base == null) { info("Kalibratorn är inte hittad ännu."); return; }
-        new Thread(() -> {
-            Net.Resp r = Net.http(net.wifi, "GET", base + "/api/live", null, null, 3000);
-            String aVer = "?", bVer = "", bIp = "", hw = "";
-            boolean link = false;
-            try {
-                JSONObject o = new JSONObject(r.text());
-                aVer = o.optString("fw", "?"); hw = o.optString("hw", ""); bVer = o.optString("bVer", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false);
-            } catch (Exception ignored) { }
-            final String fa = aVer, fb = bVer, fip = bIp;
-            final boolean skarm = hw.equals("s3disp");   // skärmkortet (ESP32-S3) har egen firmwarefil
-            // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.
-            final boolean away = bIp.startsWith("192.168.4.") && !base.startsWith("http://192.168.4.");
-            final boolean fl = link && !bIp.isEmpty() && !away;
-            ui.post(() -> {
-                StringBuilder m = new StringBuilder();
-                m.append("I appen: version ").append(ver).append("\n\n");
-                m.append(skarm ? "Skärmkalibratorn: " : "ESP TX/RX (plotterbussen): ").append(fa).append(fa.equals(ver) ? " ✓" : " → " + ver).append("\n");
-                if (fl) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " → " + ver).append("\n");
-                else if (away) m.append("ESP RX (givarbussen): ").append(fb.isEmpty() ? "?" : fb).append(fb.equals(ver) ? " ✓" : " – nås bara via kalibratorns eget WiFi. Anslut telefonen till N2K-Kalibrator och uppdatera igen.").append("\n");
-                else m.append("ESP RX: inte ansluten eller saknar WiFi-adress – uppdateras inte.\n");
-                m.append("\nKalibratorn startar om efter uppdateringen. Gör det inte mitt i en manöver.");
-                new AlertDialog.Builder(this).setTitle("Uppdatera kalibratorn").setMessage(m.toString())
-                        .setPositiveButton("Uppdatera", (d, w) -> runUpdate(ver, fl ? "http://" + fip : null, skarm))
-                        .setNegativeButton("Avbryt", null).show();
-            });
-        }).start();
-    }
-
-    private void runUpdate(String ver, String bBase, boolean skarm) {
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Uppdaterar").setMessage("Förbereder…").setCancelable(false).show();
-        new Thread(() -> {
-            StringBuilder res = new StringBuilder();
-            if (bBase != null) {
-                byte[] fb = Updater.bundled(this, "givare.bin");
-                String e = fb == null ? "filen saknas i appen" : Updater.upload(net, bBase, fb, "givare.bin", pc -> ui.post(() -> dlg.setMessage("ESP RX (givarbussen): " + pc + " %")));
-                res.append("ESP RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
-            }
-            final String fn = skarm ? "skarm.bin" : "devkit.bin", nm = skarm ? "Skärmkalibratorn" : "ESP TX/RX";
-            byte[] fa = Updater.bundled(this, fn);
-            String e = fa == null ? "filen saknas i appen" : Updater.upload(net, base, fa, fn, pc -> ui.post(() -> dlg.setMessage(nm + ": " + pc + " %")));
-            res.append(nm).append(": ").append(e == null ? "klar ✓" : "misslyckades – " + e);
-            ui.post(() -> {
-                dlg.dismiss();
-                new AlertDialog.Builder(this).setTitle("Uppdatering").setMessage(res + "\n\nVid fel startar den gamla versionen som vanligt.")
-                        .setPositiveButton("OK", null).show();
-                ui.postDelayed(this::search, 4000);
-            });
-        }).start();
-    }
-
     private void info(String msg) { new AlertDialog.Builder(this).setMessage(msg).setPositiveButton("OK", null).show(); }
 
     // ---------------- Uppdatera appen själv från GitHub ----------------
@@ -501,29 +450,8 @@ public class MainActivity extends Activity {
             AppUpdate.Info i = AppUpdate.latest(net);
             if (i.err == null && i.code > AppUpdate.installedCode(this)) {
                 newApp = i;
-                ui.post(() -> Toast.makeText(this, "Ny version av appen finns (" + i.name + "). Tryck App → Uppdatera appen.", Toast.LENGTH_LONG).show());
+                ui.post(() -> Toast.makeText(this, "Ny version av appen finns (" + i.name + "). Se Meny → Uppdateringar.", Toast.LENGTH_LONG).show());
             }
-        }).start();
-    }
-
-    private void checkApp() {
-        final String cur = AppUpdate.installedName(this);
-        final AlertDialog wait = new AlertDialog.Builder(this).setMessage("Kollar senaste versionen…").setCancelable(false).show();
-        new Thread(() -> {
-            AppUpdate.Info i = AppUpdate.latest(net);
-            boolean newer = i.err == null && i.code > AppUpdate.installedCode(this);
-            if (newer) newApp = i;
-            ui.post(() -> {
-                wait.dismiss();
-                if (i.err != null) { info("Kunde inte kolla efter uppdatering.\n\n" + i.err); return; }
-                if (!newer) { info("Appen är redan senaste versionen (" + cur + ")."); return; }
-                String mb = i.size > 0 ? String.format(Locale.ROOT, " (%.1f MB)", i.size / 1048576.0) : "";
-                new AlertDialog.Builder(this).setTitle("Uppdatera appen")
-                        .setMessage("Version " + i.name + " finns. Du har " + cur + ".\n\nAppen laddas ner över internet" + mb
-                                + " och Android frågar sedan om du vill installera.\n\nEfteråt kan du uppdatera kalibratorn med den nya firmwaren under Uppdatera kalibratorn.")
-                        .setPositiveButton("Ladda ner och installera", (d, w) -> startAppUpdate(i))
-                        .setNegativeButton("Avbryt", null).show();
-            });
         }).start();
     }
 
@@ -544,19 +472,25 @@ public class MainActivity extends Activity {
     }
 
     private void downloadApp(AppUpdate.Info i) {
-        final AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Uppdaterar appen").setMessage("Laddar ner " + i.name + "…").setCancelable(false).show();
+        final boolean inMenu = menuWeb != null;
+        final AlertDialog dlg = inMenu ? null : new AlertDialog.Builder(this).setTitle("Uppdaterar appen").setMessage("Laddar ner " + i.name + "…").setCancelable(false).show();
         new Thread(() -> {
             File f = new File(getCacheDir(), "update.apk");
-            String e = AppUpdate.download(net, i.url, f, pc -> ui.post(() -> dlg.setMessage("Laddar ner " + i.name + ": " + pc + " %")));
+            String e = AppUpdate.download(net, i.url, f, pc -> {
+                if (inMenu) menuJs("__prog", "'app'," + pc + "," + JSONObject.quote("Laddar ner " + i.name + ": " + pc + " %"));
+                else ui.post(() -> dlg.setMessage("Laddar ner " + i.name + ": " + pc + " %"));
+            });
             if (e == null) {
-                ui.post(() -> dlg.setMessage("Lämnar över till Android…"));
+                if (inMenu) menuJs("__prog", "'app',100," + JSONObject.quote("Lämnar över till Android…"));
+                else ui.post(() -> dlg.setMessage("Lämnar över till Android…"));
                 e = AppUpdate.install(this, f);
             }
             f.delete();
             final String err = e;
             ui.post(() -> {
-                dlg.dismiss();
-                if (err != null) info("Uppdateringen misslyckades.\n\n" + err);
+                if (dlg != null) dlg.dismiss();
+                if (inMenu) menuJs("__appDone", JSONObject.quote(err == null ? "Bekräfta installationen i Androids ruta." : "Uppdateringen misslyckades: " + err));
+                else if (err != null) info("Uppdateringen misslyckades.\n\n" + err);
             });
         }).start();
     }
@@ -589,52 +523,163 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/app.html?demo=1");
     }
 
-    private void showMenu() {
-        boolean al = prefs.getBoolean("alarm", true);
-        String mb = String.format(Locale.ROOT, "%.1f", net.tileBytes() / 1048576.0);
-        String[] items = {
-                (al ? "Stäng av" : "Slå på") + " larm i bakgrunden",
-                "Sök kalibratorn igen",
-                "Ange adress manuellt",
-                "Rensa sparade sjökort (" + net.tileCount() + " bitar, " + mb + " MB)",
-                "Status: WiFi " + (net.wifi != null ? "ja" : "nej") + ", internet " + (net.hasInet() ? "ja" : "nej"),
-                "Uppdatera kalibratorn (firmware " + (Updater.bundledVersion(this).isEmpty() ? "saknas" : "v" + Updater.bundledVersion(this)) + " i appen)",
-                "Demoläge (simulerad båt)",
-                "Kölvatten – turer och analys",
-                "Uppdatera appen (har " + AppUpdate.installedName(this) + (newApp != null ? ", ny " + newApp.name + " finns" : "") + ")",
-                "Visa QR-kod för kalibratorns WiFi"
-        };
-        new AlertDialog.Builder(this).setTitle("Kalibrator-appen").setItems(items, (d, w) -> {
-            if (w == 0) {
-                prefs.edit().putBoolean("alarm", !al).apply();
-                startAlarm();
-            } else if (w == 1) {
-                search();
-            } else if (w == 2) {
-                EditText e = new EditText(this);
-                e.setText(prefs.getString("manual", "http://192.168.4.1"));
-                new AlertDialog.Builder(this).setTitle("Kalibratorns adress").setView(e)
-                        .setPositiveButton("Spara", (d2, w2) -> {
-                            String v = e.getText().toString().trim().replaceAll("/+$", "");
-                            if (!v.isEmpty() && !v.startsWith("http")) v = "http://" + v;
-                            prefs.edit().putString("manual", v).apply();
-                            searching = false;
-                            ui.postDelayed(this::search, 300);
-                        }).setNegativeButton("Avbryt", null).show();
-            } else if (w == 3) {
-                net.clearTiles();
-            } else if (w == 5) {
-                checkFirmware();
-            } else if (w == 6) {
-                startDemo();
-            } else if (w == 7) {
-                startActivity(new Intent(this, KolvActivity.class));
-            } else if (w == 8) {
-                checkApp();
-            } else if (w == 9) {
-                if (base == null) info("Kalibratorn är inte hittad ännu.");
-                else web.loadUrl(base + "/installningar?qr=1");
-            }
-        }).show();
+    // ---------------- Appens meny: egen sida (assets/meny.html) i ett lager ovanpå kalibratorns sida ----------------
+    private android.app.Dialog menuDlg;
+    private WebView menuWeb;
+
+    private void openMenu(String view, String theme) {
+        if (menuDlg != null && menuDlg.isShowing()) return;
+        menuDlg = new android.app.Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        menuWeb = new WebView(this);
+        menuWeb.setBackgroundColor(Color.TRANSPARENT);
+        menuWeb.getSettings().setJavaScriptEnabled(true);
+        menuWeb.addJavascriptInterface(new MenuBridge(), "AppMenu");
+        String t = theme == null ? "" : theme.replaceAll("[^a-z ]", "");
+        menuWeb.loadUrl("file:///android_asset/meny.html?v=" + ("upd".equals(view) ? "upd" : "") + "&t=" + Uri.encode(t));
+        menuDlg.setContentView(menuWeb);
+        android.view.Window w = menuDlg.getWindow();
+        if (w != null) {
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        menuDlg.setOnDismissListener(d -> { if (menuWeb != null) menuWeb.destroy(); menuWeb = null; menuDlg = null; });
+        menuDlg.show();
+    }
+
+    private void closeMenu() { if (menuDlg != null) menuDlg.dismiss(); }
+
+    /** Kör ett anrop i menysidan, t.ex. js("__prog", "'cal',40,'Laddar upp'"). */
+    private void menuJs(String fn, String args) {
+        ui.post(() -> { if (menuWeb != null) menuWeb.evaluateJavascript("window." + fn + "&&window." + fn + "(" + args + ")", null); });
+    }
+
+    public class MenuBridge {
+        @JavascriptInterface
+        public String state() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("base", base == null ? "" : base);
+                o.put("manual", prefs.getString("manual", ""));
+                o.put("wifi", net.wifi != null);
+                o.put("inet", net.inetKind());
+                o.put("alarm", prefs.getBoolean("alarm", true));
+                o.put("tiles", net.tileCount());
+                o.put("tilesMB", String.format(Locale.ROOT, "%.1f", net.tileBytes() / 1048576.0));
+                o.put("app", AppUpdate.installedName(MainActivity.this));
+                o.put("fw", Updater.bundledVersion(MainActivity.this));
+                if (newApp != null) o.put("newApp", new JSONObject().put("name", newApp.name).put("size", newApp.size).put("newer", true));
+            } catch (Exception ignored) { }
+            return o.toString();
+        }
+
+        /** Läser kalibratorns /api/live och skickar till window.__live. */
+        @JavascriptInterface
+        public void live() {
+            final String b = base;
+            if (b == null) return;
+            new Thread(() -> {
+                Net.Resp r = Net.http(net.wifi, "GET", b + "/api/live", null, null, 3000);
+                String j = "null";
+                if (r.code == 200) { try { j = new JSONObject(r.text()).toString(); } catch (Exception ignored) { } }
+                menuJs("__live", j);
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void checkApp() {
+            new Thread(() -> {
+                AppUpdate.Info i = AppUpdate.latest(net);
+                JSONObject o = new JSONObject();
+                try {
+                    if (i.err != null) o.put("err", i.err);
+                    else {
+                        boolean newer = i.code > AppUpdate.installedCode(MainActivity.this);
+                        if (newer) newApp = i;
+                        o.put("name", i.name).put("size", i.size).put("newer", newer);
+                    }
+                } catch (Exception ignored) { }
+                menuJs("__app", o.toString());
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void updateApp() { ui.post(() -> { if (newApp != null) startAppUpdate(newApp); }); }
+
+        @JavascriptInterface
+        public void updateCal() { new Thread(MainActivity.this::updateCalibrator).start(); }
+
+        @JavascriptInterface
+        public void search() { ui.post(() -> { searching = false; MainActivity.this.search(); }); }
+
+        @JavascriptInterface
+        public void setManual(String v) {
+            String a = v == null ? "" : v.trim().replaceAll("/+$", "");
+            if (!a.isEmpty() && !a.startsWith("http")) a = "http://" + a;
+            prefs.edit().putString("manual", a).apply();
+            ui.post(() -> { searching = false; MainActivity.this.search(); });
+        }
+
+        @JavascriptInterface
+        public void clearTiles() { net.clearTiles(); }
+
+        @JavascriptInterface
+        public void setAlarm(boolean on) { prefs.edit().putBoolean("alarm", on).apply(); ui.post(MainActivity.this::startAlarm); }
+
+        @JavascriptInterface
+        public void demo() { ui.post(() -> { closeMenu(); startDemo(); }); }
+
+        @JavascriptInterface
+        public void kolv() { ui.post(() -> { closeMenu(); startActivity(new Intent(MainActivity.this, KolvActivity.class)); }); }
+
+        @JavascriptInterface
+        public void qr() {
+            ui.post(() -> {
+                if (base == null) { Toast.makeText(MainActivity.this, "Kalibratorn är inte hittad ännu.", Toast.LENGTH_SHORT).show(); return; }
+                closeMenu(); web.loadUrl(base + "/installningar?qr=1");
+            });
+        }
+
+        @JavascriptInterface
+        public void ota() {
+            ui.post(() -> {
+                if (base == null) { Toast.makeText(MainActivity.this, "Kalibratorn är inte hittad ännu.", Toast.LENGTH_SHORT).show(); return; }
+                closeMenu(); web.loadUrl(base + "/ota");
+            });
+        }
+
+        @JavascriptInterface
+        public void close() { ui.post(MainActivity.this::closeMenu); }
+
+        @JavascriptInterface
+        public void copy(String t) {
+            android.content.ClipboardManager cb = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cb != null) cb.setPrimaryClip(android.content.ClipData.newPlainText("Kalibratorn", t));
+        }
+    }
+
+    // ---------------- Uppdatera kalibratorn (ESP TX/RX eller skärmkortet, och ESP RX) med firmware som följer med appen ----------------
+    private void updateCalibrator() {
+        final String b = base;
+        if (b == null) { menuJs("__calDone", JSONObject.quote("Kalibratorn är inte hittad.")); return; }
+        Net.Resp r = Net.http(net.wifi, "GET", b + "/api/live", null, null, 3000);
+        String bIp = "", hw = ""; boolean link = false;
+        try { JSONObject o = new JSONObject(r.text()); hw = o.optString("hw", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false); } catch (Exception ignored) { }
+        final boolean skarm = hw.equals("s3disp");
+        // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.
+        final boolean away = bIp.startsWith("192.168.4.") && !b.startsWith("http://192.168.4.");
+        StringBuilder res = new StringBuilder();
+        if (link && !bIp.isEmpty() && !away) {
+            byte[] fb = Updater.bundled(this, "givare.bin");
+            String e = fb == null ? "filen saknas i appen" : Updater.upload(net, "http://" + bIp, fb, "givare.bin",
+                    pc -> menuJs("__prog", "'cal'," + pc + "," + JSONObject.quote("ESP RX: " + pc + " %")));
+            res.append("ESP RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
+        } else if (link && away) res.append("ESP RX: hoppades över – anslut telefonen till N2K-Kalibrator för att uppdatera den.\n");
+        final String fn = skarm ? "skarm.bin" : "devkit.bin", nm = skarm ? "Skärmkalibratorn" : "ESP TX/RX";
+        byte[] fa = Updater.bundled(this, fn);
+        String e = fa == null ? "filen saknas i appen" : Updater.upload(net, b, fa, fn,
+                pc -> menuJs("__prog", "'cal'," + pc + "," + JSONObject.quote(nm + ": " + pc + " %")));
+        res.append(nm).append(": ").append(e == null ? "klar ✓ – startar om" : "misslyckades – " + e + ". Den gamla versionen körs som vanligt.");
+        menuJs("__calDone", JSONObject.quote(res.toString()));
+        ui.postDelayed(() -> { searching = false; search(); }, 5000);
     }
 }

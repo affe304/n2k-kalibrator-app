@@ -33,7 +33,7 @@ button[disabled]{opacity:.4}
 /* Kölvatten-stil */:root{--bg:#0C151A;--card:#121F26;--card2:#18282F;--fg:#E4ECEF;--mut:#8599A2;--acc:#D95A96;--ok:#6BCB93;--warn:#F0B35A;--line:#24363F}body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}header,h1,h2,h3,.pnav a{font-family:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif}input,td,.v,b{font-variant-numeric:tabular-nums}.pnav a.on{color:#fff}button.pri,.pri{background:var(--acc);color:#fff}
 </style></head><body>
 <header><span>Test in och ut <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test" class="on">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
 <main>
  <div class="card" id="simCard" style="border:1px solid var(--line)"><h3>Simulator<span id="simSt">av</span></h3>
   <p class="hint" style="margin:0 0 8px">En påhittad segling direkt i kalibratorn, utan givare och utan logg: vind med skift och byar, fart efter polaren, kurs, krängning, roder, djup, vattentemperatur, GPS med lite ström och tre AIS-båtar (Godiva följer våra slag). Värdena går genom kalibreringen som vanligt och kan gå ut till plottern. Riktiga givare används inte under tiden och ESP RX slutar skicka.</p>

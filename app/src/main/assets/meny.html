@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Meny</title>
+<style>
+:root{--bg:#0b1622;--card:#14273a;--card2:#1b3149;--fg:#e8eef4;--mut:#8aa0b6;--cal:#4cc9f0;--ok:#80ed99;--warn:#ffb703;--bad:#ff6b6b;--line:#22384f;
+ --fd:"Barlow Semi Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;--fb:"IBM Plex Sans",system-ui,-apple-system,Roboto,sans-serif;--fm:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+body.day{--bg:#eef1f4;--card:#fff;--card2:#e3e8ee;--fg:#0d1620;--mut:#56626e;--cal:#0a6fb8;--ok:#1a8a3a;--warn:#b86e00;--bad:#c62828;--line:#d6dde4}
+body.red{--bg:#000;--card:#120000;--card2:#1e0000;--fg:#ff3b30;--mut:#a3261f;--cal:#ff3b30;--ok:#ff3b30;--warn:#ff3b30;--bad:#ff3b30;--line:#2a0000}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:transparent}
+body{font-family:var(--fb);color:var(--fg);user-select:none;display:flex;flex-direction:column;justify-content:flex-end}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.5)}
+.sheet{position:relative;width:min(640px,100%);margin:0 auto;max-height:94vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;padding:10px 14px calc(16px + env(safe-area-inset-bottom))}
+.grip{width:44px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 10px}
+h1{font:700 24px/1.1 var(--fd);margin:4px 4px 12px;display:flex;align-items:center;gap:10px}
+h1 button{font-size:15px;padding:8px 12px}
+h2{font:600 13px var(--fb);color:var(--mut);margin:16px 6px 6px;letter-spacing:.02em}
+button{font:inherit;color:var(--fg);background:var(--card2);border:0;border-radius:10px;padding:12px 14px;cursor:pointer;min-height:46px}
+button.pri{background:var(--cal);color:#000;font-weight:600}
+button:disabled{opacity:.4}
+.card{background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:14px 16px;margin-bottom:8px;min-height:58px;cursor:pointer}
+.row .t{flex:1;font-size:17px}.row .s{display:block;font-size:13px;color:var(--mut);margin-top:2px}
+.row .go{color:var(--mut);font-size:20px}
+.badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--cal);color:#000}
+.ip{font:500 26px var(--fm);letter-spacing:-.01em;word-break:break-all}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--mut)}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px;margin-top:10px}
+.kv b{font-weight:500;color:var(--mut)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.btns button{flex:1;min-width:120px}
+.mut{color:var(--mut);font-size:14px;line-height:1.45}
+.ver{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:16px}
+.ver:first-of-type{border-top:0}.ver span:last-child{font-family:var(--fm);font-size:15px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden;margin-top:12px;display:none}.bar i{display:block;height:100%;width:0;background:var(--cal);transition:width .3s}
+input[type=text]{font:500 17px var(--fm);width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--fg);margin-top:10px}
+.sw{width:50px;height:30px;border-radius:15px;background:var(--card2);position:relative;flex:none;transition:background .2s}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--mut);transition:left .2s,background .2s}
+.sw.on{background:var(--cal)}.sw.on::after{left:23px;background:#fff}
+.view{display:none}.view.on{display:block}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--card2);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+</style></head>
+<body>
+<div class="dim" onclick="M.close()"></div>
+<div class="sheet">
+<div class="grip"></div>
+
+<!-- ============ Huvudmenyn ============ -->
+<div class="view on" id="vMain">
+ <h1>App och anslutning</h1>
+
+ <div class="card" id="conn">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+   <div><span class="dot" id="cDot"></span><span id="cState">Kalibratorn</span></div>
+   <button id="cCopy" style="min-height:38px;padding:8px 12px;font-size:14px" onclick="copyIp()">Kopiera</button>
+  </div>
+  <div class="ip" id="cIp" style="margin-top:8px">–</div>
+  <div class="kv" id="cKv"></div>
+  <div id="manBox" style="display:none">
+   <input type="text" id="manIn" inputmode="url" placeholder="192.168.4.1" autocomplete="off" autocapitalize="off" spellcheck="false">
+   <div class="btns"><button class="pri" onclick="saveMan()">Anslut</button><button onclick="toggleMan(false)">Avbryt</button></div>
+  </div>
+  <div class="btns" id="cBtns"><button onclick="M.search();soon()">Sök igen</button><button onclick="toggleMan(true)">Ange adress</button></div>
+ </div>
+
+ <div class="card">
+  <div style="font-size:15px;color:var(--mut);margin-bottom:4px">Den här telefonen</div>
+  <div class="kv" id="pKv" style="margin-top:4px"></div>
+ </div>
+
+ <div class="row" onclick="show('vUpd')"><div class="t">Uppdateringar<span class="s" id="updSub">Appen och kalibratorn</span></div><span class="badge" id="updBadge" style="display:none">Ny</span><span class="go">›</span></div>
+ <div class="row" onclick="toggleAlarm()"><div class="t">Larm i bakgrunden<span class="s">Varnar även när appen inte syns</span></div><div class="sw" id="alSw"></div></div>
+ <div class="row" onclick="M.kolv()"><div class="t">Kölvatten<span class="s">Turer och analys</span></div><span class="go">›</span></div>
+ <div class="row" onclick="M.qr()"><div class="t">QR-kod för kalibratorns WiFi<span class="s">Låt andra ombord ansluta</span></div><span class="go">›</span></div>
+ <div class="row" onclick="M.demo()"><div class="t">Demoläge<span class="s">Simulerad båt, ingen kalibrator behövs</span></div><span class="go">›</span></div>
+ <div class="row" id="tilesRow"><div class="t">Sparade sjökort<span class="s" id="tilesSub">–</span></div><button style="min-height:38px;font-size:14px" onclick="event.stopPropagation();M.clearTiles();soon()">Rensa</button></div>
+ <button style="width:100%;margin-top:6px" onclick="M.close()">Stäng</button>
+</div>
+
+<!-- ============ Uppdateringar ============ -->
+<div class="view" id="vUpd">
+ <h1><button onclick="show('vMain')">‹ Tillbaka</button>Uppdateringar</h1>
+
+ <h2>Appen</h2>
+ <div class="card">
+  <div class="ver"><span>Installerad</span><span id="aCur">–</span></div>
+  <div class="ver"><span>Senaste på GitHub</span><span id="aNew" class="mut">inte kollat</span></div>
+  <div class="bar" id="aBar"><i></i></div>
+  <div class="mut" id="aMsg" style="margin-top:8px"></div>
+  <div class="btns"><button id="aChk" onclick="checkApp()">Sök uppdateringar</button><button class="pri" id="aUpd" style="display:none" onclick="M.updateApp()">Uppdatera appen</button></div>
+ </div>
+
+ <h2>Kalibratorn</h2>
+ <div class="card">
+  <div class="ver"><span>Firmware i appen</span><span id="fBun">–</span></div>
+  <div class="ver"><span id="fAname">ESP TX/RX</span><span id="fA">–</span></div>
+  <div class="ver" id="fBrow"><span>ESP RX</span><span id="fB">–</span></div>
+  <div class="bar" id="cBar"><i></i></div>
+  <div class="mut" id="cMsg" style="margin-top:8px"></div>
+  <div class="btns" id="cGo"><button class="pri" id="cUpd" onclick="askCal()">Uppdatera kalibratorn</button></div>
+  <div class="btns" id="cAsk" style="display:none"><button class="pri" onclick="runCal()">Ja, uppdatera</button><button onclick="askCal(false)">Avbryt</button></div>
+ </div>
+ <p class="mut" style="margin:0 6px 12px">Ny firmware till kalibratorn följer med appen. Uppdatera appen först, sedan kalibratorn.</p>
+
+ <h2>Avancerat</h2>
+ <div class="row" onclick="M.ota()"><div class="t">Ladda upp en firmwarefil<span class="s">En egen .bin-fil, via kalibratorns uppladdningssida</span></div><span class="go">›</span></div>
+</div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+var M=window.AppMenu||{state:()=>'{}',live(){},checkApp(){},updateApp(){},updateCal(){},search(){},setManual(){},clearTiles(){},setAlarm(){},demo(){},kolv(){},qr(){},ota(){},close(){},copy(){}};
+var $=id=>document.getElementById(id), S={}, L=null, busy=false;
+var q=new URLSearchParams(location.search); if(q.get('t'))document.body.className=q.get('t');
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(t){var e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(e._t);e._t=setTimeout(()=>e.style.opacity=0,1800)}
+function show(v){document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id===v));document.querySelector('.sheet').scrollTop=0;if(v==='vUpd')renderUpd()}
+function host(b){return (b||'').replace(/^https?:\/\//,'').replace(/\/.*$/,'')}
+function soon(){setTimeout(refresh,400)}
+function kv(rows){return rows.filter(r=>r).map(r=>'<b>'+esc(r[0])+'</b><span>'+r[1]+'</span>').join('')}
+function verTxt(v){return v==='dev'?'byggd på datorn':'v'+v}
+
+function refresh(){try{S=JSON.parse(M.state())}catch(e){S={}}render();if(S.base&&!busy)M.live()}
+window.__live=function(j){L=j;render();renderUpd()};
+function render(){
+ var b=S.base, h=host(b), own=/^192\.168\.4\./.test(h);
+ if(b){$('cDot').className='dot ok';$('cState').textContent='Kalibratorn ansluten';$('cIp').textContent=h;$('cCopy').style.display=''}
+ else{$('cDot').className='dot warn';$('cState').textContent='Söker kalibratorn…';$('cIp').textContent='–';$('cCopy').style.display='none'}
+ var r=[];
+ if(L){
+  var w=L.wifi||{};
+  r.push(['Kalibratorn',esc(L.hw==='s3disp'?'Skärmkalibratorn':'ESP TX/RX')+' · '+esc(verTxt(L.fw))+' · adress '+esc(L.addr)]);
+  if(L.bIp)r.push(['ESP RX',esc(L.bIp)+(L.bVer?' · v'+esc(L.bVer):'')]);
+  r.push(['Eget WiFi',esc(w.ap||'N2K-Kalibrator')+' · '+esc(w.apIp||'192.168.4.1')+(w.apN!=null?' · '+esc(w.apN)+(w.apN==1?' ansluten':' anslutna'):'')]);
+  r.push(['Båtens WiFi',w.on&&w.ip?esc(w.ssid)+' · '+esc(w.ip):(w.ssid?esc(w.ssid)+' · inte ansluten':'inte inlagt')]);
+ }else if(S.manual)r.push(['Sparad adress',esc(host(S.manual))]);
+ $('cKv').innerHTML=kv(r);
+ // telefonen: vilket nät den använder mot kalibratorn och var internet kommer ifrån
+ var w2=(L&&L.wifi)||{}, p=[];
+ var net=!S.wifi?'<span class="bad">Ingen WiFi</span>':b?(own?'N2K-Kalibrator <span class="mut">(kalibratorns eget nät)</span>':(w2.ssid?esc(w2.ssid):'samma nät som kalibratorn')+' <span class="mut">(båtens nät)</span>'):'ansluten, men kalibratorn är inte hittad';
+ p.push(['WiFi',net]);
+ var inet=S.inet==='wifi'?'<span class="ok">ja</span>, via WiFi'+(b&&!own&&w2.ssid?' ('+esc(w2.ssid)+')':''):S.inet==='mobil'?'<span class="ok">ja</span>, via mobildata':S.inet?'<span class="ok">ja</span>':'<span class="bad">nej</span> – slå på mobildata';
+ p.push(['Internet',inet]);
+ p.push(['Används till','sjökort, väderprognoser, AI-frågor och uppdateringar']);
+ $('pKv').innerHTML=kv(p);
+ $('alSw').classList.toggle('on',!!S.alarm);
+ $('tilesSub').textContent=(S.tiles||0)+' bitar · '+(S.tilesMB||0)+' MB';
+ var nw=S.newApp&&S.newApp.name;
+ $('updBadge').style.display=nw||(L&&S.fw&&L.fw!==S.fw)?'':'none';
+ $('updSub').textContent=nw?'Ny app '+nw+' finns':(L&&S.fw&&L.fw!==S.fw?'Kalibratorn kan uppdateras till v'+S.fw:'Appen och kalibratorn');
+}
+function renderUpd(){
+ $('aCur').textContent=S.app||'–';
+ if(S.newApp&&S.newApp.name){$('aNew').innerHTML='<span class="warn">'+esc(S.newApp.name)+'</span>';$('aUpd').style.display=''}
+ $('fBun').textContent=S.fw?'v'+S.fw:'saknas';
+ if(!L){$('fA').textContent=S.base?'läser…':'inte ansluten';$('fBrow').style.display='none';return}
+ $('fAname').textContent=L.hw==='s3disp'?'Skärmkalibratorn':'ESP TX/RX';
+ var st=v=>!v?'<span class="mut">?</span>':v===S.fw?'v'+esc(v)+' <span class="ok">✓</span>':'<span class="warn">'+esc(verTxt(v))+'</span> → v'+esc(S.fw);
+ $('fA').innerHTML=st(L.fw);
+ var hasB=L.link&&L.bIp; $('fBrow').style.display=hasB?'':'none';
+ if(hasB){var away=/^192\.168\.4\./.test(L.bIp)&&!/^192\.168\.4\./.test(host(S.base));$('fB').innerHTML=st(L.bVer)+(away?'<div class="mut" style="font-family:var(--fb);font-size:13px">nås bara via N2K-Kalibrator</div>':'')}
+}
+function copyIp(){M.copy(host(S.base));toast('Adressen kopierad')}
+function toggleMan(on){$('manBox').style.display=on?'':'none';$('cBtns').style.display=on?'none':'';if(on){$('manIn').value=host(S.manual||S.base||'192.168.4.1');$('manIn').focus()}}
+function saveMan(){var v=$('manIn').value.trim();if(!v)return;M.setManual(v);toggleMan(false);L=null;toast('Ansluter till '+v);soon()}
+function toggleAlarm(){S.alarm=!S.alarm;M.setAlarm(S.alarm);render()}
+function checkApp(){$('aNew').textContent='kollar…';$('aChk').disabled=true;M.checkApp()}
+window.__app=function(j){$('aChk').disabled=false;
+ if(j.err){$('aNew').innerHTML='<span class="bad">gick inte</span>';$('aMsg').textContent=j.err;return}
+ if(j.newer){S.newApp=j;$('aNew').innerHTML='<span class="warn">'+esc(j.name)+'</span>';$('aMsg').textContent='Laddas ner över internet'+(j.size?' ('+(j.size/1048576).toFixed(1)+' MB)':'')+'. Android frågar sedan om du vill installera.';$('aUpd').style.display=''}
+ else{$('aNew').innerHTML=esc(j.name)+' <span class="ok">✓</span>';$('aMsg').textContent='Du har senaste versionen.';$('aUpd').style.display='none'}
+ render()};
+function askCal(on){if(on===false){$('cAsk').style.display='none';$('cGo').style.display='';return}
+ if(!S.base){$('cMsg').textContent='Kalibratorn är inte hittad.';return}
+ $('cMsg').textContent='Kalibratorn startar om efter uppdateringen och tappar data en halv minut. Gör det inte mitt i en manöver.';$('cGo').style.display='none';$('cAsk').style.display=''}
+function runCal(){busy=true;$('cAsk').style.display='none';$('cGo').style.display='';$('cUpd').disabled=true;$('cBar').style.display='block';$('cMsg').textContent='Förbereder…';M.updateCal()}
+window.__prog=function(what,pc,txt){var bar=$(what==='app'?'aBar':'cBar');bar.style.display='block';bar.firstChild.style.width=(pc||0)+'%';$(what==='app'?'aMsg':'cMsg').textContent=txt||''};
+window.__calDone=function(txt){busy=false;$('cUpd').disabled=false;$('cBar').style.display='none';$('cMsg').innerHTML=esc(txt).replace(/\n/g,'<br>');L=null;setTimeout(refresh,6000)};
+window.__appDone=function(txt){$('aBar').style.display='none';$('aMsg').textContent=txt||''};
+if(q.get('v')==='upd')show('vUpd');
+refresh();setInterval(refresh,4000);
+</script>
+</body></html>

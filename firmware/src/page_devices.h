@@ -42,7 +42,7 @@ td.r{text-align:right;color:var(--mut);white-space:nowrap;width:1%}
 table.src{width:100%;border-collapse:collapse}table.src td,table.src th{padding:8px 6px;border-bottom:1px solid var(--line,#24363F);text-align:left;vertical-align:top}
 </style></head><body>
 <header><span>Enheter och NMEA <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar">Inställningar</a><a href="/enheter" class="on">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
 <div class="tabs"><button id="tbD" class="on" onclick="tab('D')">Enheter</button><button id="tbF" onclick="tab('F')">Flöde</button></div>
 
 <div class="view on" id="vD">

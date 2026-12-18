@@ -35,7 +35,7 @@ button.pri{background:var(--acc);color:#000;font-weight:600}
 table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{padding:4px 8px;text-align:left}
 </style></head><body>
 <header><span>Inställningar <small id="stat">–</small></span></header>
-<nav class="pnav"><a href="/">← Segling</a><a href="/installningar" class="on">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota">Uppdatera</a></nav>
+<nav class="pnav"><a href="/">← Segling</a><a href="/installningar" class="on">Inställningar</a><a href="/enheter">Enheter och NMEA</a><a href="/test">Test in och ut</a><a href="/ota" onclick="if(window.NativeNet&&NativeNet.openMenu){NativeNet.openMenu('upd',document.body.className);return false}">Uppdatera</a></nav>
 
 <div class="card"><h2>Vind (skenbar) <label><input type="checkbox" id="enWind">på</label></h2>
  <div class="live" id="l-wind"></div>

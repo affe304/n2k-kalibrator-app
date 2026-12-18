@@ -92,6 +92,17 @@ public class Net {
 
     public boolean hasInet() { return inet() != null; }
 
+    /** Var internet kommer ifrån: "wifi", "mobil", "annat" eller "" (inget). */
+    public String inetKind() {
+        Network n = inet();
+        if (n == null) return "";
+        NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+        if (nc == null) return "annat";
+        if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return "wifi";
+        if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return "mobil";
+        return "annat";
+    }
+
     public static class Resp {
         public int code = -1;
         public String type = "application/octet-stream";
