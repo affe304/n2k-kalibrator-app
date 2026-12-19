@@ -771,6 +771,120 @@ static void tick(uint32_t now) {
 }  // namespace Ghost
 
 
+// ---------- Start: nedräkning, startlinje och startpolar ----------
+// Linjens ändar pingas från fören (GPS-positionen flyttad till fören) eller sätts med koordinater. Nedräkningen ligger i
+// kalibratorn så att alla plattor ombord visar samma tid. Startpolaren = målpolaren (annars vår polar) gånger en faktor
+// per vinkelområde (kryss, slör, läns utan gennaker). Under de sista 3 minuterna före varje start lär den sig vad båten
+// faktiskt går jämfört med polaren, och hur snabbt den accelererar.
+namespace Start {
+static StartLine line;
+static bool run = false; static uint32_t gunMs = 0; static int seqLen = 300;
+static float defF[3] = {0.90f, 0.90f, 0.75f};        // kryss, slör, läns (utan gennaker före start)
+static float lrnSum[3] = {0, 0, 0}; static uint32_t lrnN[3] = {0, 0, 0};
+static float accel = 0.15f; static uint32_t accN = 0;  // kn/s
+static bool learn = true; static bool dirty = false; static uint32_t tSave = 0;
+static double prevStw = NAN; static uint32_t prevT = 0;
+static int band(double twa) { double a = fabs(twa); return a < 70 ? 0 : a < 115 ? 1 : 2; }
+static void save() {
+  Preferences p; p.begin("start", false);
+  p.putBytes("line", &line, sizeof(line)); p.putBytes("def", defF, sizeof(defF)); p.putBytes("ls", lrnSum, sizeof(lrnSum)); p.putBytes("ln", lrnN, sizeof(lrnN));
+  p.putFloat("acc", accel); p.putUInt("accN", accN); p.putBool("learn", learn); p.putInt("seq", seqLen); p.end(); dirty = false;
+}
+static void load() {
+  Preferences p; p.begin("start", true);
+  if (p.getBytesLength("line") == sizeof(line)) p.getBytes("line", &line, sizeof(line));
+  if (p.getBytesLength("def") == sizeof(defF)) p.getBytes("def", defF, sizeof(defF));
+  if (p.getBytesLength("ls") == sizeof(lrnSum)) p.getBytes("ls", lrnSum, sizeof(lrnSum));
+  if (p.getBytesLength("ln") == sizeof(lrnN)) p.getBytes("ln", lrnN, sizeof(lrnN));
+  accel = p.getFloat("acc", 0.15f); accN = p.getUInt("accN", 0); learn = p.getBool("learn", true); seqLen = p.getInt("seq", 300); p.end();
+}
+// faktor för ett vinkelområde: inlärd när det finns minst 2 minuter data, annars standard
+static double factor(int b) { if (lrnN[b] >= 120) { double l = lrnSum[b] / lrnN[b]; double w = fmin(1.0, lrnN[b] / 600.0); return defF[b] * (1 - w) + l * w; } return defF[b]; }
+static double target(double tws, double twa) {
+  double v = Ghost::tpAt(tws, twa);
+  if (isnan(v) || v < 0.3) v = A.polar.at(tws, twa);
+  if (isnan(v) || v < 0.3) v = Ghost::polDef(tws, twa);
+  return v;
+}
+static double vStart(double tws, double twa) { return target(tws, twa) * factor(band(twa)); }
+static double upTwa(double tws) { double ba = 42, bv = 0; for (int a = 32; a <= 60; a++) { double v = vStart(tws, a) * cos(d2r(a)); if (v > bv) { bv = v; ba = a; } } return ba; }
+static int toStart(uint32_t now) { return run ? (int)((int32_t)(gunMs - now) / 1000) : 0; }   // s, negativt efter start
+
+static bool ping(bool pin) {
+  double la, lo; uint32_t now = millis();
+  if (!live.posT || now - live.posT > 5000 || isnan(live.lat)) return false;
+  bowPos(cal, live, now, la, lo);
+  if (pin) { line.pLa = la; line.pLo = lo; } else { line.bLa = la; line.bLo = lo; }
+  save(); return true;
+}
+
+static void tick(uint32_t now) {   // 1 Hz
+  if (run && (int32_t)(now - gunMs) > 3 * 3600 * 1000) run = false;   // stoppa klockan 3 h efter start
+  // lär startpolaren: sista 3 min före start, stadig fart, känd vind
+  int ts = toStart(now);
+  if (learn && run && ts > 0 && ts <= 180 && A.twOk && live.stw.fresh(now) && live.stw.cal > 1.5) {
+    double tg = target(A.twsS, A.twaS());
+    if (!isnan(tg) && tg > 1) { int b = band(A.twaS()); lrnSum[b] += (float)fmin(1.3, live.stw.cal / tg); lrnN[b]++; dirty = true; }
+    // acceleration: farten ökar på kryss eller slör
+    if (!isnan(prevStw) && now - prevT < 2500 && fabs(A.twaS()) < 115) {
+      double a = (live.stw.cal - prevStw) / ((now - prevT) / 1000.0);
+      if (a > 0.05 && a < 1.0) { accN++; accel += (float)((a - accel) / fmin(accN, 30)); dirty = true; }
+    }
+  }
+  prevStw = live.stw.fresh(now) ? live.stw.cal : NAN; prevT = now;
+  if (dirty && (!run || ts <= 0) && now - tSave > 10000) { tSave = now; save(); }
+}
+
+static void json(JsonObject o, uint32_t now) {
+  JsonObject s = o["start"].to<JsonObject>();
+  s["run"] = run; s["seq"] = seqLen;
+  if (run) s["t"] = round((int32_t)(gunMs - now) / 100.0) / 10.0;
+  s["learn"] = learn;
+  JsonArray f = s["f"].to<JsonArray>(); JsonArray n = s["n"].to<JsonArray>(); JsonArray d = s["def"].to<JsonArray>();
+  for (int b = 0; b < 3; b++) { f.add(round(factor(b) * 100)); n.add(lrnN[b]); d.add(round(defF[b] * 100)); }
+  s["acc"] = round(accel * 100) / 100.0;
+  if (!isnan(line.bLa)) { JsonArray a = s["b"].to<JsonArray>(); a.add(line.bLa); a.add(line.bLo); }
+  if (!isnan(line.pLa)) { JsonArray a = s["p"].to<JsonArray>(); a.add(line.pLa); a.add(line.pLo); }
+  if (!line.ok() || !A.twOk) return;
+  double la, lo; if (!live.posT || now - live.posT > 5000) return;
+  bowPos(cal, live, now, la, lo);
+  double var = variation(cal, live, now);
+  double hdg = live.hdg.fresh(now) ? wrap360(live.hdg.cal + (isnan(var) ? 0 : var)) : (live.cog.fresh(now) && live.sog.fresh(now) && live.sog.cal > 1 ? live.cog.cal : NAN);
+  double tws = A.twsS, up = upTwa(tws);
+  StartRes r = startCalc(line, la, lo, A.twdS(), hdg, live.stw.fresh(now) ? live.stw.cal : NAN, [&](double twa) { return vStart(tws, twa); }, up, accel);
+  if (!r.ok) return;
+  JsonObject l = s["line"].to<JsonObject>();
+  l["len"] = round(r.len); l["dtl"] = round(r.dtl * 10) / 10.0; l["bias"] = round(r.bias); l["biasM"] = round(r.biasM); l["fav"] = r.fav;
+  l["over"] = r.over; l["out"] = r.outside; l["ttl"] = round(r.ttl * 10) / 10.0; l["v"] = round(r.v * 10) / 10.0; l["ch"] = r.closeHauled; l["up"] = up;
+  if (run && gunMs > now) l["burn"] = round(((gunMs - now) / 1000.0 - r.ttl) * 10) / 10.0;
+}
+}  // namespace Start
+
+void handleStart() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  uint32_t now = millis(); String err;
+  if (d["ping"].is<const char *>()) { String w = d["ping"].as<String>(); if (!Start::ping(w == "pin")) err = "Ingen GPS-position"; }
+  if (d["clear"] | false) { Start::line = StartLine(); Start::save(); }
+  if (d["pin"].is<JsonArray>()) { Start::line.pLa = d["pin"][0]; Start::line.pLo = d["pin"][1]; Start::save(); }
+  if (d["boat"].is<JsonArray>()) { Start::line.bLa = d["boat"][0]; Start::line.bLo = d["boat"][1]; Start::save(); }
+  if (d["seq"].is<int>()) { int v = d["seq"]; Start::seqLen = v < 30 ? 30 : (v > 900 ? 900 : v); Start::save(); }
+  String t = d["timer"] | "";
+  if (t == "start") { Start::run = true; Start::gunMs = now + (uint32_t)Start::seqLen * 1000; }
+  else if (t == "stop") Start::run = false;
+  else if (t == "sync" && Start::run) {   // till närmaste hela minut (vid en signal)
+    int32_t rem = (int32_t)(Start::gunMs - now); int32_t m = (rem + 30000) / 60000; if (rem > 0) Start::gunMs = now + (uint32_t)(m * 60000);
+  }
+  else if (t == "plus" && Start::run) Start::gunMs += 60000;
+  else if (t == "minus" && Start::run) Start::gunMs -= 60000;
+  else if (t == "gun") { Start::run = true; Start::gunMs = now; }   // start nu (klockan räknar seglad tid)
+  if (d["learn"].is<bool>()) { Start::learn = d["learn"]; Start::save(); }
+  if (d["def"].is<JsonArray>()) { for (int b = 0; b < 3; b++) { float v = d["def"][b] | 0.0f; if (v >= 40 && v <= 110) Start::defF[b] = v / 100.0f; } Start::save(); }
+  if (d["reset"] | false) { for (int b = 0; b < 3; b++) { Start::lrnSum[b] = 0; Start::lrnN[b] = 0; } Start::accel = 0.15f; Start::accN = 0; Start::save(); }
+  if (err.length()) { web.send(400, "application/json", String("{\"err\":\"") + err + "\"}"); return; }
+  JsonDocument r; Start::json(r.to<JsonObject>(), now); String out; serializeJson(r, out); web.send(200, "application/json", out);
+}
+
+
 // ---------- Kryss: VMG mot krängning och roder ----------
 // På kryss (TWA 25–65°, stadig bog i 30 s, STW > 2 kn) samlas VMG i procent av vår bästa VMG enligt polaren
 // (eller målpolaren) per krängning (2°-steg) och lovartsroder (1°-steg), i tre vindstyrkor. Sparas i LittleFS.
@@ -1010,6 +1124,7 @@ void handleLive() {
     u["psram"] = ESP.getFreePsram();
 #endif
   }
+  Start::json(o, millis());
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["oneBus"] = oneBus; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
   {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Kalibrator
@@ -1630,6 +1745,7 @@ void setup() {
   followLoad();
   Helm::load();
   Ghost::loadShared();   // målpolaren till krängnings- och roderanalysen
+  Start::load();
 #if BOARD_S3DISP
   long room = ((long)ESP.getFreePsram() - 1500000L) / (long)sizeof(LogRec);   // stora block hamnar i PSRAM; spara 1,5 MB till skärmen m.m.
 #else
@@ -1702,6 +1818,7 @@ void setup() {
   web.on("/api/ghost", HTTP_POST, handleGhost);
   web.on("/api/helm", handleHelm);
   web.on("/api/sim", HTTP_POST, handleSim);
+  web.on("/api/start", HTTP_POST, handleStart);
   web.on("/api/tile", HTTP_GET, handleTile);
   web.on("/api/karta", HTTP_GET, handleKarta);
   web.on("/api/sdfile", HTTP_GET, handleSdFile);
@@ -1768,6 +1885,7 @@ void loop() {
   Sim::tick(now);
   { static uint32_t tH = 0; if (now - tH >= 1000) { tH = now; Helm::tick(now); } }
   { static uint32_t tP = 0; if (now - tP >= 1000) { tP = now; perfTick(now); } }
+  { static uint32_t tS = 0; if (now - tS >= 1000) { tS = now; Start::tick(now); } }
   if (MainBus.GetN2kSource() != SdLog::ownSrc) SdLog::ownSrc = MainBus.GetN2kSource();
   if (A.polarDirty && now - tPol >= 300000) { tPol = now; savePolar(); }   // spara polaren var 5:e min vid ändring
 

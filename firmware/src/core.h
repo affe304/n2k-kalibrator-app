@@ -634,4 +634,62 @@ inline int applySwing(Cal &c, Analysis &A) {
   return n;
 }
 
+
+// ---------- Start: linjen, avstånd och tid till linjen, bias ----------
+// Linjen går mellan båtänden (kommittébåten, oftast styrbord) och pinnen. Banans sida är den som vetter mot vinden.
+struct StartLine { double bLa = NAN, bLo = NAN, pLa = NAN, pLo = NAN; bool ok() const { return !isnan(bLa) && !isnan(pLa); } };
+struct StartRes {
+  bool ok = false, over = false, outside = false;  // over: på fel sida (över linjen), outside: utanför linjens ändar
+  double len = NAN;      // linjens längd, m
+  double dtl = NAN;      // avstånd till linjen, m (vinkelrätt; utanför ändarna till närmaste ände). Negativt = över linjen
+  double bias = NAN;     // linjens snedhet mot vinden, grader (0 = rak)
+  double biasM = NAN;    // hur många meter längre upp i vind den gynnade änden ligger
+  int fav = 0;           // gynnad ände: +1 pin, -1 båten, 0 rak (under 2 m)
+  double ttl = NAN;      // tid till linjen, s (med startpolarens fart och accelerationen)
+  double v = NAN;        // farten som tiden räknas med, kn
+  bool closeHauled = false;  // tiden räknad på kryss mot linjen (båten styr inte mot linjen nu)
+};
+inline void localXY(double la0, double lo0, double la, double lo, double &x, double &y) {
+  y = (la - la0) * 111320.0; x = (lo - lo0) * 111320.0 * cos(d2r(la0));
+}
+// twd: sann vindriktning (varifrån), hdg: kurs (rättvisande, NAN om okänd), stw: fart nu (kn),
+// vAt(twa): startpolarens fart vid en TWA, upTwa: bästa kryssvinkel, accel: acceleration (kn/s)
+template <class F>
+inline StartRes startCalc(const StartLine &L, double la, double lo, double twd, double hdg, double stw, F vAt, double upTwa, double accel) {
+  StartRes r;
+  if (!L.ok() || isnan(la) || isnan(twd)) return r;
+  double px, py, qx, qy; localXY(L.bLa, L.bLo, L.pLa, L.pLo, px, py); localXY(L.bLa, L.bLo, la, lo, qx, qy);
+  double len = sqrt(px * px + py * py); if (len < 5) return r;
+  r.ok = true; r.len = len;
+  double ux = px / len, uy = py / len;
+  double wx = sin(d2r(twd)), wy = cos(d2r(twd));          // mot vinden
+  double nx = -uy, ny = ux; if (nx * wx + ny * wy < 0) { nx = -nx; ny = -ny; }   // normalen pekar mot banans sida
+  double s = qx * nx + qy * ny;                            // + = över linjen
+  double t = (qx * ux + qy * uy) / len;
+  r.over = s > 0;
+  r.outside = t < 0 || t > 1;
+  double d = r.outside ? (t < 0 ? sqrt(qx * qx + qy * qy) : sqrt((qx - px) * (qx - px) + (qy - py) * (qy - py))) : fabs(s);
+  r.dtl = r.over ? -d : d;
+  double up = px * wx + py * wy;                           // pinnens läge mot vinden jämfört med båtänden
+  r.biasM = fabs(up); r.bias = r2d(asin(clampd(fabs(up) / len, 0, 1)));
+  r.fav = r.biasM < 2 ? 0 : (up > 0 ? 1 : -1);
+  if (r.over) { r.ttl = 0; return r; }
+  // Kurs mot linjen: nuvarande kurs om den pekar mot linjen, annars kryss på den bog som kommer närmast rakt mot linjen
+  double nBrg = r2d(atan2(nx, ny)), a, twa;
+  if (!isnan(hdg) && cos(d2r(hdg - nBrg)) > 0.25) { a = wrap180(hdg - nBrg); twa = wrap180(hdg - twd); }
+  else {
+    double a1 = wrap180(twd + upTwa - nBrg), a2 = wrap180(twd - upTwa - nBrg);
+    a = fabs(a1) < fabs(a2) ? a1 : a2; twa = upTwa; r.closeHauled = true;
+  }
+  double ca = cos(d2r(a)); if (ca < 0.2) ca = 0.2;
+  double v = vAt(fabs(twa)); if (isnan(v) || v < 0.5) v = 0.5;
+  r.v = v;
+  double along = d / ca, t0 = along / (v * 0.514444);
+  double s0 = isnan(stw) ? 0 : clampd(stw, 0, v);
+  if (accel > 0.01 && s0 < v) { double ta = (v - s0) / accel; t0 += ta * (v - s0) / (2 * v); }   // tid som går förlorad medan båten accelererar
+  if (r.closeHauled && !isnan(hdg)) t0 += 6;   // båten måste vända upp mot linjen först
+  r.ttl = t0;
+  return r;
+}
+
 } // namespace core

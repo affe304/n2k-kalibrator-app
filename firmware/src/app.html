@@ -43,6 +43,9 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font
 td,th{padding:6px 4px;text-align:right}td:first-child,th:first-child{text-align:left}th{font-weight:400;color:var(--mut);font-size:12px}
 tr+tr td{border-top:1px solid var(--line)}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.stTop{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.stClock{font:700 clamp(64px,16vw,120px)/1 var(--fd);font-variant-numeric:tabular-nums;min-width:4ch;color:var(--mut)}
+.stClock.run{color:var(--fg)}.stClock.last{color:var(--warn)}.stClock.ten{color:var(--bad)}.stClock.race{color:var(--ok)}
+.stBtns{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:220px}.stBtns button{flex:1;min-width:80px;min-height:48px}
 .kv div{background:var(--card2);border-radius:10px;padding:8px 10px}.kv b{display:block;font-size:24px;color:var(--cal);font-variant-numeric:tabular-nums}.kv span{font-size:12px;color:var(--mut)}
 .hint{font-size:13px;color:var(--mut);margin:6px 0}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.btns button{flex:1;min-width:120px}
@@ -146,6 +149,20 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <section class="tab" id="t-race">
  <div class="row">
   <div style="display:flex;flex-direction:column;gap:10px">
+<div class="card" id="stCard"><h3>Start <small id="stSub">ingen linje</small></h3>
+  <div class="stTop"><div class="stClock" id="stClock">5:00</div>
+   <div class="stBtns"><button class="pri" id="stGo" onclick="stGo()">Starta 5 min</button><button onclick="stCmd({timer:'sync'})">Synka</button><button onclick="stCmd({timer:'minus'})">−1 min</button><button onclick="stCmd({timer:'plus'})">+1 min</button><button id="stStop" onclick="stCmd({timer:'stop'})">Stopp</button></div></div>
+  <canvas id="stCv" height="150" style="width:100%;margin-top:10px"></canvas>
+  <div class="kv"><div><b id="stDtl">–</b><span id="stDtlL">till linjen, m</span></div><div><b id="stTtl">–</b><span>tid till linjen</span></div><div><b id="stBurn">–</b><span id="stBurnL">tid att bränna</span></div><div><b id="stBias">–</b><span>gynnad ände</span></div></div>
+  <div class="btns"><button onclick="stCmd({ping:'boat'})">Pinga båtänden</button><button onclick="stCmd({ping:'pin'})">Pinga pinnen</button></div>
+  <p class="hint" id="stMsg">Kör fören mot kommittébåten och tryck Pinga båtänden, sedan samma vid pinnen. Positionen räknas om till fören.</p>
+  <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Startsekvens och startpolar</summary>
+   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><label class="hint">Sekvens <select id="stSeq" onchange="stCmd({seq:+this.value})"><option value="300">5 min</option><option value="240">4 min</option><option value="180">3 min</option><option value="60">1 min</option></select></label>
+    <label class="hint"><input type="checkbox" id="stLearn" onchange="stCmd({learn:this.checked})"> lär av mina starter</label></div>
+   <p class="hint">Startpolaren är målpolaren gånger en procentsats: farten före start, med störd vind och utan gennaker. Den räknar tid till linjen. Efter några starter används vad Vaga faktiskt gick de sista 3 minuterna.</p>
+   <div class="kv" id="stPol"></div>
+   <div class="btns"><button onclick="stDef()">Spara procentsatser</button><button onclick="if(confirm('Glöm det startpolaren har lärt sig?'))stCmd({reset:true})">Glöm det inlärda</button><button onclick="if(confirm('Ta bort linjen?'))stCmd({clear:true})">Ta bort linjen</button></div>
+  </details></div>
 <div class="card" id="crsCard"><h3>Bana <small id="crsInfo">ingen bana</small></h3>
   <div class="kv" id="crsKv" style="display:none"><div><b id="crsNext">–</b><span>nästa märke</span></div><div><b id="crsDist">–</b><span>distans, nm</span></div><div><b id="crsBrg">–</b><span>bäring</span></div><div><b id="crsTwa">–</b><span>TWA dit</span></div><div><b id="crsEta">–</b><span>tid dit enligt polaren</span></div><div><b id="crsTot">–</b><span>kvar av banan, nm</span></div></div>
   <div id="crsList"></div>
@@ -472,12 +489,30 @@ if(DEMO){
    return{k,en:true,ofs:OFS[k],ra:100,src:{awa:10,aws:10,stw:20,hdg:30,dep:20,tmp:20}[k],r:v.r==null?null:rnd(v.r,2),c:c==null?null:rnd(c,2),o:o==null?null:rnd(o,2),oa:200,on:Math.round((Date.now()-T0d)/100),op:false,others:[]}})}};
  var GHD={on:false};
  setInterval(step,500);step();
+
+ // start i demoläget: samma beräkning som kalibratorn (core.h startCalc), linjen läggs 300 m upp i vind första gången
+ const DST={run:false,gun:0,seq:300,learn:true,b:null,p:null,def:[90,90,75]};
+ const dstJ=()=>{const now=Date.now(),o={run:DST.run,seq:DST.seq,learn:DST.learn,f:DST.def,n:[0,0,0],def:DST.def,acc:0.15};if(DST.run)o.t=(DST.gun-now)/1000;
+  const twd=live.tw&&live.tw.dS;
+  if(!DST.b&&twd!==undefined){const a=twd*DR,c=Math.cos(B.lat*DR)*111320,mx=B.lon+Math.sin(a)*300/c,my=B.lat+Math.cos(a)*300/111320,px=Math.cos(a)*110,py=-Math.sin(a)*110;DST.b=[my+py/111320,mx+px/c];DST.p=[my-py/111320,mx-px/c]}
+  if(DST.b)o.b=DST.b;if(DST.p)o.p=DST.p;
+  if(DST.b&&DST.p&&twd!==undefined){const c=Math.cos(DST.b[0]*DR)*111320,X=q=>[(q[1]-DST.b[1])*c,(q[0]-DST.b[0])*111320],P=X(DST.p),Q=X([B.lat,B.lon]),len=Math.hypot(P[0],P[1]);
+   const ux=P[0]/len,uy=P[1]/len,wx=Math.sin(twd*DR),wy=Math.cos(twd*DR);let nx=-uy,ny=ux;if(nx*wx+ny*wy<0){nx=-nx;ny=-ny}
+   const sd=Q[0]*nx+Q[1]*ny,t=(Q[0]*ux+Q[1]*uy)/len,out=t<0||t>1,d=out?(t<0?Math.hypot(Q[0],Q[1]):Math.hypot(Q[0]-P[0],Q[1]-P[1])):Math.abs(sd),up=P[0]*wx+P[1]*wy;
+   const v=pol(live.tw.sS,42)*0.9,ttl=sd>0?0:d/Math.cos(10*DR)/(v*0.5144)+6;
+   o.line={len:Math.round(len),dtl:Math.round((sd>0?-d:d)*10)/10,bias:Math.round(Math.asin(Math.min(1,Math.abs(up)/len))/DR),biasM:Math.round(Math.abs(up)),fav:Math.abs(up)<2?0:up>0?1:-1,over:sd>0,out,ttl:Math.round(ttl*10)/10,v:Math.round(v*10)/10,ch:true,up:42};
+   if(DST.run&&DST.gun>now)o.line.burn=Math.round(((DST.gun-now)/1000-ttl)*10)/10}
+  return o};
+ const dstCmd=b=>{const now=Date.now();if(b.ping){if(b.ping==='pin')DST.p=[B.lat,B.lon];else DST.b=[B.lat,B.lon]}if(b.clear){DST.b=DST.p=null}if(b.seq)DST.seq=b.seq;if(b.learn!==undefined)DST.learn=b.learn;if(b.def)DST.def=b.def;
+  if(b.timer==='start'){DST.run=true;DST.gun=now+DST.seq*1000}else if(b.timer==='stop')DST.run=false;else if(b.timer==='gun'){DST.run=true;DST.gun=now}
+  else if(b.timer==='sync'&&DST.run){const r=DST.gun-now;if(r>0)DST.gun=now+Math.round(r/60000)*60000}else if(b.timer==='plus')DST.gun+=60000;else if(b.timer==='minus')DST.gun-=60000};
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
   if(s.startsWith('/api/live'))j=Object.assign({ghost:GHD.on?{on:true,mode:GHD.mode,m:999000001+GHD.mode,scan:false,fin:false,out:true,off:GHD.off,marks:0,mark:0,d:Math.round(Math.hypot((GHD.la-B.lat)*111320,(GHD.lo-B.lon)*111320*Math.cos(B.lat*DR)))}:undefined,sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais')){j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));if(GHD.on)j.push({m:999000001+GHD.mode,la:rnd(GHD.la,6),lo:rnd(GHD.lo,6),c:Math.round(GHD.c),s:rnd(GHD.s,1),h:Math.round(GHD.c),n:['SPOKE MALPOLAR','SPOKE VAR POLAR','SPOKE GAMMALT PASS'][GHD.mode],a:0,cl:2,g:1})}
   else if(s.startsWith('/api/helm')){const B2=[];for(let b=0;b<3;b++){const a=[];for(let hh=2;hh<14;hh++)for(let r=0;r<14;r++){const heel=hh*2+1,rud=r-5,opt=[16,20,23][b],p=100-0.12*(heel-opt)**2-0.6*(rud-4)**2+nz(1.5);const n=Math.round(200*Math.exp(-((heel-opt)**2)/60-((rud-3)**2)/12));if(n>2)a.push([hh,r,n,rnd(p,1)])}B2.push(a)}j={total:9000,rud:-3.5,heel:19,b:B2}}
   else if(s.startsWith('/api/ghost')){const b=JSON.parse(o.body||'{}');if(b.stop)GHD.on=false;else if(b.mode!=null){const d=(b.off||0)*live.sog.c*0.5144,h=live.cog.c*DR;GHD={on:true,mode:b.mode===2?1:b.mode,la:B.lat+d*Math.cos(h)/111320,lo:B.lon+d*Math.sin(h)/111320/Math.cos(B.lat*DR),c:live.cog.c,s:live.sog.c,off:b.off||0}}j={ok:true}}
+  else if(s.startsWith('/api/start')){try{dstCmd(JSON.parse(o.body||'{}'))}catch(e){}j={start:dstJ()}}
   else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
@@ -485,9 +520,54 @@ if(DEMO){
   else if(s.startsWith('/api/action')){const q=(s.match(/q=(\w+)/)||[])[1];if(/do=testStop/.test(s))TEST.until=0;else if(/do=test/.test(s)&&q){TEST.q=q;TEST.until=Date.now()+30000}}
   else if(s.startsWith('/api/apqr'))j={ssid:'N2K-Kalibrator',pass:'segla1234'};
   else if(s.startsWith('/api/info'))j={fw:'demo',tx:true,sent:0,dropped:0};
+  if(s.startsWith('/api/live'))j.start=dstJ();
   return Promise.resolve(new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}}))};
 }
 async function getJ(u){const r=await fetch(u,{cache:'no-store'});return r.json()}
+
+// ================= Start: nedräkning, linje och startpolar (räknas i kalibratorn) =================
+const ST={end:0,run:false,last:null,seq:300};
+function stTone(f,ms){if(!sndOn||!actx)return;const o=actx.createOscillator(),gn=actx.createGain();o.frequency.value=f;gn.gain.value=.3;o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+ms/1000)}
+async function stCmd(b){try{const r=await fetch('/api/start',{method:'POST',body:JSON.stringify(b)});const j=await r.json();if(j.err){$('stMsg').textContent=j.err+' – vänta på GPS och försök igen.';return}if(j.start){L.start=j.start;stUpd(true)}}catch(e){$('stMsg').textContent='Ingen kontakt med kalibratorn.'}}
+function stGo(){if(!sndOn)sound();stCmd({timer:ST.run?'gun':'start'})}
+function stDef(){const v=[0,1,2].map(i=>+$('stDef'+i).value);stCmd({def:v})}
+const mmss=s=>{const a=Math.abs(s),m=Math.floor(a/60),x=Math.floor(a%60);return (s<0?'+':'')+m+':'+String(x).padStart(2,'0')};
+function stUpd(force){const S2=L&&L.start;if(!S2)return;
+ ST.seq=S2.seq;if(S2.run){const e=performance.now()+S2.t*1000;if(!ST.run||Math.abs(e-ST.end)>400)ST.end=e}ST.run=S2.run;
+ $('stGo').textContent=S2.run?'Start nu':'Starta '+Math.round(S2.seq/60)+' min';$('stStop').disabled=!S2.run;
+ if(force||document.activeElement!==$('stSeq'))$('stSeq').value=String(S2.seq);$('stLearn').checked=!!S2.learn;
+ const ln=S2.line;
+ if(ln){const ab=n=>n.toFixed(0);
+  $('stDtl').textContent=ln.over?'ÖVER':ab(ln.dtl);$('stDtl').style.color=ln.over?'var(--bad)':'';
+  $('stDtlL').textContent=ln.out?'till närmaste ände, m':'till linjen, m';
+  $('stTtl').textContent=ln.over?'–':mmss(ln.ttl);
+  const bu=ln.burn;$('stBurn').textContent=bu===undefined||ln.over?'–':(bu<0?'−':'')+mmss(Math.abs(bu));
+  $('stBurn').style.color=bu===undefined?'':bu<-2?'var(--bad)':bu<5?'var(--ok)':'';$('stBurnL').textContent=bu!==undefined&&bu<0?'sent!':'tid att bränna';
+  $('stBias').textContent=ln.fav===0?'rak':(ln.fav>0?'Pin':'Båt')+' '+ln.biasM+' m';
+  $('stSub').textContent='linje '+ln.len+' m · bias '+ln.bias+'° · '+ln.v+' kn'+(ln.ch?' på kryss':'');
+ }else{['stDtl','stTtl','stBurn','stBias'].forEach(i=>$(i).textContent='–');$('stSub').textContent=S2.b&&S2.p?'väntar på vind och GPS':S2.b?'pinna pinnen':S2.p?'pinga båtänden':'ingen linje'}
+ const ty=['Kryss','Slör','Läns'];
+ if(force||!$('stPol').contains(document.activeElement))$('stPol').innerHTML=ty.map((t,i)=>'<div><b>'+S2.f[i]+' %</b><span>'+t+(S2.n[i]>=120?' · lärt '+Math.round(S2.n[i]/60)+' min':'')+'</span><input id="stDef'+i+'" type="number" min="40" max="110" step="1" value="'+S2.def[i]+'" style="width:70px;margin-top:4px"></div>').join('')+'<div><b>'+S2.acc+'</b><span>acceleration, kn/s</span></div>';
+ stDraw()}
+function stClock(){const c=$('stClock');if(!c)return;
+ if(!ST.run){c.textContent=mmss(ST.seq);c.className='stClock';ST.last=null;return}
+ const t=(ST.end-performance.now())/1000,ti=Math.ceil(t);
+ c.textContent=t>0?mmss(ti):mmss(-Math.floor(-t));c.className='stClock '+(t<=0?'race':t<=10?'ten':t<=60?'last':'run');
+ if(ST.last!==ti&&t>-1){ST.last=ti;if(ti>0&&ti%60===0)stTone(660,700);else if(ti===30||ti===20)stTone(880,300);else if(ti<=10&&ti>0)stTone(1040,150);else if(ti===0)stTone(520,1200)}}
+setInterval(stClock,100);
+function stDraw(){const cv=$('stCv'),S2=L&&L.start;if(!cv||!S2)return;const W=cv.width=cv.clientWidth*devicePixelRatio,H=cv.height=150*devicePixelRatio,x=cv.getContext('2d');x.clearRect(0,0,W,H);
+ if(!S2.b||!S2.p){cv.style.display='none';return}cv.style.display='';
+ const la0=S2.b[0],k=Math.cos(la0*Math.PI/180)*111320,P=(a)=>[(a[1]-S2.b[1])*k,(a[0]-la0)*111320];
+ const pts=[[0,0],P(S2.p)];if(L.pos)pts.push(P(L.pos));
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+ const span=Math.max(80,Math.max(...xs)-Math.min(...xs),(Math.max(...ys)-Math.min(...ys))*W/H)*1.3,sc=W/span;
+ const X=p=>W/2+(p[0]-cx)*sc,Y=p=>H/2-(p[1]-cy)*sc,cs=getComputedStyle(document.body),col=n=>cs.getPropertyValue(n).trim();
+ const ln=S2.line||{},fav=ln.fav||0,b=[0,0],p=P(S2.p);
+ x.lineWidth=3*devicePixelRatio;x.strokeStyle=col('--mut');x.beginPath();x.moveTo(X(b),Y(b));x.lineTo(X(p),Y(p));x.stroke();
+ const end=(q,on,lab)=>{x.fillStyle=on?col('--ok'):col('--fg');x.beginPath();x.arc(X(q),Y(q),7*devicePixelRatio,0,7);x.fill();x.font=(13*devicePixelRatio)+'px sans-serif';x.fillText(lab,X(q)+10*devicePixelRatio,Y(q)-8*devicePixelRatio)};
+ end(b,fav<0,'Båt');end(p,fav>0,'Pin');
+ if(L.pos){const q=P(L.pos),h=(g(L,'hdg','c')??g(L,'cog','c')??0)*Math.PI/180,r=10*devicePixelRatio;x.save();x.translate(X(q),Y(q));x.rotate(h);x.fillStyle=col('--acc');x.beginPath();x.moveTo(0,-r*1.4);x.lineTo(r*.7,r);x.lineTo(-r*.7,r);x.closePath();x.fill();x.restore()}
+ const twd=g(L,'tw','dS');if(twd!==undefined){const a=twd*Math.PI/180,cx2=W-26*devicePixelRatio,cy2=26*devicePixelRatio,r=16*devicePixelRatio;x.strokeStyle=col('--cal');x.lineWidth=2*devicePixelRatio;x.beginPath();x.moveTo(cx2+Math.sin(a)*r,cy2-Math.cos(a)*r);x.lineTo(cx2-Math.sin(a)*r,cy2+Math.cos(a)*r);x.stroke();const hx=cx2-Math.sin(a)*r,hy=cy2+Math.cos(a)*r,hl=8*devicePixelRatio;x.fillStyle=col('--cal');x.beginPath();x.moveTo(hx,hy);x.lineTo(hx+Math.sin(a+.5)*hl,hy-Math.cos(a+.5)*hl);x.lineTo(hx+Math.sin(a-.5)*hl,hy-Math.cos(a-.5)*hl);x.closePath();x.fill();x.font=(11*devicePixelRatio)+'px sans-serif';x.fillText('vind',cx2-14*devicePixelRatio,cy2+30*devicePixelRatio)}}
 async function pollLive(){
  try{L=await getJ('/api/live')}catch(e){$('stat').textContent='ingen kontakt';return}
  drawTiles();
@@ -502,6 +582,7 @@ async function pollLive(){
  if(tab==='sail')drawTws();
  if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind')drawRsw()}
  if(tab==='perf'||tab==='race')drawPerfLive();
+ if(L.start)stUpd();
  if(tab==='cal')drawCalLive();
  mapTick();if(tab==='map')drawMap();
 }
