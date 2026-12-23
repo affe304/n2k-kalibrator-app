@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 11               // 11: avdrift och stadig vind före start, 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 12               // 12: val för avdriftens visning, stripchart och polar per bog, 11: avdrift och stadig vind före start, 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -84,6 +84,10 @@ struct Cal {
   float leeK = 10;                                  // avdrift i grader = leeK · |krängning| / STW²
   bool  holdOn = true;                              // håll vinden ut till plottern i låg fart under startsekvensen
   float holdKn = 3.5;                               // under den här farten (kn) hålls vinden
+  // --- version 12 ---
+  uint8_t leeShow = 1;                              // avdriften till plottern utöver 128000: 0 = bara 128000, 1 = som daggpunkt, 2 = som skenbar vindköld, 3 = som lufttemperatur (°C = grader avdrift)
+  bool  stripOn = true;                             // spara stripchart
+  bool  polTackOn = true;                           // lär polaren per bog
 };
 
 inline double interp7(const float *t, double a) {
@@ -409,7 +413,7 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
         uint16_t v = (uint16_t)lround(avgStw * 100);
         if (v > A.polar.v[ti][ai]) { if (!A.polar.v[ti][ai]) A.polarCells++; A.polar.v[ti][ai] = v; A.polarDirty = true; }
         Polar &pt = A.polT[A.twa > 0 ? 1 : 0];
-        if (v > pt.v[ti][ai]) { pt.v[ti][ai] = v; A.polarDirty = true; }
+        if (c.polTackOn && v > pt.v[ti][ai]) { pt.v[ti][ai] = v; A.polarDirty = true; }
       }
     }
   }
@@ -462,7 +466,7 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   if (L.sog.fresh(now)) { A.distG += L.sog.cal / 3600.0; A.maxSog = fmax(A.maxSog, (float)L.sog.cal); }
   if (A.twOk) A.maxTws = fmax(A.maxTws, (float)A.twsS);
   // Stripchart, var 2:a sekund
-  if (A.strip && now - A.stripT >= 2000) {
+  if (A.strip && c.stripOn && now - A.stripT >= 2000) {
     A.stripT = now;
     auto q = [](double v, double k) -> int16_t { return isnan(v) ? INT16_MIN : (int16_t)lround(clampd(v * k, -32000, 32000)); };
     StripRec r; r.t = now;
@@ -584,6 +588,7 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
     if (L.rTwd.fresh(now)) r["d"] = rnd(L.rTwd.cal, 0);
   }
   o["sendTrue"] = c.sendTrue; o["enWind"] = c.enWind;
+  { JsonObject fe = o["feat"].to<JsonObject>(); fe["lee"] = c.leeOn; fe["hold"] = c.holdOn; fe["strip"] = c.stripOn; fe["polT"] = c.polTackOn; fe["leeShow"] = c.leeShow; }
   o["awsF"] = rnd(awsFactorAt(c, fabs(L.awa.cal), A.twOk ? A.twsS : NAN), 3);
   if (c.twsBands) { o["bands"] = true; if (A.twOk) o["band"] = bandOf(c, A.twsS); }
   if (L.heel.fresh(now)) o["heelF"] = rnd(c.heelOn ? heelAt(c, L.heel.cal) : 1.0, 3);

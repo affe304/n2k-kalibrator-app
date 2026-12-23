@@ -72,7 +72,7 @@ tNMEA2000_esp32 MainBus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 tNMEA2000_mcp SensorBus(MCP_CS_PIN, MCP_CLOCK, MCP_INT_PIN);
 #endif
 
-const unsigned long TxPGNs[] PROGMEM = {130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 130313L, 129039L, 129809L, 129810L, 0};
+const unsigned long TxPGNs[] PROGMEM = {128000L, 130306L, 128259L, 127250L, 128267L, 130310L, 130311L, 130312L, 130316L, 130313L, 129039L, 129809L, 129810L, 0};
 
 WebServer web(80);
 
@@ -121,7 +121,7 @@ void loadCal() {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
     // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats. Version 8: före två GPS-källor.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : buf[0] == 10 ? offsetof(Cal, leeOn) : 0;
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : buf[0] == 10 ? offsetof(Cal, leeOn) : buf[0] == 11 ? offsetof(Cal, leeShow) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
@@ -393,8 +393,14 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       double sAwa = wrap180(cAwa + testOfs(Q_AWA)), sAws = cAws + testOfs(Q_AWS);
       SetN2kPGN130306(out, sid, fromKn(sAws), DegToRad(wrap360(sAwa)), ref);
       if (sendMain(out)) { outNote(Q_AWA, sAwa, false); outNote(Q_AWS, sAws, false); }
+      double lee = leewayAt(cal, cAwa, live.stw.fresh(now) ? live.stw.cal : NAN, live.heel.fresh(now) ? live.heel.cal : NAN);
+      static uint32_t tLee = 0;
+      if (cal.leeOn && now - tLee >= 1000) {              // avdriften: 128000, och för plottrar som inte visar den (Raymarine) som en temperatur
+        tLee = now; tN2kMsg t3; SetN2kPGN128000(t3, sid, DegToRad(lee)); sendMain(t3);
+        if (cal.leeShow == 1 || cal.leeShow == 2) { tN2kMsg t4; SetN2kPGN130316(t4, sid, 0, cal.leeShow == 1 ? N2kts_DewPointTemperature : N2kts_ApparentWindChillTemperature, CToKelvin(lee)); sendMain(t4); }
+        else if (cal.leeShow == 3) { tN2kMsg t4; SetN2kPGN130310(t4, sid, N2kDoubleNA, CToKelvin(lee)); sendMain(t4); }
+      }
       if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden, med avdrift om den är på
-        double lee = leewayAt(cal, cAwa, live.stw.cal, live.heel.fresh(now) ? live.heel.cal : NAN);
         double tws, twa; trueWindLee(cAwa, cAws, live.stw.cal, lee, tws, twa);
         double v = variation(cal, live, now);
         bool hOk = live.hdg.fresh(now) && !isnan(v);
@@ -405,8 +411,6 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
         }
         tN2kMsg t1; SetN2kPGN130306(t1, sid, fromKn(tws), DegToRad(wrap360(twa)), N2kWind_True_water); sendMain(t1);
         if (!isnan(twd)) { tN2kMsg t2; SetN2kPGN130306(t2, sid, fromKn(tws), DegToRad(twd), N2kWind_True_North); sendMain(t2); }
-        static uint32_t tLee = 0;
-        if (cal.leeOn && now - tLee >= 1000) { tLee = now; tN2kMsg t3; SetN2kPGN128000(t3, sid, DegToRad(lee)); sendMain(t3); }
       }
       return;
     }
@@ -1356,6 +1360,7 @@ void handleGetConfig() {
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
   d["leeOn"] = cal.leeOn; d["leeK"] = cal.leeK; d["holdOn"] = cal.holdOn; d["holdKn"] = cal.holdKn;
+  d["leeShow"] = cal.leeShow; d["stripOn"] = cal.stripOn; d["polTackOn"] = cal.polTackOn;
   d["twsBands"] = cal.twsBands; d["gpsAft"] = cal.gpsAft; d["gpsStb"] = cal.gpsStb;
   d["gpsSrc1"] = cal.gpsSrc1; d["gpsSrc2"] = cal.gpsSrc2; d["gpsAft2"] = cal.gpsAft2; d["gpsStb2"] = cal.gpsStb2; d["gpsPick"] = cal.gpsPick; d["gpsAlarm"] = cal.gpsAlarm;
   d["humOn"] = cal.humOn; d["humInst"] = cal.humInst; d["humMode"] = cal.humMode;
@@ -1399,6 +1404,7 @@ void handlePostConfig() {
   c.srcCog = d["srcCog"] | c.srcCog; c.srcVar = d["srcVar"] | c.srcVar; c.srcRud = d["srcRud"] | c.srcRud;
   c.sendTrue = d["sendTrue"] | c.sendTrue;
   c.leeOn = d["leeOn"] | c.leeOn; c.leeK = clampd(d["leeK"] | c.leeK, 0, 25); c.holdOn = d["holdOn"] | c.holdOn; c.holdKn = clampd(d["holdKn"] | c.holdKn, 1, 6);
+  c.leeShow = (uint8_t)clampd(d["leeShow"] | (int)c.leeShow, 0, 3); c.stripOn = d["stripOn"] | c.stripOn; c.polTackOn = d["polTackOn"] | c.polTackOn;
   // Avancerat: vindtabeller per vindstyrka
   readArr(d, "bandTws", c.bandTws, 2, 40);
   for (int b = 1; b < NB; b++) if (c.bandTws[b] < c.bandTws[b - 1] + 1) c.bandTws[b] = c.bandTws[b - 1] + 1;   // stigande, minst 1 kn isär

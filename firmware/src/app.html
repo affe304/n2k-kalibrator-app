@@ -459,7 +459,7 @@ if(DEMO){
    tw:{sr:rnd(tws*1.04,1),ar:Math.round(twa+2),s:rnd(tws,1),a:Math.round(twa),d:Math.round(twd),dr:Math.round(w360(twd+2.2+nz(1.5))),lee:cfg.leeOn?rnd(-Math.sign(twa)*Math.min(10,(cfg.leeK||10)*Math.abs(heel)/Math.max(2,stw)**2),1):undefined,held:DST.holdMan||undefined,vmg:rnd(vmg,2),sS:rnd(tws,1),aS:Math.round(twa),dS:Math.round(twd),stwS:rnd(stw,2),vmgS:rnd(vmg,2),
     pol:tgt,perf:tgt?Math.round(100*stw/tgt):0,upA:42,upS:pol(tws,42),dnA:150,dnS:pol(tws,150),shift:Math.round(12*Math.sin(t/420)),lift:Math.round(12*Math.sin(t/420))*Math.sign(twa)},
    rsw:{s:rnd(tws*1.1,1),src:50,a:Math.round(twa)},sendTrue:cfg.sendTrue,enWind:true,awsF:0.92,heelF:1.0,alarm:{},swing:false,tx:Math.round(t*40),pass:Math.round(t*120),
-   pos:[rnd(B.lat,6),rnd(B.lon,6)],addr:'demo',fw:'demo',link:false,listenEff:false};
+   pos:[rnd(B.lat,6),rnd(B.lon,6)],feat:{lee:cfg.leeOn,hold:cfg.holdOn,strip:cfg.stripOn,polT:cfg.polTackOn,leeShow:cfg.leeShow},addr:'demo',fw:'demo',link:false,listenEff:false};
  };
  const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180],v=tw.map(s=>ta.map(a=>pol(s,a)));
   return{tws:tw,twa:ta,v,vb:v.map(r=>r.map((x,j)=>rnd(x*(ta[j]<=60?0.975:0.995),2))),vs:v,tack:{up:{n:18,d:0.16},dn:{n:9,d:0.03}}}};
@@ -474,7 +474,7 @@ if(DEMO){
  const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
   hdgOffset:-1.5,gpsAft:0,gpsStb:0,gpsSrc1:3,gpsSrc2:255,gpsAft2:0,gpsStb2:0,gpsPick:0,gpsAlarm:0,humOn:false,humInst:9,humMode:0,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,enTemp:true,tempOffset:0,srcTemp:255,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,
   twsBands:false,bandTws:[6,11,17],awaCorrB:[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],awsB:[[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1]],
-  srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false,leeOn:false,leeK:10,holdOn:true,holdKn:3.5};
+  srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false,leeOn:false,leeK:10,holdOn:true,holdKn:3.5,leeShow:1,stripOn:true,polTackOn:true};
  const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2,"leeK":9.5,"leeDeg":3.1,"leeOn":false,"leeCur":10},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
  // ---- Enheter, NMEA-flöde och testsidan (för demosidorna) ----
  const hx=n=>Array.from({length:n},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -601,7 +601,8 @@ async function pollLive(){
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
  if(L.tw){H.push([L.tw.sr,L.tw.s,Math.abs(L.tw.a)]);if(H.length>MAXH)H.shift()}
  if(tab==='sail')drawTws();
- if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind'){drawRsw();scPoll()}}
+ {const fe=L.feat||{};$('scCard').style.display=fe.strip===false?'none':'';$('stHold').style.display=fe.hold===false?'none':'';$('stHoldT').style.display=fe.hold===false?'none':''}
+ if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind'){drawRsw();if((L.feat||{}).strip!==false)scPoll()}}
  if(tab==='perf'||tab==='race')drawPerfLive();
  if(L.start)stUpd();
  if(tab==='cal')drawCalLive();
@@ -730,7 +731,7 @@ function drawPerf(){
 }
 let POLTK=0;
 function drawPolar(){
- const TK=['Båda bogarna','Babord','Styrbord'];$('polTk').innerHTML=P.vb?TK.map((t,i)=>`<button class="${i===POLTK?'sel':''}" onclick="POLTK=${i};drawPolar()">${t}</button>`).join(''):'';
+ const TK=['Båda bogarna','Babord','Styrbord'];const pTk=P.vb&&(L.feat||{}).polT!==false;if(!pTk)POLTK=0;$('polTkT').style.display=pTk?'':'none';$('polTk').innerHTML=pTk?TK.map((t,i)=>`<button class="${i===POLTK?'sel':''}" onclick="POLTK=${i};drawPolar()">${t}</button>`).join(''):'';
  const td=P.tack||{},ds=(x,n)=>x&&x.n?(Math.abs(x.d)<0.05?'lika på '+n:(x.d>0?'styrbord':'babord')+' '+f(Math.abs(x.d),2).replace('.',',')+' kn snabbare på '+n):'';
  $('polTkT').textContent=[ds(td.up,'kryss'),ds(td.dn,'läns')].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase());
  const PV=POLTK===1&&P.vb?P.vb:POLTK===2&&P.vs?P.vs:P.v;
