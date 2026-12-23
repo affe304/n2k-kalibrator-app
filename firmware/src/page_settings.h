@@ -83,6 +83,18 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <p class="hint">Kalibratorn räknar sann vind ur kalibrerad AWA, AWS och STW. Välj den som källa i plottern om den är bättre än t.ex. RSW:s. Se RSW-testet under Vind i appen.</p>
 </div>
 
+<div class="card"><h2>Avdrift</h2>
+ <label>Räkna med avdrift i sann vind<input type="checkbox" id="leeOn"></label>
+ <label>Avdriftsfaktor K<input type="number" step="0.5" min="0" max="25" id="leeK"></label>
+ <p class="hint">Avdrift i grader = K × krängning ÷ STW². Med K 10, 20° krängning och 6 kn blir det 5,6°. Båten rör sig då genom vattnet i en annan kurs än fören pekar, och sann vind räknas mot den. Avdriften skickas också som PGN 128000. Låt appens kalibrering (steg 5) föreslå K efter några slag. Kräver krängningsgivare.</p>
+</div>
+
+<div class="card"><h2>Stadig vind före start</h2>
+ <label>Håll vinden till plottern i låg fart<input type="checkbox" id="holdOn"></label>
+ <label>Under fart (kn)<input type="number" step="0.5" min="1" max="6" id="holdKn"></label>
+ <p class="hint">Under startsekvensen (15 min före till 1 min efter skottet) eller när du trycker Håll vinden i Race-fliken: när farten är under gränsen eller båten girar skickas den senaste stadiga TWD och TWS i stället för den sanna vinden, som annars slänger när båten står still. Axiomens SmartStart, bias och laylines blir lugna. Gäller bara Egen sann vind ut.</p>
+</div>
+
 <div class="card"><h2>Variation</h2>
  <label>Källa (0 = från bussen, 1 = manuell)<input type="number" min="0" max="1" id="varMode"></label>
  <label>Manuell variation (°, + = ost)<input type="number" step="0.1" id="varManual"></label>
@@ -195,8 +207,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['srcCog','srcVar','srcRud','gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
-const bools=['humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
+const nums=['leeK','holdKn','srcCog','srcVar','srcRud','gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const bools=['leeOn','holdOn','humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
 const AWSA=[30,45,60,90,120,150,180],at=$('awsT'),ac=$('awaT'),ht=$('heelT');AWSA.forEach((a,i)=>{at.innerHTML+=`<label>${a}°<input type="number" step="0.01" id="aws${i}"></label>`;ac.innerHTML+=`<label>${a}°<input type="number" step="0.5" id="awc${i}"></label>`});

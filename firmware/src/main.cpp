@@ -121,16 +121,21 @@ void loadCal() {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
     // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats. Version 8: före två GPS-källor.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : 0;
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : buf[0] == 10 ? offsetof(Cal, leeOn) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
   if (migrated) saveCal();
 }
-void savePolar() { prefs.begin("polar", false); prefs.putBytes("p", &A.polar.v, sizeof(A.polar.v)); prefs.end(); A.polarDirty = false; }
+void savePolar() {
+  prefs.begin("polar", false); prefs.putBytes("p", &A.polar.v, sizeof(A.polar.v));
+  prefs.putBytes("b", &A.polT[0].v, sizeof(A.polT[0].v)); prefs.putBytes("s", &A.polT[1].v, sizeof(A.polT[1].v)); prefs.end(); A.polarDirty = false;
+}
 void loadPolar() {
   prefs.begin("polar", true);
   if (prefs.getBytesLength("p") == sizeof(A.polar.v)) prefs.getBytes("p", &A.polar.v, sizeof(A.polar.v));
+  if (prefs.getBytesLength("b") == sizeof(A.polT[0].v)) prefs.getBytes("b", &A.polT[0].v, sizeof(A.polT[0].v));
+  if (prefs.getBytesLength("s") == sizeof(A.polT[1].v)) prefs.getBytes("s", &A.polT[1].v, sizeof(A.polT[1].v));
   prefs.end();
   A.polarCells = 0; for (auto &r : A.polar.v) for (auto x : r) if (x) A.polarCells++;
 }
@@ -388,11 +393,20 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       double sAwa = wrap180(cAwa + testOfs(Q_AWA)), sAws = cAws + testOfs(Q_AWS);
       SetN2kPGN130306(out, sid, fromKn(sAws), DegToRad(wrap360(sAwa)), ref);
       if (sendMain(out)) { outNote(Q_AWA, sAwa, false); outNote(Q_AWS, sAws, false); }
-      if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden
-        double tws, twa; trueWind(cAwa, cAws, live.stw.cal, tws, twa);
-        tN2kMsg t1; SetN2kPGN130306(t1, sid, fromKn(tws), DegToRad(wrap360(twa)), N2kWind_True_water); sendMain(t1);
+      if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden, med avdrift om den är på
+        double lee = leewayAt(cal, cAwa, live.stw.cal, live.heel.fresh(now) ? live.heel.cal : NAN);
+        double tws, twa; trueWindLee(cAwa, cAws, live.stw.cal, lee, tws, twa);
         double v = variation(cal, live, now);
-        if (live.hdg.fresh(now) && !isnan(v)) { tN2kMsg t2; SetN2kPGN130306(t2, sid, fromKn(tws), DegToRad(wrap360(live.hdg.cal + v + twa)), N2kWind_True_North); sendMain(t2); }
+        bool hOk = live.hdg.fresh(now) && !isnan(v);
+        double twd = hOk ? wrap360(live.hdg.cal + v + twa) : NAN;
+        if (A.held) {                                     // före start i låg fart: håll den stadiga vinden
+          tws = A.hTws; double h = A.hTwd();
+          if (!isnan(h)) { twd = h; if (hOk) twa = wrap180(h - live.hdg.cal - v); }
+        }
+        tN2kMsg t1; SetN2kPGN130306(t1, sid, fromKn(tws), DegToRad(wrap360(twa)), N2kWind_True_water); sendMain(t1);
+        if (!isnan(twd)) { tN2kMsg t2; SetN2kPGN130306(t2, sid, fromKn(tws), DegToRad(twd), N2kWind_True_North); sendMain(t2); }
+        static uint32_t tLee = 0;
+        if (cal.leeOn && now - tLee >= 1000) { tLee = now; tN2kMsg t3; SetN2kPGN128000(t3, sid, DegToRad(lee)); sendMain(t3); }
       }
       return;
     }
@@ -783,6 +797,7 @@ static float defF[3] = {0.90f, 0.90f, 0.75f};        // kryss, slör, läns (uta
 static float lrnSum[3] = {0, 0, 0}; static uint32_t lrnN[3] = {0, 0, 0};
 static float accel = 0.15f; static uint32_t accN = 0;  // kn/s
 static bool learn = true; static bool dirty = false; static uint32_t tSave = 0;
+static bool holdMan = false; static uint32_t holdManT = 0;   // "Håll vinden" för hand (släpps efter 15 min)
 static double prevStw = NAN; static uint32_t prevT = 0;
 static int band(double twa) { double a = fabs(twa); return a < 70 ? 0 : a < 115 ? 1 : 2; }
 static void save() {
@@ -832,6 +847,9 @@ static void tick(uint32_t now) {   // 1 Hz
     }
   }
   prevStw = live.stw.fresh(now) ? live.stw.cal : NAN; prevT = now;
+  // stadig vind till plottern: under startsekvensen (15 min före till 1 min efter skottet) eller för hand
+  if (holdMan && now - holdManT > 15 * 60000UL) holdMan = false;
+  A.holdReq = holdMan || (run && ts <= 900 && ts >= -60);
   if (dirty && (!run || ts <= 0) && now - tSave > 10000) { tSave = now; save(); }
 }
 
@@ -839,7 +857,8 @@ static void json(JsonObject o, uint32_t now) {
   JsonObject s = o["start"].to<JsonObject>();
   s["run"] = run; s["seq"] = seqLen;
   if (run) s["t"] = round((int32_t)(gunMs - now) / 100.0) / 10.0;
-  s["learn"] = learn;
+  s["learn"] = learn; s["holdMan"] = holdMan; s["held"] = A.held; s["holdOn"] = cal.holdOn;
+  if (A.hT) { s["hD"] = round(A.hTwd()); s["hAge"] = (now - A.hT) / 1000; }
   JsonArray f = s["f"].to<JsonArray>(); JsonArray n = s["n"].to<JsonArray>(); JsonArray d = s["def"].to<JsonArray>();
   for (int b = 0; b < 3; b++) { f.add(round(factor(b) * 100)); n.add(lrnN[b]); d.add(round(defF[b] * 100)); }
   s["acc"] = round(accel * 100) / 100.0;
@@ -851,7 +870,8 @@ static void json(JsonObject o, uint32_t now) {
   double var = variation(cal, live, now);
   double hdg = live.hdg.fresh(now) ? wrap360(live.hdg.cal + (isnan(var) ? 0 : var)) : (live.cog.fresh(now) && live.sog.fresh(now) && live.sog.cal > 1 ? live.cog.cal : NAN);
   double tws = A.twsS, up = upTwa(tws);
-  StartRes r = startCalc(line, la, lo, A.twdS(), hdg, live.stw.fresh(now) ? live.stw.cal : NAN, [&](double twa) { return vStart(tws, twa); }, up, accel);
+  double twd = A.held || (run && A.hT && now - A.hT < 600000) ? A.hTwd() : A.twdS();   // stadig vind för linjens bias före start
+  StartRes r = startCalc(line, la, lo, twd, hdg, live.stw.fresh(now) ? live.stw.cal : NAN, [&](double twa) { return vStart(tws, twa); }, up, accel);
   if (!r.ok) return;
   JsonObject l = s["line"].to<JsonObject>();
   l["len"] = round(r.len); l["dtl"] = round(r.dtl * 10) / 10.0; l["bias"] = round(r.bias); l["biasM"] = round(r.biasM); l["fav"] = r.fav;
@@ -878,6 +898,7 @@ void handleStart() {
   else if (t == "minus" && Start::run) Start::gunMs -= 60000;
   else if (t == "gun") { Start::run = true; Start::gunMs = now; }   // start nu (klockan räknar seglad tid)
   if (d["learn"].is<bool>()) { Start::learn = d["learn"]; Start::save(); }
+  if (d["hold"].is<bool>()) { Start::holdMan = d["hold"]; Start::holdManT = now; }
   if (d["def"].is<JsonArray>()) { for (int b = 0; b < 3; b++) { float v = d["def"][b] | 0.0f; if (v >= 40 && v <= 110) Start::defF[b] = v / 100.0f; } Start::save(); }
   if (d["reset"] | false) { for (int b = 0; b < 3; b++) { Start::lrnSum[b] = 0; Start::lrnN[b] = 0; } Start::accel = 0.15f; Start::accN = 0; Start::save(); }
   if (err.length()) { web.send(400, "application/json", String("{\"err\":\"") + err + "\"}"); return; }
@@ -1334,6 +1355,7 @@ void handleGetConfig() {
   d["varMode"] = cal.varMode; d["varManual"] = cal.varManual;
   d["alarmDepth"] = cal.alarmDepth; d["alarmTws"] = cal.alarmTws;
   d["sendTrue"] = cal.sendTrue;
+  d["leeOn"] = cal.leeOn; d["leeK"] = cal.leeK; d["holdOn"] = cal.holdOn; d["holdKn"] = cal.holdKn;
   d["twsBands"] = cal.twsBands; d["gpsAft"] = cal.gpsAft; d["gpsStb"] = cal.gpsStb;
   d["gpsSrc1"] = cal.gpsSrc1; d["gpsSrc2"] = cal.gpsSrc2; d["gpsAft2"] = cal.gpsAft2; d["gpsStb2"] = cal.gpsStb2; d["gpsPick"] = cal.gpsPick; d["gpsAlarm"] = cal.gpsAlarm;
   d["humOn"] = cal.humOn; d["humInst"] = cal.humInst; d["humMode"] = cal.humMode;
@@ -1376,6 +1398,7 @@ void handlePostConfig() {
   c.srcDepth = d["srcDepth"] | c.srcDepth; c.srcHeel = d["srcHeel"] | c.srcHeel;
   c.srcCog = d["srcCog"] | c.srcCog; c.srcVar = d["srcVar"] | c.srcVar; c.srcRud = d["srcRud"] | c.srcRud;
   c.sendTrue = d["sendTrue"] | c.sendTrue;
+  c.leeOn = d["leeOn"] | c.leeOn; c.leeK = clampd(d["leeK"] | c.leeK, 0, 25); c.holdOn = d["holdOn"] | c.holdOn; c.holdKn = clampd(d["holdKn"] | c.holdKn, 1, 6);
   // Avancerat: vindtabeller per vindstyrka
   readArr(d, "bandTws", c.bandTws, 2, 40);
   for (int b = 1; b < NB; b++) if (c.bandTws[b] < c.bandTws[b - 1] + 1) c.bandTws[b] = c.bandTws[b - 1] + 1;   // stigande, minst 1 kn isär
@@ -1402,6 +1425,8 @@ void handleAction() {
   if ((a == "applyAws" || a == "applyTwa") && cal.twsBands && (band < 0 || band >= NB)) { ok = false; msg = "Välj vindstyrka"; }
   else if (a == "applyAws") { ok = applyAws(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss och läns minst en minut vardera"; }
   else if (a == "applyTwa") { ok = applyTwa(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss minst en minut på varje bog"; }
+  else if (a == "applyLee") { ok = applyLee(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss minst en minut på varje bog, med krängningsgivare"; }
+  else if (a == "leeOff") { cal.leeOn = false; saveCal(); A.all.resetTack(); for (auto &w : A.band) w.resetTack(); }
   else if (a == "applyHeel") { ok = applyHeel(cal, A); if (ok) saveCal(); else msg = "För lite data – behöver mätning både rak och krängd"; }
   else if (a == "heelOff") { cal.heelOn = false; saveCal(); }
   else if (a == "swingStart") { for (auto &s : A.swing) s.reset(); A.swingOn = true; A.swingUntil = now + 15 * 60000UL; }
@@ -1412,7 +1437,7 @@ void handleAction() {
   else if (a == "resetRsw") A.resetRsw();
   else if (a == "resetSession") A.resetSession(now);
   else if (a == "savePolar") savePolar();
-  else if (a == "resetPolar") { A.polar.clear(); A.polarCells = 0; savePolar(); }
+  else if (a == "resetPolar") { A.polar.clear(); A.polT[0].clear(); A.polT[1].clear(); A.polarCells = 0; savePolar(); }
   else if (a == "test") {
     String q = web.arg("q"); testQ = -1;
     for (int i = 0; i < Q_N; i++) if (q == QKEY[i]) testQ = i;
@@ -1443,6 +1468,23 @@ void handleLog() {
   }
   if (buf.length()) web.sendContent(buf);
   web.sendContent("");
+}
+
+// GET /api/strip?s=1800: stripchart, äldst först. t = sekunder sedan. Värden ×10 (stw ×100), null = saknas.
+void handleStrip() {
+  uint32_t now = millis(); int sec = web.hasArg("s") ? web.arg("s").toInt() : 1800;
+  String o; o.reserve(4096); o = "{\"dt\":2,\"k\":[\"twd\",\"twdR\",\"tws\",\"twsR\",\"stw\",\"heel\",\"lee\",\"f\"],\"r\":[";
+  web.setContentLength(CONTENT_LENGTH_UNKNOWN); web.send(200, "application/json", "");
+  int start = (A.stripI - A.stripN + (A.stripCap ? A.stripCap : 1)) % (A.stripCap ? A.stripCap : 1); bool first = true;
+  auto v = [&](int16_t x) { if (x == INT16_MIN) o += "null"; else o += x; };
+  for (int n = 0; n < A.stripN; n++) {
+    const StripRec &r = A.strip[(start + n) % A.stripCap];
+    uint32_t ago = (now - r.t) / 1000; if ((int)ago > sec) continue;
+    if (!first) o += ","; first = false;
+    o += "["; o += ago; o += ","; v(r.twd); o += ","; v(r.twdR); o += ","; v(r.tws); o += ","; v(r.twsR); o += ","; v(r.stw); o += ","; v(r.heel); o += ","; v(r.lee); o += ","; o += r.flags; o += "]";
+    if (o.length() > 3500) { web.sendContent(o); o = ""; MainBus.ParseMessages(); }
+  }
+  o += "]}"; web.sendContent(o); web.sendContent("");
 }
 
 void handleWifi() {
@@ -1749,7 +1791,7 @@ void setup() {
 #if BOARD_S3DISP
   long room = ((long)ESP.getFreePsram() - 1500000L) / (long)sizeof(LogRec);   // stora block hamnar i PSRAM; spara 1,5 MB till skärmen m.m.
 #else
-  long room = ((long)ESP.getFreeHeap() - 200000L) / (long)sizeof(LogRec);
+  long room = ((long)ESP.getFreeHeap() - 218000L) / (long)sizeof(LogRec);   // 18 kB till stripchartet
 #endif
   A.init(millis(), (int)(room < 300 ? 300 : (room > LOG_RECORDS ? LOG_RECORDS : room)));
   loadPolar();
@@ -1826,6 +1868,7 @@ void setup() {
   web.on("/api/state", HTTP_GET, handleStateGet);
   web.on("/api/state", HTTP_POST, handleStatePost);
   web.on("/api/track", HTTP_GET, handleTrack);
+  web.on("/api/strip", HTTP_GET, handleStrip);
   web.on("/ota", HTTP_GET, handleOtaPage);
   web.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   web.begin();

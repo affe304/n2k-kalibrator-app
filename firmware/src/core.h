@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 10               // 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 11               // 11: avdrift och stadig vind före start, 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -79,6 +79,11 @@ struct Cal {
   uint8_t srcCog = 255;                             // COG/SOG (129026); automatiskt = samma GPS som positionen
   uint8_t srcVar = 255;                             // variation (127258)
   uint8_t srcRud = 255;                             // rodervinkel (127245)
+  // --- version 11: avdrift och stadig vind före start ---
+  bool  leeOn = false;                              // räkna med avdrift i sann vind (och skicka 128000)
+  float leeK = 10;                                  // avdrift i grader = leeK · |krängning| / STW²
+  bool  holdOn = true;                              // håll vinden ut till plottern i låg fart under startsekvensen
+  float holdKn = 3.5;                               // under den här farten (kn) hålls vinden
 };
 
 inline double interp7(const float *t, double a) {
@@ -198,6 +203,17 @@ inline void trueWind(double awa, double aws, double stw, double &tws, double &tw
   tws = sqrt(x * x + y * y); twa = r2d(atan2(y, x));
 }
 
+// Avdrift i grader, + = båten glider åt styrbord (som PGN 128000). Läbogen: vind från styrbord ger avdrift åt babord.
+inline double leewayAt(const Cal &c, double awa, double stw, double heel) {
+  if (!c.leeOn || isnan(heel) || isnan(stw) || stw < 1.5 || isnan(awa)) return 0;
+  double l = fmin(10.0, c.leeK * fabs(heel) / (stw * stw));
+  return awa >= 0 ? -l : l;
+}
+// Sann vind med avdrift: båten rör sig genom vattnet i kursen bog + avdrift. TWA blir relativt fören.
+inline void trueWindLee(double awa, double aws, double stw, double lee, double &tws, double &twa) {
+  trueWind(awa - lee, aws, stw, tws, twa); twa = wrap180(twa + lee);
+}
+
 // ---------- Polar ----------
 static const int PT = 11, PA = 16;                   // TWS 4..24 (steg 2), TWA 30..180 (steg 10)
 struct Polar {
@@ -222,13 +238,16 @@ struct Maneuver { uint32_t t; bool gybe; float angle, stwBefore, stwMin, recover
 struct Bin { double awa = 0, awsRaw = 0, stw = 0, twsRaw = 0, twsCal = 0; uint32_t n = 0; };
 
 struct LogRec { uint32_t t; int16_t awa, aws, stw, hdg, heel, sog, cog, tws, twa, twd, depth; };
+// Stripchart: kalibrerat mot rått. ×10 utom stw (×100). flags: 1 = vinden hålls, 2 = slag/gipp pågår
+struct StripRec { uint32_t t; int16_t twd, twdR, tws, twsR, stw, heel, lee; uint8_t flags; };
 
 // Statistik för vindkalibreringen: kryss/slör/läns och TWD per bog på kryss
 struct WindStat {
   Bin bins[3];
   Circ twdTack[2]; double absAwa[2] = {0, 0}, absTwa[2] = {0, 0};   // 0 = babord, 1 = styrbord
+  double leeX[2] = {0, 0}; uint32_t leeN[2] = {0, 0};                // |krängning| / STW² per bog på kryss (för avdriften)
   void resetBins() { for (auto &b : bins) b = Bin(); }
-  void resetTack() { for (int i = 0; i < 2; i++) { twdTack[i].reset(); absAwa[i] = absTwa[i] = 0; } }
+  void resetTack() { for (int i = 0; i < 2; i++) { twdTack[i].reset(); absAwa[i] = absTwa[i] = 0; leeX[i] = 0; leeN[i] = 0; } }
   void reset() { resetBins(); resetTack(); }
 };
 
@@ -236,6 +255,12 @@ struct Analysis {
   // Sann vind, 10 Hz
   bool twOk = false;
   double twsRaw = NAN, twaRaw = NAN, tws = NAN, twa = NAN, twd = NAN, vmg = NAN;
+  double twdRaw = NAN, lee = 0;                       // TWD ur okalibrerade värden, avdrift (°, + = åt styrbord)
+  // Stadig vind: följer långsamt (ca 10 s) när båten seglar jämnt. Hålls ut till plottern i låg fart före start.
+  double rot = 0, hdgPrev = NAN; uint32_t hdgPrevT = 0;   // girhastighet °/s (utjämnad)
+  double hSs = 0, hSc = 0, hTws = NAN; uint32_t hT = 0;  // hT = senast stadigt
+  bool holdReq = false, held = false;                 // holdReq sätts av startklockan, held = vinden hålls nu
+  double hTwd() const { return hT ? wrap360(r2d(atan2(hSs, hSc))) : NAN; }
   // Utjämnat (ca 2 s)
   bool smInit = false;
   double twsS = NAN, stwS = NAN, vmgS = NAN; double twaSs = 0, twaSc = 0, twdSs = 0, twdSc = 0;
@@ -253,6 +278,9 @@ struct Analysis {
   bool swingOn = false; uint32_t swingUntil = 0; Circ swing[8];
   // Polar
   Polar polar; bool polarDirty = false; uint32_t polarCells = 0;
+  Polar polT[2];                                      // samma sak per bog: 0 = babord, 1 = styrbord
+  // Stripchart: var 2:a sekund i 30 min (se StripRec)
+  StripRec *strip = nullptr; int stripCap = 0, stripN = 0, stripI = 0; uint32_t stripT = 0;
   // Ringbuffert 1 Hz, 60 s
   Sample ring[60]; int ri = 0;
   // Manövrar
@@ -272,7 +300,8 @@ struct Analysis {
   void resetHeel() { memset(hSog, 0, sizeof(hSog)); memset(hStw, 0, sizeof(hStw)); memset(hN, 0, sizeof(hN)); }
   void resetSession(uint32_t now) { sessStart = now; sailSec = 0; distW = distG = 0; maxStw = maxSog = maxTws = 0; tacks = gybes = 0; manN = 0; }
   void init(uint32_t now, int logRecords) {
-    resetBins(); resetHeel(); polar.clear(); resetSession(now);
+    resetBins(); resetHeel(); polar.clear(); polT[0].clear(); polT[1].clear(); resetSession(now);
+    for (int k = 900; k >= 150 && !strip; k /= 2) { strip = (StripRec *)malloc(sizeof(StripRec) * k); if (strip) stripCap = k; }
     for (int k = logRecords; k >= 300 && !log; k /= 2) { log = (LogRec *)malloc(sizeof(LogRec) * k); if (log) logCap = k; }
   }
   const Sample &ago(int s) const { return ring[(ri - 1 - s + 600) % 60]; }  // s sekunder sedan
@@ -284,10 +313,24 @@ inline void update10Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   if (!A.twOk) return;
   double awaRawSigned = wrap180(L.awa.raw);
   trueWind(awaRawSigned, L.aws.raw, L.stw.raw, A.twsRaw, A.twaRaw);
-  trueWind(L.awa.cal, L.aws.cal, L.stw.cal, A.tws, A.twa);
+  A.lee = leewayAt(c, L.awa.cal, L.stw.cal, L.heel.fresh(now) ? L.heel.cal : NAN);
+  trueWindLee(L.awa.cal, L.aws.cal, L.stw.cal, A.lee, A.tws, A.twa);
   double var = variation(c, L, now);
   double hdg = L.hdg.fresh(now) ? L.hdg.cal + (isnan(var) ? 0 : var) : NAN;
   A.twd = isnan(hdg) ? NAN : wrap360(hdg + A.twa);
+  A.twdRaw = L.hdg.fresh(now) ? wrap360(L.hdg.raw + (isnan(var) ? 0 : var) + A.twaRaw) : NAN;
+  // girhastighet och stadig vind
+  if (!isnan(hdg)) {
+    if (!isnan(A.hdgPrev) && now - A.hdgPrevT < 1000 && now > A.hdgPrevT) A.rot += 0.2 * (wrap180(hdg - A.hdgPrev) / ((now - A.hdgPrevT) / 1000.0) - A.rot);
+    A.hdgPrev = hdg; A.hdgPrevT = now;
+  }
+  bool steady = !isnan(A.twd) && L.stw.cal >= c.holdKn && fabs(A.rot) < 3;
+  if (steady) {
+    double kk = A.hT && now - A.hT < 30000 ? 0.01 : 1;   // ca 10 s vid 10 Hz, börja om efter en lång paus
+    A.hSs += kk * (sin(d2r(A.twd)) - A.hSs); A.hSc += kk * (cos(d2r(A.twd)) - A.hSc);
+    A.hTws = isnan(A.hTws) || kk == 1 ? A.tws : A.hTws + kk * (A.tws - A.hTws); A.hT = now;
+  }
+  A.held = c.holdOn && A.holdReq && !steady && A.hT && now - A.hT < 600000;   // högst 10 min
   A.vmg = L.stw.cal * cos(d2r(A.twa));
   const double k = 0.05;                              // ca 2 s vid 10 Hz
   if (!A.smInit) {
@@ -323,6 +366,7 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
       if (at < 70 && !isnan(A.twd)) {
         int t = A.twa > 0 ? 1 : 0;
         w->twdTack[t].add(A.twd); w->absAwa[t] += fabs(L.awa.cal); w->absTwa[t] += at;
+        if (L.heel.fresh(now) && L.stw.cal > 1.5) { w->leeX[t] += fabs(L.heel.cal) / (L.stw.cal * L.stw.cal); w->leeN[t]++; }
       }
     }
   }
@@ -364,6 +408,8 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
         int ti = Polar::ti(avgTws), ai = Polar::ai(avgTwa);
         uint16_t v = (uint16_t)lround(avgStw * 100);
         if (v > A.polar.v[ti][ai]) { if (!A.polar.v[ti][ai]) A.polarCells++; A.polar.v[ti][ai] = v; A.polarDirty = true; }
+        Polar &pt = A.polT[A.twa > 0 ? 1 : 0];
+        if (v > pt.v[ti][ai]) { pt.v[ti][ai] = v; A.polarDirty = true; }
       }
     }
   }
@@ -415,6 +461,17 @@ inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   if (L.stw.fresh(now)) { A.distW += L.stw.cal / 3600.0; A.maxStw = fmax(A.maxStw, (float)A.stwS); if (L.stw.cal > 1) A.sailSec++; }
   if (L.sog.fresh(now)) { A.distG += L.sog.cal / 3600.0; A.maxSog = fmax(A.maxSog, (float)L.sog.cal); }
   if (A.twOk) A.maxTws = fmax(A.maxTws, (float)A.twsS);
+  // Stripchart, var 2:a sekund
+  if (A.strip && now - A.stripT >= 2000) {
+    A.stripT = now;
+    auto q = [](double v, double k) -> int16_t { return isnan(v) ? INT16_MIN : (int16_t)lround(clampd(v * k, -32000, 32000)); };
+    StripRec r; r.t = now;
+    r.twd = q(A.twOk ? A.twd : NAN, 10); r.twdR = q(A.twOk ? A.twdRaw : NAN, 10);
+    r.tws = q(A.twOk ? A.tws : NAN, 10); r.twsR = q(A.twOk ? A.twsRaw : NAN, 10);
+    r.stw = q(L.stw.fresh(now) ? L.stw.cal : NAN, 100); r.heel = q(L.heel.fresh(now) ? L.heel.cal : NAN, 10);
+    r.lee = q(A.twOk ? A.lee : NAN, 10); r.flags = (A.held ? 1 : 0) | (A.pend ? 2 : 0);
+    A.strip[A.stripI] = r; A.stripI = (A.stripI + 1) % A.stripCap; if (A.stripN < A.stripCap) A.stripN++;
+  }
   // Logg
   if (A.log) {
     auto q = [](double v, double k) -> int16_t { return isnan(v) ? INT16_MIN : (int16_t)lround(clampd(v * k, -32000, 32000)); };
@@ -447,6 +504,19 @@ inline double suggestTwa(const WindStat &W, double &twaErr, double &jump) {
   double awa = (W.absAwa[0] / W.twdTack[0].n + W.absAwa[1] / W.twdTack[1].n) / 2;
   double twa = (W.absTwa[0] / W.twdTack[0].n + W.absTwa[1] / W.twdTack[1].n) / 2;
   return twaErr * awa / fmax(twa, 1);
+}
+// Avdrift som förklaring till hoppet vid slag. Ger förslag på leeK (och medelavdriften på kryss i x · leeK).
+// Avdrift gör |TWA| större med λ·(dTWA/dAWA − 1), så hoppet säger hur mycket avdrift som saknas.
+inline double suggestLee(const Cal &c, const WindStat &W, double &x) {
+  double err, jump; if (isnan(suggestTwa(W, err, jump))) return NAN;
+  if (W.leeN[0] < 60 || W.leeN[1] < 60) return NAN;
+  x = (W.leeX[0] / W.leeN[0] + W.leeX[1] / W.leeN[1]) / 2;
+  if (x < 0.05) return NAN;                            // för lite krängning för att skilja avdrift från annat
+  const Bin &u = W.bins[0]; if (u.n < 60) return NAN;
+  double awa = u.awa / u.n, aws = u.awsRaw / u.n, stw = u.stw / u.n, s1, t1, s2, t2;
+  trueWind(awa + 1, aws, stw, s1, t1); trueWind(awa - 1, aws, stw, s2, t2);
+  double gain = (t1 - t2) / 2 - 1; if (gain < 0.1) return NAN;
+  return clampd((c.leeOn ? c.leeK : 0) + err / (gain * x), 0, 25);
 }
 inline double suggestAws(const Analysis &A, double &atAwa) { return suggestAws(A.all, atAwa); }
 inline double suggestTwa(const Analysis &A, double &twaErr, double &jump) { return suggestTwa(A.all, twaErr, jump); }
@@ -494,6 +564,9 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
     JsonObject t = o["tw"].to<JsonObject>();
     t["sr"] = rnd(A.twsRaw, 1); t["ar"] = rnd(A.twaRaw, 0); t["s"] = rnd(A.tws, 1); t["a"] = rnd(A.twa, 0);
     if (!isnan(A.twd)) t["d"] = rnd(A.twd, 0);
+    if (!isnan(A.twdRaw)) t["dr"] = rnd(A.twdRaw, 0);
+    if (c.leeOn) t["lee"] = rnd(A.lee, 1);
+    if (A.held) { t["held"] = true; t["hD"] = rnd(A.hTwd(), 0); t["hS"] = rnd(A.hTws, 1); }
     t["vmg"] = rnd(A.vmg, 2); t["sS"] = rnd(A.twsS, 1); t["aS"] = rnd(A.twaS(), 0); t["dS"] = rnd(A.twdS(), 0); t["stwS"] = rnd(A.stwS, 2); t["vmgS"] = rnd(A.vmgS, 2);
     double tgt = A.polar.at(A.twsS, A.twaS());
     if (!isnan(tgt) && tgt > 0.3) { t["pol"] = rnd(tgt, 2); t["perf"] = rnd(100 * A.stwS / tgt, 0); }
@@ -529,7 +602,7 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
 }
 
 // Kryss/slör/läns, förslag på AWS-faktor och TWA-korrektion för en uppsättning statistik
-inline void windStatJson(JsonObject o, const WindStat &W) {
+inline void windStatJson(JsonObject o, const Cal &c, const WindStat &W) {
   JsonArray bs = o["bins"].to<JsonArray>();
   for (auto &b : W.bins) { JsonObject j = bs.add<JsonObject>(); j["n"] = b.n; if (b.n) { j["r"] = rnd(b.twsRaw / b.n, 1); j["c"] = rnd(b.twsCal / b.n, 1); j["awa"] = rnd(b.awa / b.n, 0); } }
   double at = NAN, f = suggestAws(W, at); if (!isnan(f)) { o["awsSug"] = rnd(f, 3); o["awsAt"] = rnd(at, 0); }
@@ -539,14 +612,16 @@ inline void windStatJson(JsonObject o, const WindStat &W) {
   if (W.twdTack[1].n) tw["dS"] = rnd(W.twdTack[1].mean(), 0);
   double err, jump, dA = suggestTwa(W, err, jump);
   if (!isnan(dA)) { tw["jump"] = rnd(jump, 1); tw["err"] = rnd(err, 1); tw["sug"] = rnd(dA, 1); }
+  double lx; double lk = suggestLee(c, W, lx); if (!isnan(lk)) { tw["leeK"] = rnd(lk, 1); tw["leeDeg"] = rnd(lk * lx, 1); }
+  tw["leeOn"] = c.leeOn; tw["leeCur"] = rnd(c.leeK, 1);
 }
 
 inline void buildStats(JsonObject o, const Cal &c, const Analysis &A, uint32_t now) {
-  windStatJson(o, A.all);
+  windStatJson(o, c, A.all);
   // Avancerat läge: samma sak per vindstyrka
   if (c.twsBands) {
     JsonArray ba = o["bands"].to<JsonArray>();
-    for (int b = 0; b < NB; b++) { JsonObject j = ba.add<JsonObject>(); j["tws"] = c.bandTws[b]; windStatJson(j, A.band[b]); }
+    for (int b = 0; b < NB; b++) { JsonObject j = ba.add<JsonObject>(); j["tws"] = c.bandTws[b]; windStatJson(j, c, A.band[b]); }
   }
   // Krängning
   JsonArray hb = o["heel"].to<JsonArray>();
@@ -594,6 +669,19 @@ inline void buildPolar(JsonObject o, const Analysis &A) {
   JsonArray a = o["twa"].to<JsonArray>(); for (int j = 0; j < PA; j++) a.add(30 + 10 * j);
   JsonArray v = o["v"].to<JsonArray>();
   for (int i = 0; i < PT; i++) { JsonArray r = v.add<JsonArray>(); for (int j = 0; j < PA; j++) r.add(A.polar.v[i][j] / 100.0); }
+  const char *K[2] = {"vb", "vs"};
+  for (int t = 0; t < 2; t++) { JsonArray w = o[K[t]].to<JsonArray>(); for (int i = 0; i < PT; i++) { JsonArray r = w.add<JsonArray>(); for (int j = 0; j < PA; j++) r.add(A.polT[t].v[i][j] / 100.0); } }
+  // Bogarna mot varandra: celler där båda har fart. Kryss = TWA ≤ 60, läns = TWA ≥ 140. + = styrbord snabbare.
+  JsonObject d = o["tack"].to<JsonObject>();
+  const char *N[2] = {"up", "dn"};
+  for (int g = 0; g < 2; g++) {
+    double s = 0; int n = 0;
+    for (int i = 0; i < PT; i++) for (int j = 0; j < PA; j++) {
+      int twa = 30 + 10 * j; if (g == 0 ? twa > 60 : twa < 140) continue;
+      uint16_t b = A.polT[0].v[i][j], st = A.polT[1].v[i][j]; if (b && st) { s += (st - b) / 100.0; n++; }
+    }
+    JsonObject x = d[N[g]].to<JsonObject>(); x["n"] = n; if (n) x["d"] = rnd(s / n, 2);
+  }
 }
 
 // ---------- Tillämpa förslag ----------
@@ -619,6 +707,13 @@ inline bool applyTwa(Cal &c, Analysis &A, int band = -1) {
   t[2] = (float)clampd(t[2] + d / 2, -15, 15);
   A.all.resetTack();
   if (B) A.band[band].resetTack(); else for (auto &w : A.band) w.resetTack();
+  return true;
+}
+inline bool applyLee(Cal &c, Analysis &A, int band = -1) {
+  bool B = band >= 0 && band < NB; double x;
+  double k = suggestLee(c, B ? A.band[band] : A.all, x); if (isnan(k)) return false;
+  c.leeK = (float)k; c.leeOn = true;
+  A.all.resetTack(); for (auto &w : A.band) w.resetTack();
   return true;
 }
 inline bool applyHeel(Cal &c, Analysis &A) {

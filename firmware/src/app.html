@@ -154,7 +154,8 @@ nav button.on{background:var(--accs);color:var(--acc)}
    <div class="stBtns"><button class="pri" id="stGo" onclick="stGo()">Starta 5 min</button><button onclick="stCmd({timer:'sync'})">Synka</button><button onclick="stCmd({timer:'minus'})">−1 min</button><button onclick="stCmd({timer:'plus'})">+1 min</button><button id="stStop" onclick="stCmd({timer:'stop'})">Stopp</button></div></div>
   <canvas id="stCv" height="150" style="width:100%;margin-top:10px"></canvas>
   <div class="kv"><div><b id="stDtl">–</b><span id="stDtlL">till linjen, m</span></div><div><b id="stTtl">–</b><span>tid till linjen</span></div><div><b id="stBurn">–</b><span id="stBurnL">tid att bränna</span></div><div><b id="stBias">–</b><span>gynnad ände</span></div></div>
-  <div class="btns"><button onclick="stCmd({ping:'boat'})">Pinga båtänden</button><button onclick="stCmd({ping:'pin'})">Pinga pinnen</button></div>
+  <div class="btns"><button onclick="stCmd({ping:'boat'})">Pinga båtänden</button><button onclick="stCmd({ping:'pin'})">Pinga pinnen</button><button id="stHold" onclick="stCmd({hold:!(L.start&&L.start.holdMan)})">Håll vinden</button></div>
+  <p class="hint" id="stHoldT" style="margin:4px 0 0"></p>
   <p class="hint" id="stMsg">Kör fören mot kommittébåten och tryck Pinga båtänden, sedan samma vid pinnen. Positionen räknas om till fören.</p>
   <details style="margin-top:6px"><summary class="hint" style="cursor:pointer">Startsekvens och startpolar</summary>
    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><label class="hint">Sekvens <select id="stSeq" onchange="stCmd({seq:+this.value})"><option value="300">5 min</option><option value="240">4 min</option><option value="180">3 min</option><option value="60">1 min</option></select></label>
@@ -209,6 +210,12 @@ nav button.on{background:var(--accs);color:var(--acc)}
    <div class="card"><h3>TWD 15 min</h3><div class="chart" style="height:180px"><canvas id="cvTwd"></canvas></div></div>
   </div>
  </div>
+ <div class="card" id="scCard"><h3>Stripchart <small id="scInfo">–</small></h3>
+  <div class="chips" id="scSet" style="margin-top:0"></div>
+  <div class="chart" style="height:240px;margin-top:8px"><canvas id="cvSc"></canvas></div>
+  <div id="scLeg" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px"></div>
+  <p class="hint">Heldraget = kalibrerat, det som går ut till plottern. Streckat = rått från givarna. Var 2:a sekund. Gör TWD en trappa vid varje slag visar TWA fel – den kalibrerade linjen ska ligga still genom slagen. Lodräta streck = slag och gipp. Rosa fält = vinden hålls till plottern före start.</p>
+ </div>
  <div class="card"><h3>RSW-test <span class="status" id="rswSt">–</span></h3>
   <p class="hint" id="rswNone" style="display:none">Ingen annan sann vind på bussen. RSW skickar troligen bara skenbar vind – då räknar plottern sann vind själv.</p>
   <div class="row" style="gap:10px">
@@ -224,7 +231,8 @@ nav button.on{background:var(--accs);color:var(--acc)}
 <section class="tab" id="t-perf">
  <div class="row">
   <div class="card"><h3>Din polar <small id="polInfo"></small></h3><svg id="pol" viewBox="0 0 420 420" style="width:100%;max-height:52vh"></svg><div id="polLeg" style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px"></div>
-   <p class="hint">Polaren lär sig själv: bästa 10-sekundersfart per vindstyrka och vinkel med stadig kurs.</p>
+   <div class="chips" id="polTk"></div><p id="polTkT" style="font-weight:600;margin:6px 0 0"></p>
+   <p class="hint">Polaren lär sig själv: bästa 10-sekundersfart per vindstyrka och vinkel med stadig kurs. Babord och styrbord lärs också var för sig. Är en bog tydligt snabbare i samma vind pekar det på fel i AWA-offset, kompass eller avdrift – inte på båten.</p>
    <div class="btns"><button onclick="act('savePolar','Polaren sparad')">Spara nu</button><button onclick="if(confirm('Radera hela polaren?'))act('resetPolar','Polaren raderad')">Radera polar</button></div></div>
   <div style="display:flex;flex-direction:column;gap:10px">
    <div class="card"><h3>Mål</h3><div class="kv">
@@ -288,8 +296,9 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <div class="card"><div class="step"><div class="num">5</div><div style="flex:1">
   <h3>TWA på kryss <span class="status" id="cs5">–</span></h3>
   <p class="hint">Om vindriktningen (TWD) hoppar när du slår visar TWA fel. Segla kryss minst en minut på varje bog, gärna flera slag. Undvik pendlande vind i takt med slagen.</p>
-  <div class="kv"><div><b id="twP">–</b><span id="twPl">TWD babords bog</span></div><div><b id="twS">–</b><span id="twSl">TWD styrbords bog</span></div><div><b id="twJ">–</b><span>hopp vid slag</span></div><div><b id="twG">–</b><span>förslag |AWA|</span></div></div>
-  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyTwa'+bandArg(),'TWA-korrektion sparad'+bandTxt())">Använd</button></div></div></div></div>
+  <div class="kv"><div><b id="twP">–</b><span id="twPl">TWD babords bog</span></div><div><b id="twS">–</b><span id="twSl">TWD styrbords bog</span></div><div><b id="twJ">–</b><span>hopp vid slag</span></div><div><b id="twG">–</b><span>förslag |AWA|</span></div><div><b id="twL">–</b><span id="twLl">förslag avdrift</span></div></div>
+  <p class="hint" id="twLh">Hoppet kan rättas på två sätt. <b>AWA-tabellen</b> passar när felet är ungefär lika stort i all vind. <b>Avdrift</b> passar när hoppet är störst i lätt vind och mycket krängning – båten glider i lä och kalibratorn räknar då med kurs genom vattnet. Välj ett av dem, segla några slag till och titta igen. Avdriften kräver krängningsgivare.</p>
+  <div class="btns"><button onclick="act('resetBins','Statistiken nollställd')">Nollställ</button><button class="pri" onclick="act('applyTwa'+bandArg(),'TWA-korrektion sparad'+bandTxt())">Rätta AWA-tabellen</button><button id="twLb" onclick="act('applyLee'+bandArg(),'Avdrift sparad')">Rätta med avdrift</button><button id="twLo" style="display:none" onclick="act('leeOff','Avdrift av')">Avdrift av</button></div></div></div></div>
 
  <div class="card"><div class="step"><div class="num">6</div><div style="flex:1">
   <h3>Vindstyrka kryss mot läns <span class="status" id="cs6">–</span></h3>
@@ -430,6 +439,7 @@ if(DEMO){
  const ais=[{m:265123450,n:'SKAGERACK',cl:'A',la:57.66,lo:11.62,c:200,s:13.5},{m:265777120,n:'STENA DANICA',cl:'A',la:57.60,lo:11.60,c:35,s:17.2},
   {m:265551230,n:'LADY B',cl:'B',la:57.625,lo:11.74,c:300,s:6.1},{m:265998812,n:'ZEPHYR',cl:'B',la:57.645,lo:11.70,c:250,s:5.4},{m:265400002,n:'',cl:'B',la:57.615,lo:11.68,c:80,s:4.2}];
  let live={},hdgS=0;
+ const DST={run:false,gun:0,seq:300,learn:true,b:null,p:null,def:[90,90,75],holdMan:false};
  const step=()=>{const now=Date.now(),dt=Math.min(2,(now-B.t)/1000);B.t=now;const t=(now-T0)/1000;
   if(t-B.legT>200){B.legT=t;B.leg=(B.leg+1)%LEGS.length}
   const twd=w360(220+12*Math.sin(t/420)+nz(3)),tws=Math.max(3,12+3.5*Math.sin(t/260)+nz(1.2));
@@ -446,17 +456,26 @@ if(DEMO){
   const V=(c,r,s)=>({r:rnd(r,2),c:rnd(c,2),s:s,a:100});
   live={awa:V(awa,awa-2.5,10),aws:V(aws,aws/0.92,10),stw:V(stw,stw/1.06,20),hdg:V(hdg,w360(hdg+1.5),30),dep:V(dep,dep-0.4,35),tmp:V(12.4,12.1,35),heel:V(heel,heel,20),
    sog:V(sog,sog,40),cog:V(cog,cog,40),var:6,
-   tw:{sr:rnd(tws*1.04,1),ar:Math.round(twa+2),s:rnd(tws,1),a:Math.round(twa),d:Math.round(twd),vmg:rnd(vmg,2),sS:rnd(tws,1),aS:Math.round(twa),dS:Math.round(twd),stwS:rnd(stw,2),vmgS:rnd(vmg,2),
+   tw:{sr:rnd(tws*1.04,1),ar:Math.round(twa+2),s:rnd(tws,1),a:Math.round(twa),d:Math.round(twd),dr:Math.round(w360(twd+2.2+nz(1.5))),lee:cfg.leeOn?rnd(-Math.sign(twa)*Math.min(10,(cfg.leeK||10)*Math.abs(heel)/Math.max(2,stw)**2),1):undefined,held:DST.holdMan||undefined,vmg:rnd(vmg,2),sS:rnd(tws,1),aS:Math.round(twa),dS:Math.round(twd),stwS:rnd(stw,2),vmgS:rnd(vmg,2),
     pol:tgt,perf:tgt?Math.round(100*stw/tgt):0,upA:42,upS:pol(tws,42),dnA:150,dnS:pol(tws,150),shift:Math.round(12*Math.sin(t/420)),lift:Math.round(12*Math.sin(t/420))*Math.sign(twa)},
-   rsw:{s:rnd(tws*1.1,1),src:50,a:Math.round(twa)},sendTrue:false,enWind:true,awsF:0.92,heelF:1.0,alarm:{},swing:false,tx:Math.round(t*40),pass:Math.round(t*120),
+   rsw:{s:rnd(tws*1.1,1),src:50,a:Math.round(twa)},sendTrue:cfg.sendTrue,enWind:true,awsF:0.92,heelF:1.0,alarm:{},swing:false,tx:Math.round(t*40),pass:Math.round(t*120),
    pos:[rnd(B.lat,6),rnd(B.lon,6)],addr:'demo',fw:'demo',link:false,listenEff:false};
  };
- const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180];return{tws:tw,twa:ta,v:tw.map(s=>ta.map(a=>pol(s,a)))}};
+ const polar=()=>{const tw=[4,6,8,10,12,14,16,18,20,22,24],ta=[30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180],v=tw.map(s=>ta.map(a=>pol(s,a)));
+  return{tws:tw,twa:ta,v,vb:v.map(r=>r.map((x,j)=>rnd(x*(ta[j]<=60?0.975:0.995),2))),vs:v,tack:{up:{n:18,d:0.16},dn:{n:9,d:0.03}}}};
+ // stripchart i demoläget: fylls var 2:a sekund ur den simulerade båten, med 20 min historik från början
+ const DSTRIP=[];
+ const dsPush=(tw,tws,stw,heel,lee,fl,tm)=>{DSTRIP.push([tm,Math.round(tw*10),Math.round((tw+2.2+nz(1.5))*10),Math.round(tws*10),Math.round(tws*10.4+nz(2)),Math.round(stw*100),Math.round(heel*10),Math.round(lee*10),fl]);if(DSTRIP.length>900)DSTRIP.shift()};
+ const dsFill=()=>{if(DSTRIP.filled||!live.tw)return;DSTRIP.filled=1;const b0=live.tw.d,n0=Date.now()/1000;
+  for(let k=600;k>0;k--){const tt=-k*2,ph=(tt+4000)%240,tk=Math.floor((tt+4000)/240)%2,sg=tk?1:-1,turn=ph<12,tws=live.tw.s+1.5*Math.sin(tt/500),st=6.2+nz(.15);
+   dsPush(w360(b0+8*Math.sin(tt/420)+nz(1.2)+(turn?nz(4):0)),tws,turn?4.2:st,turn?3:-sg*18,turn?0:-sg*10*18/(st*st),turn?2:0,n0+tt)}};
+ setInterval(()=>{const T=live.tw;if(!T)return;dsFill();dsPush(T.d,T.s,live.stw.c,live.heel.c,T.lee||0,(DST.holdMan?1:0),Date.now()/1000)},2000);
+ const strip=sec=>{dsFill();const n=Date.now()/1000;return{dt:2,k:['twd','twdR','tws','twsR','stw','heel','lee','f'],r:DSTRIP.filter(r=>n-r[0]<=sec).map(r=>[Math.round(n-r[0]),...r.slice(1)])}};
  const cfg={enWind:true,enStw:true,enHdg:true,enDepth:true,awaOffset:2.5,awaCorr:[0,0,0,0,0,0,0],aws:[0.92,0.92,0.93,0.95,0.97,0.98,1],stwFactor:1.06,heelOn:false,heel:[1,1,1,1,1,1,1,1,1,1,1,1,1],
   hdgOffset:-1.5,gpsAft:0,gpsStb:0,gpsSrc1:3,gpsSrc2:255,gpsAft2:0,gpsStb2:0,gpsPick:0,gpsAlarm:0,humOn:false,humInst:9,humMode:0,dev:[0,0,0,0,0,0,0,0],depthSetOffset:true,depthOffset:0.4,enTemp:true,tempOffset:0,srcTemp:255,varMode:0,varManual:0,alarmDepth:0,alarmTws:0,sendTrue:false,
   twsBands:false,bandTws:[6,11,17],awaCorrB:[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]],awsB:[[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1],[0.92,0.92,0.93,0.95,0.97,0.98,1]],
-  srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false};
- const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
+  srcWind:255,srcStw:255,srcHdg:255,srcDepth:255,srcHeel:255,staSsid:'',apDefault:false,leeOn:false,leeK:10,holdOn:true,holdKn:3.5};
+ const stats={"bins":[{"n":968,"r":13.3,"c":12,"awa":31},{"n":16,"r":12.5,"c":12.1,"awa":66},{"n":604,"r":12.2,"c":12,"awa":128}],"awsSug":0.913,"awsAt":31,"twa":{"nP":469,"nS":499,"dP":210,"dS":210,"jump":-0.5,"err":-0.3,"sug":-0.2,"leeK":9.5,"leeDeg":3.1,"leeOn":false,"leeCur":10},"heel":[{"h":-30,"n":0,"sug":1.079,"cur":1.09},{"h":-25,"n":0,"sug":1.079,"cur":1.09},{"h":-20,"n":1969,"q":1.079,"sug":1.079,"cur":1.09},{"h":-15,"n":671,"q":1.074,"sug":1.074,"cur":1.085},{"h":-10,"n":0,"sug":1.049,"cur":1.057},{"h":-5,"n":0,"sug":1.025,"cur":1.028},{"h":0,"n":2616,"q":1,"sug":1,"cur":1},{"h":5,"n":0,"sug":0.978,"cur":0.982},{"h":10,"n":0,"sug":0.957,"cur":0.963},{"h":15,"n":458,"q":0.935,"sug":0.935,"cur":0.945},{"h":20,"n":1492,"q":0.932,"sug":0.932,"cur":0.942},{"h":25,"n":0,"sug":0.932,"cur":0.942},{"h":30,"n":0,"sug":0.932,"cur":0.942}],"heelOn":true,"swing":[{"n":0,"cur":0.1},{"n":0,"cur":-2.6},{"n":0,"cur":-3.9},{"n":0,"cur":-2.9},{"n":0,"cur":0.1},{"n":0,"cur":2.9},{"n":0,"cur":3.9},{"n":0,"cur":2.7}],"swingOn":false,"man":[{"ago":190,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":2},{"ago":348,"g":true,"ang":61,"b":5.8,"min":5.2,"rec":4,"loss":4},{"ago":506,"g":true,"ang":60,"b":5.6,"min":5.1,"rec":4,"loss":2},{"ago":820,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":978,"g":false,"ang":83,"b":4.5,"min":4.2,"rec":4,"loss":0},{"ago":1136,"g":false,"ang":84,"b":4.5,"min":4.3,"rec":4,"loss":0},{"ago":1294,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":1452,"g":false,"ang":83,"b":4.4,"min":4.3,"rec":4,"loss":0},{"ago":2430,"g":true,"ang":60,"b":5.7,"min":5.1,"rec":4,"loss":3},{"ago":2588,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":3},{"ago":2746,"g":true,"ang":60,"b":5.8,"min":5.1,"rec":4,"loss":4},{"ago":3060,"g":false,"ang":84,"b":4.4,"min":4.2,"rec":4,"loss":0}],"twdHist":[210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210,210],"sess":{"min":122,"sail":120,"dW":9.81,"dG":9.75,"maxStw":6.5,"maxSog":6.7,"maxTws":13.4,"tacks":23,"gybes":12},"rsw":{"bins":[{"n":968,"s":13},{"n":16,"s":12},{"n":604,"s":12}],"tdPct":8,"jump":3.4,"nP":469,"nS":499,"dTws":0.59,"dTwa":-1.2,"dN":1588},"calPct":-0.3,"polarCells":6,"logN":3600,"logCap":3600};
  // ---- Enheter, NMEA-flöde och testsidan (för demosidorna) ----
  const hx=n=>Array.from({length:n},()=>Math.floor(Math.random()*256).toString(16).padStart(2,'0')).join('').toUpperCase();
  // riktiga N2K-fält av den simulerade båten, så att Enheter och Flöde avkodar rimliga värden
@@ -491,8 +510,7 @@ if(DEMO){
  setInterval(step,500);step();
 
  // start i demoläget: samma beräkning som kalibratorn (core.h startCalc), linjen läggs 300 m upp i vind första gången
- const DST={run:false,gun:0,seq:300,learn:true,b:null,p:null,def:[90,90,75]};
- const dstJ=()=>{const now=Date.now(),o={run:DST.run,seq:DST.seq,learn:DST.learn,f:DST.def,n:[0,0,0],def:DST.def,acc:0.15};if(DST.run)o.t=(DST.gun-now)/1000;
+ const dstJ=()=>{const now=Date.now(),o={run:DST.run,seq:DST.seq,learn:DST.learn,f:DST.def,n:[0,0,0],def:DST.def,acc:0.15,holdMan:DST.holdMan,held:DST.holdMan,holdOn:cfg.holdOn!==false,hD:live.tw?Math.round(live.tw.dS):undefined,hAge:DST.holdMan?Math.round((now-DST.hT)/1000):0};if(DST.run)o.t=(DST.gun-now)/1000;
   const twd=live.tw&&live.tw.dS;
   if(!DST.b&&twd!==undefined){const a=twd*DR,c=Math.cos(B.lat*DR)*111320,mx=B.lon+Math.sin(a)*300/c,my=B.lat+Math.cos(a)*300/111320,px=Math.cos(a)*110,py=-Math.sin(a)*110;DST.b=[my+py/111320,mx+px/c];DST.p=[my-py/111320,mx-px/c]}
   if(DST.b)o.b=DST.b;if(DST.p)o.p=DST.p;
@@ -503,7 +521,7 @@ if(DEMO){
    o.line={len:Math.round(len),dtl:Math.round((sd>0?-d:d)*10)/10,bias:Math.round(Math.asin(Math.min(1,Math.abs(up)/len))/DR),biasM:Math.round(Math.abs(up)),fav:Math.abs(up)<2?0:up>0?1:-1,over:sd>0,out,ttl:Math.round(ttl*10)/10,v:Math.round(v*10)/10,ch:true,up:42};
    if(DST.run&&DST.gun>now)o.line.burn=Math.round(((DST.gun-now)/1000-ttl)*10)/10}
   return o};
- const dstCmd=b=>{const now=Date.now();if(b.ping){if(b.ping==='pin')DST.p=[B.lat,B.lon];else DST.b=[B.lat,B.lon]}if(b.clear){DST.b=DST.p=null}if(b.seq)DST.seq=b.seq;if(b.learn!==undefined)DST.learn=b.learn;if(b.def)DST.def=b.def;
+ const dstCmd=b=>{const now=Date.now();if(b.ping){if(b.ping==='pin')DST.p=[B.lat,B.lon];else DST.b=[B.lat,B.lon]}if(b.clear){DST.b=DST.p=null}if(b.seq)DST.seq=b.seq;if(b.learn!==undefined)DST.learn=b.learn;if(b.hold!==undefined){DST.holdMan=b.hold;DST.hT=now}if(b.def)DST.def=b.def;
   if(b.timer==='start'){DST.run=true;DST.gun=now+DST.seq*1000}else if(b.timer==='stop')DST.run=false;else if(b.timer==='gun'){DST.run=true;DST.gun=now}
   else if(b.timer==='sync'&&DST.run){const r=DST.gun-now;if(r>0)DST.gun=now+Math.round(r/60000)*60000}else if(b.timer==='plus')DST.gun+=60000;else if(b.timer==='minus')DST.gun-=60000};
  const realFetch=window.fetch.bind(window);
@@ -513,7 +531,7 @@ if(DEMO){
   else if(s.startsWith('/api/helm')){const B2=[];for(let b=0;b<3;b++){const a=[];for(let hh=2;hh<14;hh++)for(let r=0;r<14;r++){const heel=hh*2+1,rud=r-5,opt=[16,20,23][b],p=100-0.12*(heel-opt)**2-0.6*(rud-4)**2+nz(1.5);const n=Math.round(200*Math.exp(-((heel-opt)**2)/60-((rud-3)**2)/12));if(n>2)a.push([hh,r,n,rnd(p,1)])}B2.push(a)}j={total:9000,rud:-3.5,heel:19,b:B2}}
   else if(s.startsWith('/api/ghost')){const b=JSON.parse(o.body||'{}');if(b.stop)GHD.on=false;else if(b.mode!=null){const d=(b.off||0)*live.sog.c*0.5144,h=live.cog.c*DR;GHD={on:true,mode:b.mode===2?1:b.mode,la:B.lat+d*Math.cos(h)/111320,lo:B.lon+d*Math.sin(h)/111320/Math.cos(B.lat*DR),c:live.cog.c,s:live.sog.c,off:b.off||0}}j={ok:true}}
   else if(s.startsWith('/api/start')){try{dstCmd(JSON.parse(o.body||'{}'))}catch(e){}j={start:dstJ()}}
-  else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();
+  else if(s.startsWith('/api/stats'))j=stats;else if(s.startsWith('/api/polar'))j=polar();else if(s.startsWith('/api/strip'))j=strip(+((s.match(/s=(\d+)/)||[])[1]||1800));
   else if(s.startsWith('/api/config')){if(o&&o.method==='POST'){try{Object.assign(cfg,JSON.parse(o.body))}catch(e){}}j=cfg}
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
   else if(s.startsWith('/api/devices'))j=devices();else if(s.startsWith('/api/flow'))j=flow();else if(s.startsWith('/api/verify'))j=verify();
@@ -546,6 +564,9 @@ function stUpd(force){const S2=L&&L.start;if(!S2)return;
   $('stBias').textContent=ln.fav===0?'rak':(ln.fav>0?'Pin':'Båt')+' '+ln.biasM+' m';
   $('stSub').textContent='linje '+ln.len+' m · bias '+ln.bias+'° · '+ln.v+' kn'+(ln.ch?' på kryss':'');
  }else{['stDtl','stTtl','stBurn','stBias'].forEach(i=>$(i).textContent='–');$('stSub').textContent=S2.b&&S2.p?'väntar på vind och GPS':S2.b?'pinna pinnen':S2.p?'pinga båtänden':'ingen linje'}
+ {const hb=$('stHold');hb.className=S2.held?'pri':'';hb.textContent=S2.holdMan?'Släpp vinden':'Håll vinden';
+  $('stHoldT').textContent=!S2.holdOn?'Stadig vind före start är avstängd under Inställningar.':S2.held?'Vinden hålls till plottern: TWD '+S2.hD+'° (stadig för '+mmss(S2.hAge)+' sedan). Släpps när ni seglar i fart igen.':
+   (S2.holdMan||S2.run)&&S2.hD!==undefined?'Stadig TWD '+S2.hD+'°. Hålls när farten går under gränsen eller båten girar.':'Under startsekvensen hålls TWD och TWS stilla till plottern i låg fart, så SmartStart och laylines inte hoppar. Kräver Egen sann vind ut.'}
  const ty=['Kryss','Slör','Läns'];
  if(force||!$('stPol').contains(document.activeElement))$('stPol').innerHTML=ty.map((t,i)=>'<div><b>'+S2.f[i]+' %</b><span>'+t+(S2.n[i]>=120?' · lärt '+Math.round(S2.n[i]/60)+' min':'')+'</span><input id="stDef'+i+'" type="number" min="40" max="110" step="1" value="'+S2.def[i]+'" style="width:70px;margin-top:4px"></div>').join('')+'<div><b>'+S2.acc+'</b><span>acceleration, kn/s</span></div>';
  stDraw()}
@@ -580,7 +601,7 @@ async function pollLive(){
  $('alarm').style.display=msgs.length?'block':'none';$('alarm').textContent=msgs.join(' · ');if(msgs.length)beep();
  if(L.tw){H.push([L.tw.sr,L.tw.s,Math.abs(L.tw.a)]);if(H.length>MAXH)H.shift()}
  if(tab==='sail')drawTws();
- if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind')drawRsw()}
+ if(tab==='wind'||tab==='race'){drawInst();if(tab==='wind'){drawRsw();scPoll()}}
  if(tab==='perf'||tab==='race')drawPerfLive();
  if(L.start)stUpd();
  if(tab==='cal')drawCalLive();
@@ -655,6 +676,34 @@ function drawRsw(){
 async function toggleCfg(k){const c=await getCfg();const nv=!c[k];
  if(k==='sendTrue'&&nv&&!confirm('Kalibratorn börjar skicka egen sann vind. Välj sedan "N2K Kalibrator" som källa för sann vind i plottern. Fortsätta?'))return;
  await saveCfg({[k]:nv});toast((k==='enWind'?'Vindkorrigering ':'Egen sann vind ')+(nv?'på':'av'))}
+// ---- Stripchart: kalibrerat mot rått ur /api/strip ----
+const SCG=[{n:'Vindriktning',k:[['twd','TWD','--cal'],['twdR','TWD rå','--cal',1]],circ:1,u:'°'},{n:'Vindstyrka',k:[['tws','TWS','--cal'],['twsR','TWS rå','--cal',1]],u:' kn'},
+ {n:'Fart',k:[['stw','STW','--acc']],u:' kn',d:100},{n:'Krängning',k:[['heel','krängning','--ok']],u:'°'},{n:'Avdrift',k:[['lee','avdrift','--warn']],u:'°'}];
+let SC={g:0,w:900,d:null,t:0};
+function scSet(){$('scSet').innerHTML=SCG.map((x,i)=>`<button class="${i===SC.g?'sel':''}" onclick="SC.g=${i};scSet();drawSc()">${x.n}</button>`).join('')+
+ [[300,'5 min'],[900,'15 min'],[1800,'30 min']].map(w=>`<button class="${w[0]===SC.w?'sel':''}" onclick="SC.w=${w[0]};scSet();scPoll(1)">${w[1]}</button>`).join('')}
+async function scPoll(force){if(tab!=='wind')return;if(!force&&Date.now()-SC.t<4000)return;SC.t=Date.now();try{SC.d=await getJ('/api/strip?s='+SC.w);drawSc()}catch(e){}}
+function drawSc(){if(!$('scSet').innerHTML)scSet();const D=SC.d;if(!D||!D.r)return;const[c,W,Hh]=ctx('cvSc'),G=SCG[SC.g],K=D.k,ix=k=>K.indexOf(k)+1,dv=G.d||10;   // rad: [sekunder sedan, ...D.k]
+ const R=D.r,x0=44,x1=W-8,y0=10,y1=Hh-22,X=a=>x1-(a/SC.w)*(x1-x0),fi=ix('f');
+ // rosa fält där vinden hålls, streck vid slag
+ c.fillStyle=css('--acc');c.globalAlpha=.16;R.forEach(r=>{if(r[fi]&1)c.fillRect(X(r[0])-1.5,y0,3.2,y1-y0)});c.globalAlpha=1;
+ c.strokeStyle=css('--mut');c.lineWidth=1;let pf=0;R.forEach(r=>{const m=r[fi]&2;if(m&&!pf){c.beginPath();c.moveTo(X(r[0]),y0);c.lineTo(X(r[0]),y1);c.stroke()}pf=m});
+ // värden; vinkel kring medel för TWD
+ let ref=0;if(G.circ){const a=[];R.forEach(r=>{const v=r[ix('twd')];if(v!=null)a.push(v/10)});if(!a.length)return;ref=circMean(a)}
+ const val=(r,k)=>{const v=r[ix(k)];if(v==null)return null;let y=v/dv;if(G.circ)y=((y-ref+540)%360)-180;return y};
+ let lo=1e9,hi=-1e9;G.k.forEach(q=>R.forEach(r=>{const v=val(r,q[0]);if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}));if(lo>hi)return;
+ if(G.circ){const m=Math.max(5,Math.ceil(Math.max(Math.abs(lo),Math.abs(hi))/5)*5);lo=-m;hi=m}else{const pad=Math.max(.5,(hi-lo)*.1);lo=Math.floor(lo-pad);hi=Math.ceil(hi+pad)}
+ const Y=v=>y1-(v-lo)/(hi-lo)*(y1-y0);
+ c.fillStyle=css('--mut');c.font='11px system-ui';const lab=v=>G.circ?Math.round((ref+v+360)%360)+'°':(Math.round(v*10)/10)+'';
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;c.fillText(lab(v),2,Y(v)+4);c.globalAlpha=.25;c.fillRect(x0,Y(v),x1-x0,1);c.globalAlpha=1}
+ for(let m=0;m<=SC.w;m+=SC.w>900?300:SC.w>300?180:60){c.fillText(m?'−'+m/60+' min':'nu',X(m)-(m?18:14),Hh-6)}
+ G.k.forEach(q=>{c.strokeStyle=css(q[2]);c.lineWidth=q[3]?1.6:2.6;c.setLineDash(q[3]?[5,4]:[]);c.beginPath();let on=false,pa=null;
+  R.forEach(r=>{const v=val(r,q[0]);if(v==null||(pa!=null&&pa-r[0]>8)){on=false;pa=r[0];return}const px=X(r[0]),py=Y(v);on?c.lineTo(px,py):c.moveTo(px,py);on=true;pa=r[0]});c.stroke()});c.setLineDash([]);
+ // senaste värden och spridning (std) – den kalibrerade ska vara lugnare
+ const last=R[R.length-1]||[],sd=k=>{const a=R.map(r=>val(r,k)).filter(v=>v!=null);if(a.length<5)return null;const m=a.reduce((s,v)=>s+v,0)/a.length;return Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length)};
+ $('scLeg').innerHTML=G.k.map(q=>{const v=last[ix(q[0])];return`<span style="color:${css(q[2])}">${q[3]?'┄':'━'} ${q[1]} ${v==null?'–':f(v/dv,G.circ||G.u==='°'?0:1)+G.u}</span>`}).join('')+
+  (G.k.length>1&&G.circ?(()=>{const a=sd('twd'),b=sd('twdR');return a!=null&&b!=null?`<span class="hint">spridning ${f(a,1)}° kalibrerat mot ${f(b,1)}° rått</span>`:''})():'');
+ const held=R.some(r=>r[fi]&1),n=R.length;$('scInfo').textContent=n?Math.round(n*D.dt/60)+' min'+(held?' · vinden hölls':''):'ingen data än'}
 function drawTwd(){
  const hist=S.twdHist||[];const[c,W,Hh]=ctx('cvTwd');if(hist.length<2)return;
  const ref=circMean(hist);$('wRef').textContent=deg(ref);
@@ -679,14 +728,19 @@ function drawPerf(){
  $('sess').innerHTML=[[f(s.dW,1),'nm genom vatten'],[f(s.dG,1),'nm över grund'],[f(s.maxStw,1),'max STW kn'],[f(s.maxSog,1),'max SOG kn'],[f(s.maxTws,1),'max TWS kn'],[(s.tacks??'–')+' / '+(s.gybes??'–'),'slag / gippar']].map(([b,t])=>`<div><b>${b}</b><span>${t}</span></div>`).join('')+`<div><b>${S.logN?Math.round(S.logN/60):0}</b><span>min i loggen (max ${S.logCap?Math.round(S.logCap/60):0})</span></div>`;
  $('polInfo').textContent=(S.polarCells||0)+' av 176 rutor ifyllda';
 }
+let POLTK=0;
 function drawPolar(){
+ const TK=['Båda bogarna','Babord','Styrbord'];$('polTk').innerHTML=P.vb?TK.map((t,i)=>`<button class="${i===POLTK?'sel':''}" onclick="POLTK=${i};drawPolar()">${t}</button>`).join(''):'';
+ const td=P.tack||{},ds=(x,n)=>x&&x.n?(Math.abs(x.d)<0.05?'lika på '+n:(x.d>0?'styrbord':'babord')+' '+f(Math.abs(x.d),2).replace('.',',')+' kn snabbare på '+n):'';
+ $('polTkT').textContent=[ds(td.up,'kryss'),ds(td.dn,'läns')].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase());
+ const PV=POLTK===1&&P.vb?P.vb:POLTK===2&&P.vs?P.vs:P.v;
  const s=$('pol'),cx=40,cy=210,R=180,mut=css('--mut'),fg=css('--fg'),line=css('--line');
  const tws=g(L,'tw','sS');let mx=8;P.v.forEach(r=>r.forEach(v=>mx=Math.max(mx,v)));mx=Math.ceil(mx);
  const pt=(a,v)=>[cx+v/mx*R*Math.sin(a*Math.PI/180),cy-v/mx*R*Math.cos(a*Math.PI/180)];
  let h='',leg=[];for(let v=2;v<=mx;v+=2){h+=`<path d="M${cx} ${cy-v/mx*R} A${v/mx*R} ${v/mx*R} 0 0 1 ${cx} ${cy+v/mx*R}" fill="none" stroke="${line}"/><text x="${cx-4}" y="${cy-v/mx*R+4}" fill="${mut}" font-size="11" text-anchor="end">${v}</text>`}
  for(let a=30;a<=150;a+=30){const[x,y]=pt(a,mx);h+=`<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${line}"/><text x="${x+6}" y="${y+4}" fill="${mut}" font-size="11">${a}°</text>`}
  const cols=P.tws.map((_,i)=>document.body.className==='red'?'#ff3b30':`hsl(${200+i*30},75%,${document.body.className==='day'?40:62}%)`);
- P.v.forEach((row,i)=>{const pts=row.map((v,j)=>v>0?pt(P.twa[j],v):null).filter(Boolean);if(pts.length<1)return;
+ PV.forEach((row,i)=>{const pts=row.map((v,j)=>v>0?pt(P.twa[j],v):null).filter(Boolean);if(pts.length<1)return;
   const near=tws!==undefined&&Math.abs(P.tws[i]-tws)<1.01,c=cols[i%cols.length];
   if(pts.length>1)h+=`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="${near?4:1.5}" opacity="${near?1:.6}"/>`;
   pts.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="${near?4:2.5}" fill="${c}"/>`);
@@ -723,7 +777,9 @@ function drawCal(){
  // 5 TWA
  const t=W.twa||{};$('twP').textContent=t.dP!==undefined?deg(t.dP):'–';$('twS').textContent=t.dS!==undefined?deg(t.dS):'–';
  $('twPl').textContent='TWD babords bog · '+Math.round((t.nP||0)/60)+' min';$('twSl').textContent='TWD styrbords bog · '+Math.round((t.nS||0)/60)+' min';
- $('twJ').textContent=t.jump!==undefined?sgn(t.jump)+'°':'–';$('twG').textContent=t.sug!==undefined?(t.sug>0?'+':'')+f(t.sug,1)+'°':'–';
+ $('twJ').textContent=t.jump!==undefined?sgn(t.jump)+'°':'–';
+ $('twL').textContent=t.leeK!==undefined?'K '+f(t.leeK,1):t.leeOn?'K '+f(t.leeCur,1):'–';
+ $('twLl').textContent=t.leeK!==undefined?'förslag avdrift, '+f(Math.abs(t.leeDeg),1)+'° på kryss':t.leeOn?'avdrift på':'förslag avdrift';$('twLo').style.display=t.leeOn?'':'none';$('twLb').disabled=t.leeK===undefined;$('twG').textContent=t.sug!==undefined?(t.sug>0?'+':'')+f(t.sug,1)+'°':'–';
  st('cs5',t.jump===undefined?'samlar data':Math.abs(t.jump)<2?'bra':'kan förbättras',t.jump===undefined?'':Math.abs(t.jump)<2?'ok':'warn');
  // 6 TWS
  const b=W.bins||[];$('binT').innerHTML=['Kryss','Slör','Läns'].map((n,i)=>`<tr><td>${n}</td><td>${f(b[i]&&b[i].r,1)}</td><td>${f(b[i]&&b[i].c,1)}</td><td>${b[i]?(b[i].n/60).toFixed(1):'–'}</td></tr>`).join('');

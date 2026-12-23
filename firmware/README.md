@@ -80,9 +80,11 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
 - `src/app.html`: plattappen. `tools/embed.py` bygger `page_app.h` automatiskt vid bygget.
 - `test/sim.cpp`: simulerad segling med kända fel:
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
+- `test/lee_test.cpp`: avdrift (förslag på K ur hoppet vid slag), stadig vind före start och polar per bog:
+  `g++ -std=c++17 -I src -I <ArduinoJson>/src test/lee_test.cpp -o lt && ./lt`
 
 ## API
-`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N), `/api/verify` (testsidan), `/api/action?do=test&q=awa|aws|stw|hdg|dep|tmp` och `do=testStop`. `do=applyAws` och `do=applyTwa` tar `&band=0|1|2` i det avancerade läget. `/api/apqr` ger namn och lösenord för QR-koden (bara till enheter på N2K-Kalibrator).
+`/api/live` (2 Hz), `/api/stats`, `/api/polar`, `/api/config` (GET/POST), `/api/action?do=…` (POST), `/api/log.csv`, `/api/devices` (enhetslistan), `/api/flow?since=N` (meddelanden efter nummer N), `/api/verify` (testsidan), `/api/action?do=test&q=awa|aws|stw|hdg|dep|tmp` och `do=testStop`. `/api/strip?s=1800` (stripchart var 2:a sekund: TWD, TWS kalibrerat och rått, STW, krängning, avdrift). `do=applyLee` / `do=leeOff` (avdrift). `/api/start` tar `{"hold":true}` för att hålla vinden för hand. `do=applyAws` och `do=applyTwa` tar `&band=0|1|2` i det avancerade läget. `/api/apqr` ger namn och lösenord för QR-koden (bara till enheter på N2K-Kalibrator).
 
 ## Hårdvara
 LilyGO T-CAN485 (CAN på GPIO27/26), eller ESP32-DevKit + SN65HVD230 (CTX → GPIO17, CRX → GPIO16) + Traco TSR 1-2450. Kortets 120 Ω-terminering ska vara av på dropkabel. Gärna en TVS-diod (P6KE27CA) över 12 V.
