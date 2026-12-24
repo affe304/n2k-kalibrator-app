@@ -662,8 +662,12 @@ public class MainActivity extends Activity {
         final String b = base;
         if (b == null) { menuJs("__calDone", JSONObject.quote("Kalibratorn är inte hittad.")); return; }
         Net.Resp r = Net.http(net.wifi, "GET", b + "/api/live", null, null, 3000);
-        String bIp = "", hw = ""; boolean link = false;
-        try { JSONObject o = new JSONObject(r.text()); hw = o.optString("hw", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false); } catch (Exception ignored) { }
+        String bIp = "", hw = "", bVer = ""; boolean link = false;
+        try { JSONObject o = new JSONObject(r.text()); hw = o.optString("hw", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false); bVer = o.optString("bVer", ""); } catch (Exception ignored) { }
+        // bVer är byggnumret (t.ex. "54" = v1.0.54). Från v1.0.63 heter WiFi N2K-Calibrator. En äldre ESP RX hittar bara N2K-Kalibrator, så den måste uppdateras före ESP TX/RX.
+        int rv = -1; try { java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*$").matcher(bVer); if (m.find()) rv = Integer.parseInt(m.group(1)); } catch (Exception ignored) { }
+        final boolean rxOld = link && rv >= 0 && rv < 63;
+        boolean rxDone = false;
         final boolean skarm = hw.equals("s3disp");
         // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.
         final boolean away = bIp.startsWith("192.168.4.") && !b.startsWith("http://192.168.4.");
@@ -673,8 +677,14 @@ public class MainActivity extends Activity {
             String e = fb == null ? "filen saknas i appen" : Updater.upload(net, "http://" + bIp, fb, "givare.bin",
                     pc -> menuJs("__prog", "'cal'," + pc + "," + JSONObject.quote("ESP RX: " + pc + " %")));
             res.append("ESP RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
+            rxDone = e == null;
         } else if (link && away) res.append("ESP RX: hoppades över – anslut telefonen till N2K-Calibrator för att uppdatera den.\n");
         final String fn = skarm ? "skarm.bin" : "devkit.bin", nm = skarm ? "Skärmkalibratorn" : "ESP TX/RX";
+        if (rxOld && !rxDone && !skarm) {
+            res.append(nm).append(": väntar – ESP RX måste uppdateras först, eftersom kalibratorns WiFi byter namn till N2K-Calibrator. Anslut telefonen till kalibratorns WiFi och tryck Uppdatera igen.");
+            menuJs("__calDone", JSONObject.quote(res.toString()));
+            return;
+        }
         byte[] fa = Updater.bundled(this, fn);
         String e = fa == null ? "filen saknas i appen" : Updater.upload(net, b, fa, fn,
                 pc -> menuJs("__prog", "'cal'," + pc + "," + JSONObject.quote(nm + ": " + pc + " %")));
