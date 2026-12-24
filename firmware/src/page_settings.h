@@ -183,13 +183,13 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
 
 <div class="card"><h2>Kalibratorns WiFi</h2>
  <button onclick="showQR()">Visa QR-kod för att ansluta</button>
- <p class="hint">Andra telefoner och plattor skannar koden med kameran och ansluter direkt till N2K-Kalibrator. Visas bara när du själv är ansluten till N2K-Kalibrator.</p>
+ <p class="hint">Andra telefoner och plattor skannar koden med kameran och ansluter direkt till N2K-Calibrator. Visas bara när du själv är ansluten till N2K-Calibrator.</p>
  <p id="apInfo" style="margin:12px 0 8px;opacity:.8"></p>
  <p id="apNow" style="margin:0 0 8px;opacity:.8"></p>
  <p id="sysNow" style="margin:0 0 8px;opacity:.8"></p>
  <label>Nytt lösenord (8–63 tecken)<input type="password" id="apPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <button onclick="saveApPass()">Byt och starta om</button>
- <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Kalibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
+ <p style="margin:8px 0 0;opacity:.8">Gäller nätet N2K-Calibrator och uppdatering via VS Code. ESP RX får det nya lösenordet automatiskt. Anslut sedan telefon och platta på nytt.</p>
 </div>
 <div class="card"><h2>Båtens WiFi</h2>
  <p id="staInfo" style="margin:0 0 10px;font-weight:600">–</p>
@@ -197,7 +197,7 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <label>Nätverksnamn<input type="text" id="staSsid" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <label>Lösenord<input type="password" id="staPass" style="width:160px;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></label>
  <button onclick="saveWifi()">Spara och starta om</button>
- <p class="hint">Valfritt. Eget nät "N2K-Kalibrator" finns alltid kvar. På båtens nät: http://kalibrator.local eller IP-adressen som visas överst.</p>
+ <p class="hint">Valfritt. Eget nät "N2K-Calibrator" finns alltid kvar. På båtens nät: http://calibrator.local eller IP-adressen som visas överst.</p>
 </div>
 
 <div class="save"><div id="msg"></div><button class="pri" onclick="save()">Spara</button></div>
@@ -319,9 +319,9 @@ async function loadMode(){try{const l=await (await fetch('/api/live')).json();$(
 async function saveApPass(){
  const p=$('apPass').value;
  if(p.length<8||p.length>63){alert('Lösenordet måste ha 8–63 tecken');return;}
- if(!confirm('Byta lösenord på N2K-Kalibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
+ if(!confirm('Byta lösenord på N2K-Calibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
  const r=await fetch('/api/appass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:p})}).then(r=>r.json()).catch(()=>null);
- alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Kalibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
+ alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Calibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
 }
 function gpsDraw(){
  const len=Math.max(3,parseFloat($('gpsLen').value)||12);

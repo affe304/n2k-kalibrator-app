@@ -108,7 +108,7 @@ input[type=text]{font:500 17px var(--fm);width:100%;padding:12px;border-radius:1
  <div class="row" onclick="M.ota()"><div class="t">Ladda upp en firmwarefil<span class="s">En egen .bin-fil, via kalibratorns uppladdningssida</span></div><span class="go">›</span></div>
  <div class="mut" style="margin:0 6px 12px;line-height:1.5"><b>Ladda upp en fil för hand</b> – när du vill lägga in en fil själv, till exempel en egen build eller om en uppdatering ovan har misslyckats.<br>
  1. Ladda ner filen till telefonen: <b>firmware-espA-devkit.bin</b> för ESP TX/RX eller <b>firmware-skarm-fnk0104s.bin</b> för skärmen, från appens sida på GitHub (Releases). Filerna som slutar på <b>-hel.bin</b> är bara för USB.<br>
- 2. Anslut telefonen till kalibratorns WiFi <b>N2K-Kalibrator</b>.<br>
+ 2. Anslut telefonen till kalibratorns WiFi <b>N2K-Calibrator</b>.<br>
  3. Tryck på <b>Ladda upp en firmwarefil</b>, välj filen och tryck <b>Ladda upp</b>.<br>
  4. Vänta tills kalibratorn startar om, ungefär en halv minut. Stäng inte appen under tiden.<br>
  ESP RX uppdateras med knappen ovan, via ESP TX/RX.</div>
@@ -139,13 +139,13 @@ function render(){
   var w=L.wifi||{};
   r.push(['Kalibratorn',esc(L.hw==='s3disp'?'Skärmkalibratorn':'ESP TX/RX')+' · '+esc(verTxt(L.fw))+' · adress '+esc(L.addr)]);
   if(L.bIp||L.link)r.push(['ESP RX',(L.link?'ansluten':'<span class="bad">ingen kontakt</span>')+(L.bVer?' · v'+esc(L.bVer):'')]);
-  r.push(['Eget WiFi',esc(w.ap||'N2K-Kalibrator')+' · '+esc(w.apIp||'192.168.4.1')+(w.apN!=null?' · '+esc(w.apN)+(w.apN==1?' ansluten':' anslutna'):'')]);
+  r.push(['Eget WiFi',esc(w.ap||'N2K-Calibrator')+' · '+esc(w.apIp||'192.168.4.1')+(w.apN!=null?' · '+esc(w.apN)+(w.apN==1?' ansluten':' anslutna'):'')]);
   r.push(['Båtens WiFi',w.on&&w.ip?esc(w.ssid)+' · '+esc(w.ip):(w.ssid?esc(w.ssid)+' · inte ansluten':'inte inlagt')]);
  }else if(S.manual)r.push(['Sparad adress',esc(host(S.manual))]);
  $('cKv').innerHTML=kv(r);
  // telefonen: vilket nät den använder mot kalibratorn och var internet kommer ifrån
  var w2=(L&&L.wifi)||{}, p=[];
- var net=!S.wifi?'<span class="bad">Ingen WiFi</span>':b?(own?'N2K-Kalibrator <span class="mut">(kalibratorns eget nät)</span>':(w2.ssid?esc(w2.ssid):'samma nät som kalibratorn')+' <span class="mut">(båtens nät)</span>'):'ansluten, men kalibratorn är inte hittad';
+ var net=!S.wifi?'<span class="bad">Ingen WiFi</span>':b?(own?'N2K-Calibrator <span class="mut">(kalibratorns eget nät)</span>':(w2.ssid?esc(w2.ssid):'samma nät som kalibratorn')+' <span class="mut">(båtens nät)</span>'):'ansluten, men kalibratorn är inte hittad';
  p.push(['WiFi',net]);
  var inet=S.inet==='wifi'?'<span class="ok">ja</span>, via WiFi'+(b&&!own&&w2.ssid?' ('+esc(w2.ssid)+')':''):S.inet==='mobil'?'<span class="ok">ja</span>, via mobildata':S.inet?'<span class="ok">ja</span>':'<span class="bad">nej</span> – slå på mobildata';
  p.push(['Internet',inet]);
@@ -166,7 +166,7 @@ function renderUpd(){
  var st=v=>!v?'<span class="mut">?</span>':v===S.fw?'v'+esc(v)+' <span class="ok">✓</span>':'<span class="warn">'+esc(verTxt(v))+'</span> → v'+esc(S.fw);
  $('fA').innerHTML=st(L.fw);
  var hasB=L.link&&L.bIp; $('fBrow').style.display=hasB?'':'none';
- if(hasB){var away=/^192\.168\.4\./.test(L.bIp)&&!/^192\.168\.4\./.test(host(S.base));$('fB').innerHTML=st(L.bVer)+(away?'<div class="mut" style="font-family:var(--fb);font-size:13px">nås bara via N2K-Kalibrator</div>':'')}
+ if(hasB){var away=/^192\.168\.4\./.test(L.bIp)&&!/^192\.168\.4\./.test(host(S.base));$('fB').innerHTML=st(L.bVer)+(away?'<div class="mut" style="font-family:var(--fb);font-size:13px">nås bara via N2K-Calibrator</div>':'')}
 }
 function copyIp(){M.copy(host(S.base));toast('Adressen kopierad')}
 function toggleMan(on){$('manBox').style.display=on?'':'none';$('cBtns').style.display=on?'none':'';if(on){$('manIn').value=host(S.manual||S.base||'192.168.4.1');$('manIn').focus()}}

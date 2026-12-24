@@ -4,7 +4,7 @@
 // livstecken), men skickar ingen data – den kan alltså inte väljas som källa och påverkar inga värden.
 // Kan kortet inte sända (t.ex. CTX inte kopplad) går det över till att bara lyssna i hårdvaran, så att datan
 // fortsätter att komma fram. Då syns det inte i enhetslistan (se /api/info).
-// Ansluter som klient till ESP TX/RX:s WiFi "N2K-Kalibrator" för uppdatering över WiFi (kalibrator-givare).
+// Ansluter som klient till ESP TX/RX:s WiFi "N2K-Calibrator" (förr "N2K-Kalibrator") för uppdatering över WiFi (kalibrator-givare).
 //
 // Kopplingar (ESP RX):  CAN-kort CTX -> GPIO17, CRX -> GPIO16
 //                      GPIO25 (TX) -> ESP TX/RX GPIO26 (RX)
@@ -25,10 +25,13 @@ static Preferences prefs;
 #define FW_VER "dev"
 #endif
 
-static const char *AP_SSID = "N2K-Kalibrator";
-static const char *AP_PASS_DEFAULT = "segla1234";
+static const char *AP_SSID = "N2K-Calibrator";
+static const char *AP_PASS_DEFAULT = "sailing1234";
+// Före v1.0.63 hette nätet N2K-Kalibrator med fabrikslösen segla1234. ESP RX provar båda, så den hittar
+// ESP TX/RX oavsett vilken av dem som uppdaterades först.
+static const char *AP_SSID_OLD = "N2K-Kalibrator";
+static const char *AP_PASS_OLD = "segla1234";
 static String apPass;          // sparat lösenord (skickas hit från ESP TX/RX när det byts)
-static bool tryDefault = false; // växlar mellan sparat och fabrikslösenord om anslutningen inte lyckas
 
 tNMEA2000_esp32 Bus(ESP32_CAN_TX_PIN, ESP32_CAN_RX_PIN);
 // Sätt CAN-styrenheten i hårdvarans lyssningsläge (SJA1000 LOM): den skickar varken data,
@@ -173,8 +176,10 @@ void loop() {
   }
   static uint32_t wt = 0;
   if (WiFi.status() != WL_CONNECTED && millis() - wt > 15000) {
-    wt = millis(); tryDefault = !tryDefault;
-    WiFi.disconnect(); WiFi.begin(AP_SSID, tryDefault ? AP_PASS_DEFAULT : apPass.c_str());
+    wt = millis(); static uint8_t k = 0; k = (k + 1) % 4;   // nytt namn / gammalt namn × sparat lösen / fabrikslösen
+    const char *ss = k < 2 ? AP_SSID : AP_SSID_OLD;
+    const char *pw = (k & 1) ? (k < 2 ? AP_PASS_DEFAULT : AP_PASS_OLD) : apPass.c_str();
+    WiFi.disconnect(); WiFi.begin(ss, pw);
   }
   ArduinoOTA.handle();
   web.handleClient();

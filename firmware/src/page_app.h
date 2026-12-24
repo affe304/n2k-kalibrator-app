@@ -376,7 +376,7 @@ nav button.on{background:var(--accs);color:var(--acc)}
  <div class="card" id="aiCfg" style="display:none"><h3>AI-inställningar</h3>
   <div class="aiset"><input id="aiKey" type="password" placeholder="API-nyckel (sk-ant-…)" autocomplete="off"><button onclick="aiSaveKey()">Spara</button>
    <select id="aiModel" onchange="try{localStorage.setItem('aiModel',this.value)}catch(e){}"><option value="claude-haiku-5-5">Haiku 5.5 – snabb och billig</option><option value="claude-sonnet-5-5">Sonnet 5.5 – grundligare</option></select><span></span></div>
-  <p class="hint">Nyckeln sparas bara i den här surfplattan, aldrig i kalibratorn. Surfplattan måste ha internet. I Android-appen används mobildata automatiskt samtidigt som WiFi mot kalibratorn. I webbläsaren: låt kalibratorn ansluta till båtens WiFi under Inställningar och öppna sidan via kalibrator.local.</p>
+  <p class="hint">Nyckeln sparas bara i den här surfplattan, aldrig i kalibratorn. Surfplattan måste ha internet. I Android-appen används mobildata automatiskt samtidigt som WiFi mot kalibratorn. I webbläsaren: låt kalibratorn ansluta till båtens WiFi under Inställningar och öppna sidan via calibrator.local.</p>
  </div>
 </section>
 </main>
@@ -530,7 +530,7 @@ if(DEMO){
  const realFetch=window.fetch.bind(window);
  window.fetch=(u,o)=>{const s=String(u);if(!/^\/(api\/|ota)/.test(s))return realFetch(u,o);
   let j={ok:true};
-  if(s.startsWith('/api/live'))j=Object.assign({ghost:GHD.on?{on:true,mode:GHD.mode,m:999000001+GHD.mode,scan:false,fin:false,out:true,off:GHD.off,marks:0,mark:0,d:Math.round(Math.hypot((GHD.la-B.lat)*111320,(GHD.lo-B.lon)*111320*Math.cos(B.lat*DR)))}:undefined,sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Kalibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais')){j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));if(GHD.on)j.push({m:999000001+GHD.mode,la:rnd(GHD.la,6),lo:rnd(GHD.lo,6),c:Math.round(GHD.c),s:rnd(GHD.s,1),h:Math.round(GHD.c),n:['SPOKE MALPOLAR','SPOKE VAR POLAR','SPOKE GAMMALT PASS'][GHD.mode],a:0,cl:2,g:1})}
+  if(s.startsWith('/api/live'))j=Object.assign({ghost:GHD.on?{on:true,mode:GHD.mode,m:999000001+GHD.mode,scan:false,fin:false,out:true,off:GHD.off,marks:0,mark:0,d:Math.round(Math.hypot((GHD.la-B.lat)*111320,(GHD.lo-B.lon)*111320*Math.cos(B.lat*DR)))}:undefined,sta:'192.168.1.57',wifi:{ssid:'VAGA',on:true,ip:'192.168.1.57',rssi:-63,ch:6,ap:'N2K-Calibrator',apIp:'192.168.4.1',apN:2},gps:[{s:3,a:0,hdop:0.8,sat:11,use:true,n:1},{s:22,a:0,hdop:1.3,sat:9,use:false}]},live);else if(s.startsWith('/api/ais')){j=ais.map(a=>({m:a.m,la:rnd(a.la,6),lo:rnd(a.lo,6),c:Math.round(a.c),s:a.s,h:Math.round(a.c),n:a.n||undefined,a:2,cl:a.cl}));if(GHD.on)j.push({m:999000001+GHD.mode,la:rnd(GHD.la,6),lo:rnd(GHD.lo,6),c:Math.round(GHD.c),s:rnd(GHD.s,1),h:Math.round(GHD.c),n:['SPOKE MALPOLAR','SPOKE VAR POLAR','SPOKE GAMMALT PASS'][GHD.mode],a:0,cl:2,g:1})}
   else if(s.startsWith('/api/helm')){const B2=[];for(let b=0;b<3;b++){const a=[];for(let hh=2;hh<14;hh++)for(let r=0;r<14;r++){const heel=hh*2+1,rud=r-5,opt=[16,20,23][b],p=100-0.12*(heel-opt)**2-0.6*(rud-4)**2+nz(1.5);const n=Math.round(200*Math.exp(-((heel-opt)**2)/60-((rud-3)**2)/12));if(n>2)a.push([hh,r,n,rnd(p,1)])}B2.push(a)}j={total:9000,rud:-3.5,heel:19,b:B2}}
   else if(s.startsWith('/api/ghost')){const b=JSON.parse(o.body||'{}');if(b.stop)GHD.on=false;else if(b.mode!=null){const d=(b.off||0)*live.sog.c*0.5144,h=live.cog.c*DR;GHD={on:true,mode:b.mode===2?1:b.mode,la:B.lat+d*Math.cos(h)/111320,lo:B.lon+d*Math.sin(h)/111320/Math.cos(B.lat*DR),c:live.cog.c,s:live.sog.c,off:b.off||0}}j={ok:true}}
   else if(s.startsWith('/api/start')){try{dstCmd(JSON.parse(o.body||'{}'))}catch(e){}j={start:dstJ()}}
@@ -539,7 +539,7 @@ if(DEMO){
   else if(s.startsWith('/api/log.csv'))return Promise.resolve(new Response('demo\n'));
   else if(s.startsWith('/api/devices'))j=devices();else if(s.startsWith('/api/flow'))j=flow();else if(s.startsWith('/api/verify'))j=verify();
   else if(s.startsWith('/api/action')){const q=(s.match(/q=(\w+)/)||[])[1];if(/do=testStop/.test(s))TEST.until=0;else if(/do=test/.test(s)&&q){TEST.q=q;TEST.until=Date.now()+30000}}
-  else if(s.startsWith('/api/apqr'))j={ssid:'N2K-Kalibrator',pass:'segla1234'};
+  else if(s.startsWith('/api/apqr'))j={ssid:'N2K-Calibrator',pass:'sailing1234'};
   else if(s.startsWith('/api/info'))j={fw:'demo',tx:true,sent:0,dropped:0};
   if(s.startsWith('/api/live'))j.start=dstJ();
   return Promise.resolve(new Response(JSON.stringify(j),{status:200,headers:{'Content-Type':'application/json'}}))};

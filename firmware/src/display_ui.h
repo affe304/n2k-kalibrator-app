@@ -442,7 +442,7 @@ static void pageStatus(Spr &g, const Data &d) {
   row("Läge", d.listen ? "Bara lyssna" : d.oneBus ? "En buss (läser och skickar)" : d.split ? "Delad buss via ESP RX" : "Läser och skickar", TXT);
   if (d.sta) { snprintf(b, sizeof(b), "%s · %s · %d dBm", d.ssid, d.ip, d.rssi); row("Båtens WiFi", b, TXT); }
   else row("Båtens WiFi", d.ssid[0] ? "inte ansluten" : "inte inlagt", DIM);
-  snprintf(b, sizeof(b), "N2K-Kalibrator · %s · %d st", d.apIp, d.apN); row("Eget WiFi", b, TXT);
+  snprintf(b, sizeof(b), "N2K-Calibrator · %s · %d st", d.apIp, d.apN); row("Eget WiFi", b, TXT);
   row("SD-kort", d.sd ? (d.sdRec ? "loggar" : "isatt") : "saknas", d.sd ? STB : DIM);
   snprintf(b, sizeof(b), "%lu kB · PSRAM %.1f MB", (unsigned long)(d.heap / 1024), d.psram / 1048576.0f); row("Ledigt minne", b, TXT);
   button(g, BTN[0], d.simOn ? "STOPPA SIM" : "SIMULATOR", d.simOn ? ORANGE : PANEL2, d.simOn ? BG : TXT);

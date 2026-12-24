@@ -58,8 +58,8 @@ static inline bool fakeMute() { return (Replay::on && !Replay::out) || (Sim::on 
 
 using namespace core;
 
-static const char *AP_SSID = "N2K-Kalibrator";
-static const char *AP_PASS_DEFAULT = "segla1234";   // fabriksläge – byt under Inställningar
+static const char *AP_SSID = "N2K-Calibrator";
+static const char *AP_PASS_DEFAULT = "sailing1234";   // fabriksläge – byt under Inställningar
 static String apPass, staSsid;   // staSsid = båtens nät som är inlagt
 #if BOARD_S3DISP
 static const int LOG_RECORDS = 6 * 3600;   // 6 h vid 1 Hz – skärmkortet har 8 MB PSRAM
@@ -1152,7 +1152,7 @@ void handleLive() {
   Start::json(o, millis());
   o["listen"] = listenPref; o["listenEff"] = listenOnly; o["oneBus"] = oneBus; o["link"] = splitActive() && !DUAL_BUS; o["linkMsgs"] = linkMsgs;
   o["sta"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("");
-  {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Kalibrator
+  {  // vilket WiFi kalibratorn sitter på: båtens nät (om inlagt) och hur många som är anslutna till N2K-Calibrator
     JsonObject w = o["wifi"].to<JsonObject>();
     wl_status_t st = WiFi.status();
     w["ssid"] = staSsid;
@@ -1521,13 +1521,13 @@ void handleApPass() {
   delay(500); ESP.restart();
 }
 
-// Namn och lösenord för QR-koden som andra enheter skannar för att ansluta till N2K-Kalibrator.
+// Namn och lösenord för QR-koden som andra enheter skannar för att ansluta till N2K-Calibrator.
 // Lämnas bara ut till den som redan är ansluten till kalibratorns eget nät, inte till enheter på båtens WiFi.
 void handleApQr() {
   IPAddress r = web.client().remoteIP(), ap = WiFi.softAPIP();
   JsonDocument d;
   if (!(r[0] == ap[0] && r[1] == ap[1] && r[2] == ap[2])) {
-    web.send(403, "application/json", "{\"err\":\"QR-koden visas bara för enheter som är anslutna till N2K-Kalibrator.\"}");
+    web.send(403, "application/json", "{\"err\":\"QR-koden visas bara för enheter som är anslutna till N2K-Calibrator.\"}");
     return;
   }
   d["ssid"] = AP_SSID; d["pass"] = apPass;
@@ -1836,7 +1836,7 @@ void setup() {
   WiFi.softAP(AP_SSID, apPass.c_str()); WiFi.setSleep(false);
   apNoGateway();
   if (ssid.length()) WiFi.begin(ssid.c_str(), pass.c_str());
-  MDNS.begin("kalibrator");
+  MDNS.begin("calibrator");
   { Preferences pr; pr.begin("sys", false); bootCount = pr.getUInt("boots", 0) + 1; pr.putUInt("boots", bootCount); pr.end(); }
   Serial.printf("Ledigt minne efter start: %u (största block %u)\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
 

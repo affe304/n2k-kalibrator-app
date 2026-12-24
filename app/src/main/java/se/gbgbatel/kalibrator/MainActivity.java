@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         if (searching) return;
         searching = true;
         base = null;
-        status("Söker kalibratorn…<br><br>Anslut surfplattan till WiFi-nätet <b>N2K-Kalibrator</b>, eller till båtens WiFi om kalibratorn är ansluten dit.");
+        status("Söker kalibratorn…<br><br>Anslut surfplattan till WiFi-nätet <b>N2K-Calibrator</b>, eller till båtens WiFi om kalibratorn är ansluten dit.");
         new Thread(() -> {
             int round = 0;
             while (searching) {
@@ -217,7 +217,7 @@ public class MainActivity extends Activity {
                     }
                 }
                 round++;
-                if (round == 3) ui.post(() -> status("Hittar inte kalibratorn ännu.<br><br>Kontrollera att surfplattan är ansluten till <b>N2K-Kalibrator</b> och att kalibratorn har ström. Fortsätter söka…"));
+                if (round == 3) ui.post(() -> status("Hittar inte kalibratorn ännu.<br><br>Kontrollera att surfplattan är ansluten till <b>N2K-Calibrator</b> och att kalibratorn har ström. Fortsätter söka…"));
                 try { Thread.sleep(2500); } catch (InterruptedException ignored) { }
             }
         }).start();
@@ -673,7 +673,7 @@ public class MainActivity extends Activity {
             String e = fb == null ? "filen saknas i appen" : Updater.upload(net, "http://" + bIp, fb, "givare.bin",
                     pc -> menuJs("__prog", "'cal'," + pc + "," + JSONObject.quote("ESP RX: " + pc + " %")));
             res.append("ESP RX: ").append(e == null ? "klar ✓" : "misslyckades – " + e).append("\n");
-        } else if (link && away) res.append("ESP RX: hoppades över – anslut telefonen till N2K-Kalibrator för att uppdatera den.\n");
+        } else if (link && away) res.append("ESP RX: hoppades över – anslut telefonen till N2K-Calibrator för att uppdatera den.\n");
         final String fn = skarm ? "skarm.bin" : "devkit.bin", nm = skarm ? "Skärmkalibratorn" : "ESP TX/RX";
         byte[] fa = Updater.bundled(this, fn);
         String e = fa == null ? "filen saknas i appen" : Updater.upload(net, b, fa, fn,
