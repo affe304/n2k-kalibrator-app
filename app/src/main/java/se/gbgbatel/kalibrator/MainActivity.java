@@ -664,9 +664,9 @@ public class MainActivity extends Activity {
         Net.Resp r = Net.http(net.wifi, "GET", b + "/api/live", null, null, 3000);
         String bIp = "", hw = "", bVer = ""; boolean link = false;
         try { JSONObject o = new JSONObject(r.text()); hw = o.optString("hw", ""); bIp = o.optString("bIp", ""); link = o.optBoolean("link", false); bVer = o.optString("bVer", ""); } catch (Exception ignored) { }
-        // bVer är byggnumret (t.ex. "54" = v1.0.54). Från v1.0.63 heter WiFi N2K-Calibrator. En äldre ESP RX hittar bara N2K-Kalibrator, så den måste uppdateras före ESP TX/RX.
+        // bVer är byggnumret (t.ex. "54" = v1.0.54). Från v1.0.64 heter WiFi N2K-Calibrator. En äldre ESP RX hittar bara N2K-Kalibrator, så den måste uppdateras före ESP TX/RX.
         int rv = -1; try { java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*$").matcher(bVer); if (m.find()) rv = Integer.parseInt(m.group(1)); } catch (Exception ignored) { }
-        final boolean rxOld = link && rv >= 0 && rv < 63;
+        final boolean rxOld = link && rv >= 0 && rv < 64;
         boolean rxDone = false;
         final boolean skarm = hw.equals("s3disp");
         // ESP RX sitter bara på kalibratorns eget nät (192.168.4.x). Är telefonen på båtens WiFi når den inte ESP RX.

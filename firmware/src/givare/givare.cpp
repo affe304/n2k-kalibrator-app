@@ -27,7 +27,7 @@ static Preferences prefs;
 
 static const char *AP_SSID = "N2K-Calibrator";
 static const char *AP_PASS_DEFAULT = "sailing1234";
-// Före v1.0.63 hette nätet N2K-Kalibrator med fabrikslösen segla1234. ESP RX provar båda, så den hittar
+// Före v1.0.64 hette nätet N2K-Kalibrator med fabrikslösen segla1234. ESP RX provar båda, så den hittar
 // ESP TX/RX oavsett vilken av dem som uppdaterades först.
 static const char *AP_SSID_OLD = "N2K-Kalibrator";
 static const char *AP_PASS_OLD = "segla1234";
