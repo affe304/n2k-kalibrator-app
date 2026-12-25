@@ -36,6 +36,14 @@ void tack(double from, double to) { for (int i = 0; i < 80; i++) { double t = fr
 double jumpNow() { double e, j; return isnan(suggestTwa(A.all, e, j)) ? NAN : j; }
 
 int main() {
+  { // utan kompass: ingen TWD (förr visades 0°)
+    Analysis B; Live M; B.init(now, 300); uint32_t t = 1000;
+    for (int i = 0; i < 50; i++, t += 100) { M.awa.set(40, 40, 1, t); M.aws.set(14, 14, 1, t); M.stw.set(6, 6, 1, t); update10Hz(B, cal, M, t); }
+    JsonDocument d; buildLive(d.to<JsonObject>(), cal, M, B, t);
+    check("utan kompass: twdS okänd", B.twdS(), isnan(B.twdS()) && d["tw"]["dS"].isNull() && !d["tw"]["sS"].isNull());
+    for (int i = 0; i < 5; i++, t += 100) { M.awa.set(40, 40, 1, t); M.aws.set(14, 14, 1, t); M.stw.set(6, 6, 1, t); M.hdg.set(100, 100, 1, t); update10Hz(B, cal, M, t); }
+    check("med kompass: twdS direkt rätt (inte från 0°)", B.twdS(), fabs(wrap180(B.twdS() - B.twd)) < 1);
+  }
   A.init(now, 300); cal.enWind = true;
   // 1. Utan avdrift i beräkningen hoppar TWD vid slag
   for (int r = 0; r < 4; r++) { leg(40, 150); tack(40, -40); leg(-40, 150); tack(-40, 40); }

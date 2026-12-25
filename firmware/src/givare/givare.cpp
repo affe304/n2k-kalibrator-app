@@ -70,10 +70,14 @@ WebServer web(80);
 static String otaErr;
 static void otaUpload() {
   HTTPUpload &u = web.upload();
-  if (u.status == UPLOAD_FILE_START) { otaErr = ""; if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) otaErr = Update.errorString(); }
+  if (u.status == UPLOAD_FILE_START) {
+    otaErr = ""; String n = u.filename; n.toLowerCase();   // fel fil gör kortet obrukbart tills det flashas med USB
+    if (n.indexOf("-hel") >= 0 || n.indexOf("devkit") >= 0 || n.indexOf("espa") >= 0 || n.indexOf("skarm") >= 0) { otaErr = "Fel fil – ESP RX ska ha givare.bin (firmware-espB-givare.bin)"; return; }
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) otaErr = Update.errorString();
+  }
   else if (u.status == UPLOAD_FILE_WRITE) { if (!otaErr.length() && Update.write(u.buf, u.currentSize) != u.currentSize) otaErr = Update.errorString(); }
   else if (u.status == UPLOAD_FILE_END) { if (!otaErr.length() && !Update.end(true)) otaErr = Update.errorString(); }
-  else if (u.status == UPLOAD_FILE_ABORTED) { Update.abort(); otaErr = "avbruten"; }
+  else if (u.status == UPLOAD_FILE_ABORTED) { if (Update.isRunning()) Update.abort(); otaErr = "avbruten"; }
 }
 static void otaDone() {
   if (otaErr.length() || Update.hasError()) { web.send(500, "text/plain", otaErr.length() ? otaErr : String(Update.errorString())); return; }

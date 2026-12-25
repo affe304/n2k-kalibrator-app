@@ -266,10 +266,10 @@ struct Analysis {
   bool holdReq = false, held = false;                 // holdReq sätts av startklockan, held = vinden hålls nu
   double hTwd() const { return hT ? wrap360(r2d(atan2(hSs, hSc))) : NAN; }
   // Utjämnat (ca 2 s)
-  bool smInit = false;
+  bool smInit = false, twdInit = false;              // twdInit: TWD har funnits (kräver kurs), annars är twdS() okänd
   double twsS = NAN, stwS = NAN, vmgS = NAN; double twaSs = 0, twaSc = 0, twdSs = 0, twdSc = 0;
   double twaS() const { return r2d(atan2(twaSs, twaSc)); }
-  double twdS() const { return wrap360(r2d(atan2(twdSs, twdSc))); }
+  double twdS() const { return twdInit ? wrap360(r2d(atan2(twdSs, twdSc))) : NAN; }
 
   // Vindkalibrering: alla vindstyrkor tillsammans, och per vindstyrka (för det avancerade läget)
   WindStat all, band[NB];
@@ -340,12 +340,14 @@ inline void update10Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   if (!A.smInit) {
     A.twsS = A.tws; A.stwS = L.stw.cal; A.vmgS = A.vmg;
     A.twaSs = sin(d2r(A.twa)); A.twaSc = cos(d2r(A.twa));
-    if (!isnan(A.twd)) { A.twdSs = sin(d2r(A.twd)); A.twdSc = cos(d2r(A.twd)); }
     A.smInit = true;
   } else {
     A.twsS += k * (A.tws - A.twsS); A.stwS += k * (L.stw.cal - A.stwS); A.vmgS += k * (A.vmg - A.vmgS);
     A.twaSs += k * (sin(d2r(A.twa)) - A.twaSs); A.twaSc += k * (cos(d2r(A.twa)) - A.twaSc);
-    if (!isnan(A.twd)) { A.twdSs += k * (sin(d2r(A.twd)) - A.twdSs); A.twdSc += k * (cos(d2r(A.twd)) - A.twdSc); }
+  }
+  if (!isnan(A.twd)) {   // TWD bara när kursen är känd. Första värdet direkt, inte utjämnat från 0°
+    if (!A.twdInit) { A.twdSs = sin(d2r(A.twd)); A.twdSc = cos(d2r(A.twd)); A.twdInit = true; }
+    else { A.twdSs += k * (sin(d2r(A.twd)) - A.twdSs); A.twdSc += k * (cos(d2r(A.twd)) - A.twdSc); }
   }
 }
 
@@ -571,7 +573,7 @@ inline void buildLive(JsonObject o, const Cal &c, const Live &L, const Analysis 
     if (!isnan(A.twdRaw)) t["dr"] = rnd(A.twdRaw, 0);
     if (c.leeOn) t["lee"] = rnd(A.lee, 1);
     if (A.held) { t["held"] = true; t["hD"] = rnd(A.hTwd(), 0); t["hS"] = rnd(A.hTws, 1); }
-    t["vmg"] = rnd(A.vmg, 2); t["sS"] = rnd(A.twsS, 1); t["aS"] = rnd(A.twaS(), 0); t["dS"] = rnd(A.twdS(), 0); t["stwS"] = rnd(A.stwS, 2); t["vmgS"] = rnd(A.vmgS, 2);
+    t["vmg"] = rnd(A.vmg, 2); t["sS"] = rnd(A.twsS, 1); t["aS"] = rnd(A.twaS(), 0); if (A.twdInit) t["dS"] = rnd(A.twdS(), 0); t["stwS"] = rnd(A.stwS, 2); t["vmgS"] = rnd(A.vmgS, 2);
     double tgt = A.polar.at(A.twsS, A.twaS());
     if (!isnan(tgt) && tgt > 0.3) { t["pol"] = rnd(tgt, 2); t["perf"] = rnd(100 * A.stwS / tgt, 0); }
     double ua, us, da, ds;

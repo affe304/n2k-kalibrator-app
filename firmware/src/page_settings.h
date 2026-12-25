@@ -321,7 +321,7 @@ async function saveApPass(){
  if(p.length<8||p.length>63){alert('Lösenordet måste ha 8–63 tecken');return;}
  if(!confirm('Byta lösenord på N2K-Calibrator? Kalibratorn startar om och du måste ansluta igen med det nya lösenordet.'))return;
  const r=await fetch('/api/appass',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:p})}).then(r=>r.json()).catch(()=>null);
- alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten – den provar då både gamla fabrikslösenordet och det nya.')+' Anslut igen till N2K-Calibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
+ alert(r&&r.ok?('Bytt. '+(r.b?'ESP RX fick också det nya lösenordet.':'ESP RX var inte ansluten och har kvar det gamla lösenordet. Data från givarna kommer fram ändå, men ESP RX kan inte uppdateras över WiFi förrän lösenordet byts tillbaka eller ESP RX flashas med USB.')+' Anslut igen till N2K-Calibrator.'):'Kalibratorn startar om – anslut igen med det nya lösenordet.');
 }
 function gpsDraw(){
  const len=Math.max(3,parseFloat($('gpsLen').value)||12);

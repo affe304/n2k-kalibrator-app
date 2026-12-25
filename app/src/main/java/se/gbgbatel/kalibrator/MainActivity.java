@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         if (searching) return;
         searching = true;
         base = null;
-        status("Söker kalibratorn…<br><br>Anslut surfplattan till WiFi-nätet <b>N2K-Calibrator</b>, eller till båtens WiFi om kalibratorn är ansluten dit.");
+        status("Söker kalibratorn…<br><br>Anslut surfplattan till WiFi-nätet <b>N2K-Calibrator</b> (hette N2K-Kalibrator före v1.0.64), eller till båtens WiFi om kalibratorn är ansluten dit.");
         new Thread(() -> {
             int round = 0;
             while (searching) {
@@ -245,7 +245,8 @@ public class MainActivity extends Activity {
                 @Override public void onServiceLost(NsdServiceInfo i) { }
                 @Override
                 public void onServiceFound(NsdServiceInfo i) {
-                    if (i.getServiceName() == null || !i.getServiceName().toLowerCase(Locale.ROOT).contains("kalibrator")) return;
+                    String sn = i.getServiceName() == null ? "" : i.getServiceName().toLowerCase(Locale.ROOT);
+                    if (!sn.contains("calibrator") && !sn.contains("kalibrator")) return;   // calibrator från v1.0.64
                     nsd.resolveService(i, new NsdManager.ResolveListener() {
                         @Override public void onResolveFailed(NsdServiceInfo s, int e) { }
                         @Override

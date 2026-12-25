@@ -1,7 +1,7 @@
 #pragma once
 // SD-loggning på ESP TX/RX: all N2K-trafik från båda bussarna plus det kalibratorn själv skickar, i
 // YDVR-04-format (samma som Yacht Devices voyage recorder) så att Kölvatten läser filerna direkt.
-// Modul: microSD med AMS1117 + 74LVC125A. VCC→VIN (5 V), GND, MISO→19, MOSI→23, SCK→18, CS→5.
+// Modul: microSD med AMS1117 + 74LVC125A. VCC→VIN (5 V), GND. Stiften står i platformio.ini (DevKit: CS 32, SCK 14, MISO 27, MOSI 13).
 // Sitter inget kort i fortsätter allt annat som vanligt.
 #include "sdfs.h"
 #include <SPI.h>
@@ -137,18 +137,33 @@ static bool mount() {
 #endif
 }
 
+// Nästa filnummer efter det högsta på kortet, så att en fil aldrig skrivs över (t.ex. om inställningarna nollställts
+// eller kortet flyttats från en annan kalibrator)
+static void nextFromCard() {
+  File d = SDX.open("/logs"); if (!d) return;
+  uint32_t hi = 0;
+  for (File e = d.openNextFile(); e; e = d.openNextFile()) {
+    const char *n = e.name(); const char *b = strrchr(n, '/'); b = b ? b + 1 : n;
+    if (b[0] == 'L') { uint32_t v = strtoul(b + 1, nullptr, 10); if (v > hi) hi = v; }
+    e.close();
+  }
+  d.close();
+  if (hi + 1 > nextNo) nextNo = hi + 1;
+}
+
 static void begin(uint8_t own) {
   ownSrc = own;
   Preferences p; p.begin("sd", true); on = p.getBool("on", true); nextNo = p.getUInt("n", 1); p.end();
   ok = mount();
   if (!ok) { Serial.printf("SD: %s\n", why); return; }
   SDX.mkdir("/logs");
+  nextFromCard();
   Serial.printf("SD: %llu MB, %llu MB använt\n", SDX.totalBytes() >> 20, SDX.usedBytes() >> 20);
 }
 
 static void tick() {
   uint32_t now = millis();
-  if (!ok) { if (now - lastCheck > 15000) { lastCheck = now; ok = mount(); if (ok) SDX.mkdir("/logs"); } return; }
+  if (!ok) { if (now - lastCheck > 15000) { lastCheck = now; ok = mount(); if (ok) { SDX.mkdir("/logs"); nextFromCard(); } } return; }
   if (f && now - lastFlush > 2000) { lastFlush = now; flushBuf(); if (f) f.flush(); }
   if (f && now - lastMsg > GAP_MS) close();
 }

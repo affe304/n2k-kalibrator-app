@@ -398,7 +398,10 @@ void handleMsg(const tN2kMsg &m, bool fromSensors) {
       if (cal.leeOn && now - tLee >= 1000) {              // avdriften: 128000, och för plottrar som inte visar den (Raymarine) som en temperatur
         tLee = now; tN2kMsg t3; SetN2kPGN128000(t3, sid, DegToRad(lee)); sendMain(t3);
         if (cal.leeShow == 1 || cal.leeShow == 2) { tN2kMsg t4; SetN2kPGN130316(t4, sid, 0, cal.leeShow == 1 ? N2kts_DewPointTemperature : N2kts_ApparentWindChillTemperature, CToKelvin(lee)); sendMain(t4); }
-        else if (cal.leeShow == 3) { tN2kMsg t4; SetN2kPGN130310(t4, sid, N2kDoubleNA, CToKelvin(lee)); sendMain(t4); }
+        else if (cal.leeShow == 3) {   // samma PGN som vattentemperaturen ibland: skicka med den kalibrerade, annars blir den streck i plottern
+          double wt = live.temp.fresh(now, 10000) ? CToKelvin(live.temp.cal) : N2kDoubleNA;
+          tN2kMsg t4; SetN2kPGN130310(t4, sid, wt, CToKelvin(lee)); sendMain(t4);
+        }
       }
       if (cal.sendTrue && live.stw.fresh(now)) {          // egen sann vind ur kalibrerade värden, med avdrift om den är på
         double tws, twa; trueWindLee(cAwa, cAws, live.stw.cal, lee, tws, twa);
@@ -1045,7 +1048,7 @@ static void step(double dt, uint32_t now) {
   // skenbar vind
   double tx = tws * sin(d2r(twa)), ty = tws * cos(d2r(twa)) + stw;
   aws = sqrt(tx * tx + ty * ty); awa = r2d(atan2(tx, ty));
-  heel += (fmin(28.0, 0.13 * aws * aws * fabs(sin(d2r(awa)))) * (awa >= 0 ? 1 : -1) - heel) * fmin(1.0, dt / 3.0);
+  heel += (fmin(28.0, 0.13 * aws * aws * fabs(sin(d2r(awa)))) * (awa >= 0 ? -1 : 1) - heel) * fmin(1.0, dt / 3.0);   // vind från styrbord: babord nere (− i N2K)
   rud = -(awa >= 0 ? 1 : -1) * (0.18 * fabs(heel) + 0.5) + noise(0.6);   // lovartsroder som ökar med krängningen
   depth += noise(0.15) + (15 + 10 * sin(tt / 300.0) - depth) * 0.01; if (depth < 3) depth = 3;
   // rörelse med ström 0,3 kn från 200°
@@ -1543,7 +1546,7 @@ button,input{font:inherit;font-size:17px}button{background:var(--acc);color:#fff
 progress{width:100%;height:22px}.m{color:var(--mut);font-size:14px}.pnav{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 12px}.pnav a{flex:1;min-width:max-content;text-align:center;padding:12px 14px;border-radius:12px;background:var(--card,#1b263b);border:1px solid var(--line,#2b3a55);color:var(--fg,#e0e6ed);text-decoration:none;font-weight:600;font-size:15px}.pnav a.on{background:var(--acc,#4cc9f0);border-color:var(--acc,#4cc9f0);color:#000}</style></head><body>
 <div id="tbar" data-title="Ladda upp firmware"></div><script src="meny.js"></script><main>
 <div class="c"><div class="m">Nuvarande version byggd</div><b>%BUILD%</b></div>
-<div class="c"><p>Välj filen <b>firmware.bin</b> (finns efter bygget i <code>.pio/build/devkit/</code>).</p>
+<div class="c"><p>Välj filen <b>%FILE%</b> från appens sida på GitHub (Releases), eller <b>firmware.bin</b> från ett eget bygge. Filerna som slutar på <b>-hel.bin</b> är bara för USB.</p>
 <input type="file" id="f" accept=".bin"><p><button onclick="up()">Ladda upp och starta om</button></p>
 <progress id="p" max="100" value="0"></progress><p id="s" class="m">Kalibratorn fortsätter arbeta under uppladdningen och startar om när filen är kontrollerad. Blir något fel startar den gamla versionen.</p></div>
 <script>
@@ -1732,11 +1735,29 @@ void handleTrack() {
   }
   s += "]"; web.sendContent(s); web.sendContent("");
 }
-void handleOtaPage() { String h = FPSTR(OTA_HTML); char vb[64]; snprintf(vb, sizeof(vb), "version %s · %s", FW_VER, FW_BUILD); h.replace("%BUILD%", vb); web.send(200, "text/html", h); }
+void handleOtaPage() {
+  String h = FPSTR(OTA_HTML); char vb[64]; snprintf(vb, sizeof(vb), "version %s · %s", FW_VER, FW_BUILD); h.replace("%BUILD%", vb);
+  h.replace("%FILE%", BOARD_S3DISP ? "firmware-skarm-fnk0104s.bin" : "firmware-espA-devkit.bin");
+  web.send(200, "text/html", h);
+}
+// Fel fil gör kortet obrukbart tills det flashas med USB: ESP RX:s firmware, skärmkortets eller en hel USB-fil (-hel.bin,
+// som börjar med startprogrammet). Kollas på filnamnet innan något skrivs.
+static const char *otaWrongFile(String n) {
+  n.toLowerCase();
+  if (n.indexOf("-hel") >= 0 || n.indexOf("merged") >= 0) return "filen är för USB (-hel.bin) – välj den utan -hel";
+  if (n.indexOf("givare") >= 0 || n.indexOf("espb") >= 0) return "det här är ESP RX:s firmware";
+#if BOARD_S3DISP
+  if (n.indexOf("devkit") >= 0 || n.indexOf("espa") >= 0) return "det här är ESP TX/RX:s firmware, inte skärmkortets";
+#else
+  if (n.indexOf("skarm") >= 0 || n.indexOf("fnk") >= 0) return "det här är skärmkortets firmware";
+#endif
+  return nullptr;
+}
 void handleOtaUpload() {
   HTTPUpload &u = web.upload();
   if (u.status == UPLOAD_FILE_START) {
     otaErr = "";
+    if (const char *w = otaWrongFile(u.filename)) { otaErr = String("Fel fil: ") + w + ". Inget har ändrats."; return; }
     if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) otaErr = Update.errorString();
   } else if (u.status == UPLOAD_FILE_WRITE) {
     if (!otaErr.length() && Update.write(u.buf, u.currentSize) != u.currentSize) otaErr = Update.errorString();
@@ -1744,7 +1765,8 @@ void handleOtaUpload() {
   } else if (u.status == UPLOAD_FILE_END) {
     if (!otaErr.length() && !Update.end(true)) otaErr = Update.errorString();
   } else if (u.status == UPLOAD_FILE_ABORTED) {
-    Update.abort(); otaErr = "avbruten";
+    if (Update.isRunning()) Update.abort();
+    otaErr = "avbruten";
   }
 }
 void handleOtaDone() {
@@ -1881,7 +1903,7 @@ void setup() {
   MDNS.addService("http", "tcp", 80);
 
   // Uppladdning direkt från PlatformIO över WiFi (miljö devkit_ota)
-  ArduinoOTA.setHostname("kalibrator");
+  ArduinoOTA.setHostname("calibrator");
   ArduinoOTA.setPassword(apPass.c_str());
   ArduinoOTA.setMdnsEnabled(false);   // mDNS är redan startat ovan
   ArduinoOTA.begin();
