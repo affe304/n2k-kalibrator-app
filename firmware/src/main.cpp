@@ -1737,7 +1737,11 @@ void handleTrack() {
 }
 void handleOtaPage() {
   String h = FPSTR(OTA_HTML); char vb[64]; snprintf(vb, sizeof(vb), "version %s · %s", FW_VER, FW_BUILD); h.replace("%BUILD%", vb);
-  h.replace("%FILE%", BOARD_S3DISP ? "firmware-skarm-fnk0104s.bin" : "firmware-espA-devkit.bin");
+#if BOARD_S3DISP
+  h.replace("%FILE%", "firmware-skarm-fnk0104s.bin");
+#else
+  h.replace("%FILE%", "firmware-espA-devkit.bin");
+#endif
   web.send(200, "text/html", h);
 }
 // Fel fil gör kortet obrukbart tills det flashas med USB: ESP RX:s firmware, skärmkortets eller en hel USB-fil (-hel.bin,
