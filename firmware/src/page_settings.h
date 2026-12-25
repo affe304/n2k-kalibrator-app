@@ -200,6 +200,14 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <p class="hint">Valfritt. Eget nät "N2K-Calibrator" finns alltid kvar. På båtens nät: http://calibrator.local eller IP-adressen som visas överst.</p>
 </div>
 
+<div class="card"><h2>Fabriksåterställning</h2>
+ <p style="margin:0 0 8px">Alla inställningar tillbaka till leveransläget: kalibrering, källor, larm, lägen, racefunktioner och startlinjen. Loggarna på SD-kortet raderas aldrig.</p>
+ <label>Radera också det inlärda (polarer, startpolar, AIS-polarer, målpolar, banor, rutter, följd båt och statistik)<input type="checkbox" id="frLearned"></label>
+ <label>Återställ också WiFi (båtens nät tas bort, lösenordet blir sailing1234)<input type="checkbox" id="frWifi"></label>
+ <button style="background:var(--bad,#f85149);color:#fff;border:0;border-radius:10px;padding:12px 18px;font-weight:700;margin-top:8px" onclick="factory()">Återställ och starta om</button>
+ <p class="hint">Kalibratorn startar om efter en stund. Med WiFi återställt: anslut till N2K-Calibrator med lösenordet sailing1234. ESP RX hittar nätet själv. Telefoner och plattor som har banor, rutter eller AIS-polarer sparade kan lägga tillbaka dem när de ansluter – rensa dem där också om allt ska bort.</p>
+</div>
+
 <div class="save"><div id="msg"></div><button class="pri" onclick="save()">Spara</button></div>
 
 <div id="qrBox" onclick="this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:99;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center">
@@ -360,6 +368,14 @@ async function saveWifi(){
  if(!confirm('Spara WiFi och starta om kalibratorn?'))return;
  await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:$('staSsid').value,pass:$('staPass').value})}).catch(()=>{});
  $('msg').textContent='Startar om…';setTimeout(()=>location.reload(),6000);
+}
+async function factory(){
+ const l=$('frLearned').checked,w=$('frWifi').checked;
+ if(!confirm('Återställa kalibratorn till fabriksinställningarna?\n\nInställningar och kalibrering raderas'+(l?', liksom allt inlärt':'')+(w?' och WiFi återställs':'')+'. Det går inte att ångra.'))return;
+ if(!confirm('Säker? Kalibratorn startar om och börjar från noll.'))return;
+ const r=await fetch('/api/factory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({learned:l,wifi:w})}).then(r=>r.ok).catch(()=>false);
+ $('msg').textContent=r?(w?'Återställd. Anslut till N2K-Calibrator med lösenordet sailing1234.':'Återställd. Startar om…'):'Återställningen gick inte igenom.';
+ if(r&&!w)setTimeout(()=>location.reload(),8000);
 }
 // ---------- QR-kod för WiFi ----------
 // Standardformatet som telefonkameror förstår: WIFI:T:WPA;S:namn;P:lösenord;;

@@ -39,6 +39,7 @@
 #include <esp_netif.h>
 static void apNoGateway();
 #include <ArduinoOTA.h>
+#include <vector>
 #include <ArduinoJson.h>
 #include "core.h"
 #include "page_app.h"
@@ -1778,6 +1779,30 @@ void handleOtaDone() {
   web.send(200, "text/plain", "OK"); delay(800); ESP.restart();
 }
 
+// Fabriksåterställning: inställningar och kalibrering, valfritt det inlärda och WiFi. SD-kortets loggar rörs aldrig.
+// Kortets N2K-adress och loggarnas löpnummer behålls (adressen hittas annars om, och loggar ska inte skrivas över).
+void handleFactory() {
+  JsonDocument d; if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
+  bool learned = d["learned"] | false, wifi = d["wifi"] | false;
+  Ghost::stop(); Sim::stop(); Replay::stop();
+  { Preferences p; p.begin("cal", false); p.clear(); p.end(); }
+  { Preferences p; p.begin("n2k", false); p.remove("listen"); p.remove("oneBus"); p.end(); }
+  { Preferences p; p.begin("sd", false); p.remove("on"); p.end(); }
+  { Preferences p; p.begin("start", false);
+    if (learned) p.clear(); else { p.remove("line"); p.remove("def"); p.remove("seq"); p.remove("learn"); }
+    p.end(); }
+  if (learned) {
+    { Preferences p; p.begin("polar", false); p.clear(); p.end(); }
+    LittleFS.remove("/helm.bin");
+    File root = LittleFS.open("/"); std::vector<String> del;
+    if (root) { for (File e = root.openNextFile(); e; e = root.openNextFile()) { String n = e.name(); e.close(); int s = n.lastIndexOf('/'); if (s >= 0) n = n.substring(s + 1); if (n.startsWith("st_")) del.push_back("/" + n); } root.close(); }
+    for (auto &n : del) LittleFS.remove(n);
+  }
+  if (wifi) { Preferences p; p.begin("wifi", false); p.clear(); p.end(); }
+  A.polarDirty = false;   // spara inte polaren från minnet igen
+  web.send(200, "application/json", "{\"ok\":true}"); delay(800); ESP.restart();
+}
+
 void handleMode() {
   JsonDocument d;
   if (deserializeJson(d, web.arg("plain"))) { web.send(400, "text/plain", "Felaktig JSON"); return; }
@@ -1884,6 +1909,7 @@ void setup() {
   web.on("/api/log.csv", HTTP_GET, handleLog);
   web.on("/api/wifi", HTTP_POST, handleWifi);
   web.on("/api/mode", HTTP_POST, handleMode);
+  web.on("/api/factory", HTTP_POST, handleFactory);
   web.on("/api/appass", HTTP_POST, handleApPass);
   web.on("/api/apqr", HTTP_GET, handleApQr);
   web.on("/api/sd", HTTP_GET, handleSdList);
