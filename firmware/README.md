@@ -23,6 +23,7 @@ Kalibrerar vind, logg, kurs och djup på NMEA 2000 och skickar ut de rättade v�
 3. **Logg per krängning.** Mäts automatiskt hela tiden (krängning från PGN 127257, t.ex. DST810). Använd bara den om staplarna inte är platta, och stäng då av givarens egen korrigering så att det inte korrigeras två gånger.
 4. **Nolla AWA.** Motora rakt mot vinden och tryck.
 5. **TWA på kryss.** Om TWD hoppar vid slag föreslås en korrektion av |AWA|. Ta flera slag i jämn vind, eftersom pendlande vind i takt med slagen ger falska hopp.
+   - **5b. Masttvist (valbar, av från början).** Rättar AWA för sig på varje bog och växer med AWS². Mät vindriktningen för motor med seglen nere, segla kryss, och mät gärna för motor igen, allt inom en timme. Kan krocka med RSW:ens egen funktion: den kompenserar själv för masttvist, så felet kan rättas två gånger. Inte provat på sjön än. Jämför hoppet vid slag före och efter.
 6. **TWS kryss mot läns.** AWS-faktor per vindvinkel så att vindstyrkan inte ändras med kursen.
 7. **Djup.** Offset från givaren (+ till vattenlinjen, − till kölen), eller skriv in ett känt djup så räknas offseten ut.
 8. **Vattentemperatur.** Offset, eller skriv in rätt temperatur från en termometer.
@@ -80,6 +81,7 @@ Allt finns där att justera för hand: tabeller för AWS och AWA, krängningstab
 - `src/app.html`: plattappen. `tools/embed.py` bygger `page_app.h` automatiskt vid bygget.
 - `test/sim.cpp`: simulerad segling med kända fel:
   `g++ -std=c++11 -I src -I <ArduinoJson>/src test/sim.cpp -o sim && ./sim`
+- `test/twist_test.cpp`: masttvist (rättning per bog med AWS², vindriktning för motor som facit, pendlande vind, vad hoppet följer). Byggs som `lee_test`.
 - `test/lee_test.cpp`: avdrift (förslag på K ur hoppet vid slag), stadig vind före start och polar per bog:
   `g++ -std=c++17 -I src -I <ArduinoJson>/src test/lee_test.cpp -o lt && ./lt`
 

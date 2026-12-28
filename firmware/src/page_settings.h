@@ -41,6 +41,7 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <label>Stadig vind till plottern före start<input type="checkbox" id="holdOn"></label>
  <label>Stripchart (kalibrerat mot rått)<input type="checkbox" id="stripOn"></label>
  <label>Polar per bog<input type="checkbox" id="polTackOn"></label>
+ <label>Masttvist (rättar AWA per bog)<input type="checkbox" id="twistOn"></label>
  <p class="hint">Slå av det du inte vill ha. Av betyder att kalibratorn inte räknar, skickar eller sparar något för funktionen och att appen gömmer den. Inställningarna för avdrift och stadig vind finns längre ner.</p>
 </div>
 
@@ -95,6 +96,12 @@ table.gpsT{margin-top:10px;border-collapse:collapse}table.gpsT td,table.gpsT th{
  <label>Avdriftsfaktor K<input type="number" step="0.5" min="0" max="25" id="leeK"></label>
  <label>Visa i plottern som<select id="leeShow"><option value="1">daggpunkt (°C = grader avdrift)</option><option value="2">skenbar vindköld (°C = grader avdrift)</option><option value="3">lufttemperatur (°C = grader avdrift)</option><option value="0">bara PGN 128000</option></select></label>
  <p class="hint">Avdrift i grader = K × krängning ÷ STW². Med K 10, 20° krängning och 6 kn blir det 5,6°. Båten rör sig då genom vattnet i en annan kurs än fören pekar, och sann vind räknas mot den. Avdriften skickas som PGN 128000, men Axiomen visar inte den. Därför går den också ut som en temperatur som Axiomen kan visa i en datarad: lägg till Daggpunkt (eller det du valt) under Miljö. Minus = båten glider åt babord. Välj ett värde som ingen riktig givare skickar på bussen. Låt appens kalibrering (steg 5) föreslå K efter några slag. Kräver krängningsgivare.</p>
+</div>
+
+<div class="card"><h2>Masttvist</h2>
+ <label>Vind från babord, ° vid 20 kn AWS<input type="number" step="0.1" min="-10" max="10" id="twistP"></label>
+ <label>Vind från styrbord, ° vid 20 kn AWS<input type="number" step="0.1" min="-10" max="10" id="twistS"></label>
+ <p class="hint">Grader som läggs till vindvinkeln på kryss. Rättningen växer med lasten i riggen: en fjärdedel vid 10 kn skenbar vind, hel vid 20 kn. Den slutar växa vid 25 kn och påverkar inte läns. Slås på under Racefunktioner. Låt helst appens kalibrering (steg 5b) föreslå värdena. <b>Kan krocka med RSW:ens egen funktion:</b> Raymarine RSW kompenserar själv för masttvist, så felet kan rättas två gånger eller ändras när RSW:en kalibrerar om sig. Blir hoppet vid slag större: slå av funktionen eller sätt båda värdena till 0.</p>
 </div>
 
 <div class="card"><h2>Stadig vind före start</h2>
@@ -222,8 +229,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
 <script>
 const $=id=>document.getElementById(id);
-const nums=['leeK','holdKn','leeShow','srcCog','srcVar','srcRud','gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
-const bools=['leeOn','holdOn','stripOn','polTackOn','humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
+const nums=['twistP','twistS','leeK','holdKn','leeShow','srcCog','srcVar','srcRud','gpsAft','gpsStb','gpsSrc1','gpsSrc2','gpsAft2','gpsStb2','gpsPick','gpsAlarm','humInst','humMode','awaOffset','stwFactor','hdgOffset','depthOffset','srcWind','srcStw','srcHdg','srcDepth','srcHeel','varMode','varManual','alarmDepth','alarmTws','tempOffset','srcTemp'];
+const bools=['twistOn','leeOn','holdOn','stripOn','polTackOn','humOn','enWind','enStw','enHdg','enDepth','depthSetOffset','heelOn','sendTrue','enTemp','twsBands'];
 let L={};
 const dv=$('dev');for(let i=0;i<8;i++)dv.innerHTML+=`<label>${i*45}°<input type="number" step="0.5" id="dev${i}"></label>`;
 const AWSA=[30,45,60,90,120,150,180],at=$('awsT'),ac=$('awaT'),ht=$('heelT');AWSA.forEach((a,i)=>{at.innerHTML+=`<label>${a}°<input type="number" step="0.01" id="aws${i}"></label>`;ac.innerHTML+=`<label>${a}°<input type="number" step="0.5" id="awc${i}"></label>`});

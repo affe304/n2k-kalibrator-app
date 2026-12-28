@@ -122,7 +122,7 @@ void loadCal() {
     // Äldre versioner är en början av strukturen. Behåll fälten de har, resten får standardvärden.
     // Version 5: till och med sendTrue. Version 6: till och med vattentemperaturen (före vindstyrketabellerna). Version 7: före GPS-antennens plats. Version 8: före två GPS-källor.
     uint8_t buf[sizeof(Cal)]; prefs.getBytes("c", buf, n);
-    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : buf[0] == 10 ? offsetof(Cal, leeOn) : buf[0] == 11 ? offsetof(Cal, leeShow) : 0;
+    size_t keep = buf[0] == 5 ? offsetof(Cal, sendTrue) + sizeof(bool) : buf[0] == 6 ? offsetof(Cal, twsBands) : buf[0] == 7 ? offsetof(Cal, gpsAft) : buf[0] == 8 ? offsetof(Cal, gpsSrc1) : buf[0] == 9 ? offsetof(Cal, srcCog) : buf[0] == 10 ? offsetof(Cal, leeOn) : buf[0] == 11 ? offsetof(Cal, leeShow) : buf[0] == 12 ? offsetof(Cal, twistOn) : 0;
     if (keep && n >= keep) { Cal t; memcpy(&t, buf, keep); t.version = CAL_VERSION; cal = t; migrated = true; }
   }
   prefs.end();
@@ -1365,6 +1365,7 @@ void handleGetConfig() {
   d["sendTrue"] = cal.sendTrue;
   d["leeOn"] = cal.leeOn; d["leeK"] = cal.leeK; d["holdOn"] = cal.holdOn; d["holdKn"] = cal.holdKn;
   d["leeShow"] = cal.leeShow; d["stripOn"] = cal.stripOn; d["polTackOn"] = cal.polTackOn;
+  d["twistOn"] = cal.twistOn; d["twistP"] = cal.twistK[0]; d["twistS"] = cal.twistK[1];
   d["twsBands"] = cal.twsBands; d["gpsAft"] = cal.gpsAft; d["gpsStb"] = cal.gpsStb;
   d["gpsSrc1"] = cal.gpsSrc1; d["gpsSrc2"] = cal.gpsSrc2; d["gpsAft2"] = cal.gpsAft2; d["gpsStb2"] = cal.gpsStb2; d["gpsPick"] = cal.gpsPick; d["gpsAlarm"] = cal.gpsAlarm;
   d["humOn"] = cal.humOn; d["humInst"] = cal.humInst; d["humMode"] = cal.humMode;
@@ -1409,6 +1410,7 @@ void handlePostConfig() {
   c.sendTrue = d["sendTrue"] | c.sendTrue;
   c.leeOn = d["leeOn"] | c.leeOn; c.leeK = clampd(d["leeK"] | c.leeK, 0, 25); c.holdOn = d["holdOn"] | c.holdOn; c.holdKn = clampd(d["holdKn"] | c.holdKn, 1, 6);
   c.leeShow = (uint8_t)clampd(d["leeShow"] | (int)c.leeShow, 0, 3); c.stripOn = d["stripOn"] | c.stripOn; c.polTackOn = d["polTackOn"] | c.polTackOn;
+  c.twistOn = d["twistOn"] | c.twistOn; c.twistK[0] = clampd(d["twistP"] | c.twistK[0], -10, 10); c.twistK[1] = clampd(d["twistS"] | c.twistK[1], -10, 10);
   // Avancerat: vindtabeller per vindstyrka
   readArr(d, "bandTws", c.bandTws, 2, 40);
   for (int b = 1; b < NB; b++) if (c.bandTws[b] < c.bandTws[b - 1] + 1) c.bandTws[b] = c.bandTws[b - 1] + 1;   // stigande, minst 1 kn isär
@@ -1421,6 +1423,12 @@ void handlePostConfig() {
   c.gpsPick = (uint8_t)clampd(d["gpsPick"] | (int)c.gpsPick, 0, 2); c.gpsAlarm = clampd(d["gpsAlarm"] | c.gpsAlarm, 0, 500);
   c.humOn = d["humOn"] | c.humOn; c.humInst = d["humInst"] | c.humInst; c.humMode = (uint8_t)clampd(d["humMode"] | (int)c.humMode, 0, 1);
   if (c.twsBands && !cal.twsBands && bandsUntouched(c)) bandsFromSingle(c);   // slås på första gången: börja från de vanliga tabellerna
+  // Ändrad vind-, kurs- eller loggkalibrering: tvistmätningen hör till de gamla värdena
+  bool hdgNew = c.hdgOffset != cal.hdgOffset || c.awaOffset != cal.awaOffset || memcmp(c.dev, cal.dev, sizeof(c.dev)) || c.twistOn != cal.twistOn || c.enWind != cal.enWind || c.enHdg != cal.enHdg;
+  bool legNew = memcmp(c.twistK, cal.twistK, sizeof(c.twistK)) || memcmp(c.awaCorr, cal.awaCorr, sizeof(c.awaCorr)) || memcmp(c.awaCorrB, cal.awaCorrB, sizeof(c.awaCorrB)) || c.twsBands != cal.twsBands ||
+    memcmp(c.aws, cal.aws, sizeof(c.aws)) || memcmp(c.awsB, cal.awsB, sizeof(c.awsB)) || c.stwFactor != cal.stwFactor || c.leeOn != cal.leeOn || c.leeK != cal.leeK;
+  if (hdgNew) A.twist.reset(); else if (legNew) A.twist.resetLegs();
+  if (hdgNew || legNew) { A.all.resetTack(); for (auto &w : A.band) w.resetTack(); }
   cal = c; saveCal();
   web.send(200, "application/json", "{\"ok\":true}");
 }
@@ -1436,12 +1444,16 @@ void handleAction() {
   else if (a == "applyAws") { ok = applyAws(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss och läns minst en minut vardera"; }
   else if (a == "applyTwa") { ok = applyTwa(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss minst en minut på varje bog"; }
   else if (a == "applyLee") { ok = applyLee(cal, A, band); if (ok) saveCal(); else msg = String("För lite data") + inBand + " – segla kryss minst en minut på varje bog, med krängningsgivare"; }
-  else if (a == "leeOff") { cal.leeOn = false; saveCal(); A.all.resetTack(); for (auto &w : A.band) w.resetTack(); }
+  else if (a == "leeOff") { cal.leeOn = false; saveCal(); A.twist.resetLegs(); A.all.resetTack(); for (auto &w : A.band) w.resetTack(); }
+  else if (a == "twistRef") { ok = cal.twistOn; if (ok) twistRefStart(A, now); else msg = "Slå på Masttvist under Inställningar"; }
+  else if (a == "twistRefStop") A.twist.refRun = false;
+  else if (a == "applyTwist") { ok = applyTwist(cal, A); if (ok) saveCal(); else msg = "För lite data – segla kryss minst en minut på varje bog"; }
+  else if (a == "twistZero") { cal.twistK[0] = cal.twistK[1] = 0; saveCal(); A.all.resetTack(); for (auto &w : A.band) w.resetTack(); A.twist.reset(); }
   else if (a == "applyHeel") { ok = applyHeel(cal, A); if (ok) saveCal(); else msg = "För lite data – behöver mätning både rak och krängd"; }
   else if (a == "heelOff") { cal.heelOn = false; saveCal(); }
   else if (a == "swingStart") { for (auto &s : A.swing) s.reset(); A.swingOn = true; A.swingUntil = now + 15 * 60000UL; }
   else if (a == "swingStop") { A.swingOn = false; }
-  else if (a == "applySwing") { int n = applySwing(cal, A); ok = n > 0; if (ok) { saveCal(); msg = String(n) + " sektorer"; } else msg = "Ingen sektor har tillräckligt med data"; }
+  else if (a == "applySwing") { int n = applySwing(cal, A); ok = n > 0; if (ok) { A.twist.reset(); saveCal(); msg = String(n) + " sektorer"; } else msg = "Ingen sektor har tillräckligt med data"; }
   else if (a == "resetBins") A.resetBins();
   else if (a == "resetHeel") A.resetHeel();
   else if (a == "resetRsw") A.resetRsw();

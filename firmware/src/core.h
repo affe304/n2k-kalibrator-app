@@ -27,7 +27,7 @@ struct Circ {
 };
 
 // ---------- Kalibrering ----------
-#define CAL_VERSION 12               // 12: val för avdriftens visning, stripchart och polar per bog, 11: avdrift och stadig vind före start, 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
+#define CAL_VERSION 13               // 13: masttvist, 12: val för avdriftens visning, stripchart och polar per bog, 11: avdrift och stadig vind före start, 10: källor för COG/SOG, variation och roder, 9: två GPS-källor och prestanda till plottern, 8: GPS-antennens plats, 7: vindtabeller per vindstyrka, 6: vattentemperatur. Äldre versioner flyttas över (loadCal)
 static const float ANG7[7] = {30, 45, 60, 90, 120, 150, 180};
 static const int HEEL_N = 13;        // -30..+30 grader i steg om 5
 static const float HEEL_STEP = 5;
@@ -88,6 +88,9 @@ struct Cal {
   uint8_t leeShow = 1;                              // avdriften till plottern utöver 128000: 0 = bara 128000, 1 = som daggpunkt, 2 = som skenbar vindköld, 3 = som lufttemperatur (°C = grader avdrift)
   bool  stripOn = true;                             // spara stripchart
   bool  polTackOn = true;                           // lär polaren per bog
+  // --- version 13: masttvist ---
+  bool  twistOn = false;                            // rätta |AWA| per bog med lasten i riggen
+  float twistK[2] = {0, 0};                         // grader som läggs till |AWA| vid 20 kn AWS. 0 = vind från babord, 1 = från styrbord
 };
 
 inline double interp7(const float *t, double a) {
@@ -141,14 +144,22 @@ inline bool bandsUntouched(const Cal &c) {
   for (int b = 0; b < NB; b++) for (int i = 0; i < 7; i++) if (c.awaCorrB[b][i] != 0 || c.awsB[b][i] != 1) return false;
   return true;
 }
+// Masttvist: lasten i riggen följer AWS² (1,0 vid 20 kn, slutar växa vid 25 kn där man revar). Full verkan på kryss,
+// ingen för motor rakt mot vinden (segel nere) och avtagande till 0 vid 90°.
+inline double twistLoad(double awaAbs, double aws) {
+  if (isnan(awaAbs) || isnan(aws)) return 0;
+  double a = fmin(aws, 25) / 20, w = clampd((awaAbs - 10) / 10, 0, 1) * clampd((90 - awaAbs) / 45, 0, 1);
+  return a * a * w;
+}
 // awa 0..360 (eller ±180) in, kalibrerad AWA ±180 ut. tws väljer tabell i det avancerade läget
 // (kalibratorns utjämnade TWS); okänd TWS → AWS används i stället (rimligt när båten ligger still).
 inline void calWind(const Cal &c, double awa, double aws, double &cAwa, double &cAws, double tws = NAN) {
   double s = wrap180(awa + c.awaOffset), m = fabs(s);
   if (isnan(tws)) tws = aws;
   m = clampd(m + awaCorrAt(c, m, tws), 0, 180);
-  cAwa = sgn(s) * m;
   cAws = aws * awsFactorAt(c, m, tws);
+  if (c.twistOn) m = clampd(m + c.twistK[s >= 0 ? 1 : 0] * twistLoad(m, cAws), 0, 180);
+  cAwa = sgn(s) * m;
 }
 inline double calStw(const Cal &c, double stw, double heel, bool heelOk) {
   return stw * c.stwFactor * ((c.heelOn && heelOk) ? heelAt(c, heel) : 1.0);
@@ -255,6 +266,32 @@ struct WindStat {
   void reset() { resetBins(); resetTack(); }
 };
 
+// Statistik för masttvisten. TWD lagras som avvikelse från en godtycklig bas, så att vindriktningen för motor kan
+// mätas både före och efter kryssen. Index 0 = vind från babord, 1 = från styrbord.
+struct TwistStat {
+  static const uint32_t REF_S = 120, REF_MAX = 3600;   // s mätning för motor, s som en mätning gäller
+  double base = NAN; uint32_t t0 = 0;                 // bas för TWD (°) och tid (ms)
+  uint32_t n[2] = {0, 0};
+  double a[2] = {0, 0}, b[2] = {0, 0}, bt[2] = {0, 0}, c[2] = {0, 0}, q[2] = {0, 0};   // Σq·g·avv, Σq·g, Σq·g·t, Σq², Σq
+  double tMin = 0, tMax = 0, tSum = 0;
+  int side = -1, settle = 0;                          // väntar 30 s efter slag
+  // vindriktning för motor, rakt mot vinden (inga segel, ingen last): högst två mätningar
+  bool refRun = false; Circ refAcc; uint32_t refStart = 0; int refN = 0; double refD[2] = {0, 0}, refT[2] = {0, 0};
+  // vad förklarar hoppet? 30 s-medel mot tre modeller: 0 = tvist (AWS²), 1 = avdrift (krängning/STW²), 2 = lika i all vind
+  int bn = 0, blocks = 0, heelBlocks = 0; double by = 0, bf[3] = {0, 0, 0}, bq = 0, qMin = 1e9, qMax = 0; bool bHeel = true;
+  double sy = 0, syy = 0, sf[3] = {0, 0, 0}, sff[3] = {0, 0, 0}, sfy[3] = {0, 0, 0};
+  double st = 0, stt = 0, sty = 0, sft = 0, bT = 0;   // tid i blocken, för att räkna bort en vridning
+  void reset() { *this = TwistStat(); }
+  // Ny rättning: börja om med kryssen men behåll vindriktningen för motor
+  void resetLegs() {
+    TwistStat o; o.base = base; o.t0 = t0; o.refN = refN; o.refRun = refRun; o.refAcc = refAcc; o.refStart = refStart;
+    for (int i = 0; i < 2; i++) { o.refD[i] = refD[i]; o.refT[i] = refT[i]; }
+    *this = o;
+  }
+  void setBase(double twd, uint32_t now) { if (isnan(base)) { base = twd; t0 = now; } }
+  double sec(uint32_t now) const { return (now - t0) / 1000.0; }
+};
+
 struct Analysis {
   // Sann vind, 10 Hz
   bool twOk = false;
@@ -276,6 +313,7 @@ struct Analysis {
   // Extern sann vind (RSW): medel-TWS per läge, TWD per bog på kryss, skillnad mot kalibratorn
   double rTws[3] = {0, 0, 0}; uint32_t rN[3] = {0, 0, 0}; Circ rTwdTack[2];
   double dTws = 0, dTwa = 0; uint32_t dN = 0;
+  TwistStat twist;                                    // masttvist
   // Krängning
   double hSog[HEEL_N], hStw[HEEL_N]; uint32_t hN[HEEL_N];
   // Kompassvarv
@@ -299,7 +337,7 @@ struct Analysis {
   // Logg
   LogRec *log = nullptr; int logCap = 0, logN = 0, logI = 0;
 
-  void resetBins() { all.reset(); for (auto &w : band) w.reset(); resetRsw(); }
+  void resetBins() { all.reset(); for (auto &w : band) w.reset(); twist.resetLegs(); resetRsw(); }
   void resetRsw() { for (int i = 0; i < 3; i++) { rTws[i] = 0; rN[i] = 0; } rTwdTack[0].reset(); rTwdTack[1].reset(); dTws = dTwa = 0; dN = 0; }
   void resetHeel() { memset(hSog, 0, sizeof(hSog)); memset(hStw, 0, sizeof(hStw)); memset(hN, 0, sizeof(hN)); }
   void resetSession(uint32_t now) { sessStart = now; sailSec = 0; distW = distG = 0; maxStw = maxSog = maxTws = 0; tacks = gybes = 0; manN = 0; }
@@ -351,10 +389,57 @@ inline void update10Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   }
 }
 
+// ----- Masttvist: samla data (1 Hz) -----
+inline void twistRefStart(Analysis &A, uint32_t now) { A.twist.refRun = true; A.twist.refAcc.reset(); A.twist.refStart = now; }
+inline void twist1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
+  TwistStat &W = A.twist;
+  if (!c.twistOn) { W.refRun = false; return; }
+  if (!A.twOk || isnan(A.twd)) { W.settle = 0; return; }
+  bool steady = fabs(A.rot) < 3;
+  if (W.refRun) {
+    if (now - W.refStart > 480000) W.refRun = false;    // ger upp efter 8 min
+    // AWA med bara monteringsfelet rättat: tabellerna gäller kryss och skulle ge ett hopp runt 0°
+    double a = wrap180(L.awa.raw + (c.enWind ? c.awaOffset : 0)), tws, twa; trueWind(a, L.aws.cal, L.stw.cal, tws, twa);
+    if (W.refRun && fabs(a) < 15 && L.stw.cal > 1 && tws > 3 && steady) {
+      W.refAcc.add(wrap360(A.twd - A.twa + twa));
+      if (W.refAcc.n >= TwistStat::REF_S) {
+        double d = W.refAcc.mean(); W.setBase(d, now);
+        double t = W.sec(now); if (W.refN == 2) { W.refD[0] = W.refD[1]; W.refT[0] = W.refT[1]; W.refN = 1; }
+        W.refD[W.refN] = wrap180(d - W.base); W.refT[W.refN] = t; W.refN++; W.refRun = false;
+      }
+    }
+    return;                                             // räkna inte motorgången som kryss
+  }
+  double at = fabs(A.twa), aa = fabs(L.awa.cal);
+  if (at >= 70 || aa < 18 || L.stw.cal < 2) { W.settle = 0; return; }
+  int t = A.twa > 0 ? 1 : 0;
+  if (t != W.side || !steady) { W.side = t; W.settle = 0; W.bn = 0; W.by = W.bq = W.bT = 0; for (double &v : W.bf) v = 0; W.bHeel = true; }
+  if (++W.settle <= 30) return;
+  double s1, t1, s2, t2; trueWind(aa + 1, L.aws.cal, L.stw.cal, s1, t1); trueWind(aa - 1, L.aws.cal, L.stw.cal, s2, t2);
+  double G = (t1 - t2) / 2; if (G < 0.5) return;        // ° TWA per ° AWA
+  W.setBase(A.twd, now);
+  double q = twistLoad(aa, L.aws.cal), y = wrap180(A.twd - W.base), ts = W.sec(now), w = q / G;
+  if (!(W.n[0] + W.n[1])) W.tMin = ts;
+  W.tMax = ts; W.tSum += ts;
+  W.n[t]++; W.a[t] += w * y; W.b[t] += w; W.bt[t] += w * ts; W.c[t] += q * q; W.q[t] += q;
+  // 30 s-block för jämförelsen
+  bool hOk = L.heel.fresh(now); if (!hOk) W.bHeel = false;
+  double sg = t ? -1 : 1, f[3] = {sg * q * G, hOk ? sg * fabs(L.heel.cal) / (L.stw.cal * L.stw.cal) * (G - 1) : 0, sg * G};
+  W.by += y; W.bq += q; W.bT += ts; for (int i = 0; i < 3; i++) W.bf[i] += f[i];
+  if (++W.bn == 30) {
+    double my = W.by / 30, mq = W.bq / 30; W.sy += my; W.syy += my * my; W.blocks++; if (W.bHeel) W.heelBlocks++;
+    W.qMin = fmin(W.qMin, mq); W.qMax = fmax(W.qMax, mq);
+    for (int i = 0; i < 3; i++) { double m = W.bf[i] / 30; W.sf[i] += m; W.sff[i] += m * m; W.sfy[i] += m * my; W.bf[i] = 0; if (!i) W.sft += m * W.bT / 30; }
+    { double mt = W.bT / 30; W.st += mt; W.stt += mt * mt; W.sty += mt * my; }
+    W.bn = 0; W.by = W.bq = W.bT = 0; W.bHeel = true;
+  }
+}
+
 // ----- 1 Hz: statistik, polar, manövrar, skift, session, logg -----
 inline void update1Hz(Analysis &A, const Cal &c, const Live &L, uint32_t now) {
   bool sail = A.twOk && L.stw.cal > 1.0;
   double twaS = A.twaS(), twdS = A.twdS();
+  twist1Hz(A, c, L, now);
 
   // Ringbuffert
   Sample s; s.t = now;
@@ -511,6 +596,55 @@ inline double suggestTwa(const WindStat &W, double &twaErr, double &jump) {
   double twa = (W.absTwa[0] / W.twdTack[0].n + W.absTwa[1] / W.twdTack[1].n) / 2;
   return twaErr * awa / fmax(twa, 1);
 }
+// Förslag på masttvist per bog (nya totala värden, ° vid 20 kn AWS). refUse: 0 = ingen användbar vindriktning för motor,
+// då rättas bogarna lika, 1 = en mätning, 2 = två mätningar där vindens vridning emellan räknas bort linjärt.
+// 3 = mätning finns, men skillnaden mellan bogarna är inte större än vindens egen pendling: då rättas bogarna lika.
+// Hela kryssen måste ligga inom en timme från mätningen, annars används den inte.
+// Hur mycket vinden pendlar (°, spridning mellan 30 s-block när tvisten och en jämn vridning räknats bort). NAN = för lite data
+inline double twistNoise(const TwistStat &W, double sl) {
+  if (W.blocks < 8) return NAN;
+  double N = W.blocks, y = W.sy - sl * W.st, yy = W.syy - 2 * sl * W.sty + sl * sl * W.stt - y * y / N;
+  double xx = W.sff[0] - W.sf[0] * W.sf[0] / N, xy = W.sfy[0] - sl * W.sft - W.sf[0] * y / N;
+  if (xx > 1e-9) yy -= xy * xy / xx;
+  return fmax(0.5, sqrt(fmax(0, yy) / (N - 2)));
+}
+inline bool suggestTwist(const Cal &c, const Analysis &A, double k[2], int &refUse, double &ref) {
+  const TwistStat &W = A.twist; refUse = 0; ref = NAN;
+  if (W.n[0] < 60 || W.n[1] < 60 || W.c[0] <= 0 || W.c[1] <= 0) return false;
+  double r = 0, sl = 0, tm = W.tSum / (W.n[0] + W.n[1]), lim = TwistStat::REF_MAX;
+  auto ok = [&](int i) { return fabs(W.refT[i] - W.tMin) <= lim && fabs(W.refT[i] - W.tMax) <= lim; };
+  if (W.refN == 2 && ok(0) && ok(1) && W.refT[0] < tm && W.refT[1] > tm && W.refT[1] - W.refT[0] > 300) {
+    sl = wrap180(W.refD[1] - W.refD[0]) / (W.refT[1] - W.refT[0]); r = W.refD[0] - sl * W.refT[0]; refUse = 2;
+  } else if (W.refN) {
+    int i = W.refN == 2 && fabs(W.refT[1] - tm) < fabs(W.refT[0] - tm) ? 1 : 0;
+    if (!ok(i) && W.refN == 2) i = 1 - i;
+    if (ok(i)) { r = W.refD[i]; refUse = 1; }
+  }
+  // Vindriktningen som ger samma tvist på båda bogarna. Skiljer facit mindre från den än pendlingen är skillnaden inte säker.
+  double rs = (W.a[0] / W.c[0] + W.a[1] / W.c[1] - sl * (W.bt[0] / W.c[0] + W.bt[1] / W.c[1])) / (W.b[0] / W.c[0] + W.b[1] / W.c[1]);
+  if (refUse) { double sd = twistNoise(W, sl); if (isnan(sd) || fabs(r - rs) < sd * (refUse == 2 ? 1.2 : 1.7)) { refUse = 3; r = rs; } }
+  else r = rs;
+  ref = wrap360(W.base + r + sl * tm);
+  k[0] = c.twistK[0] + (W.a[0] - r * W.b[0] - sl * W.bt[0]) / W.c[0];
+  k[1] = c.twistK[1] - (W.a[1] - r * W.b[1] - sl * W.bt[1]) / W.c[1];
+  return true;
+}
+// Vad hoppet vid slag följer: 0 = AWS² (tvist), 1 = krängning/STW² (avdrift), 2 = lika i all vind (AWA-tabellen),
+// −1 = går inte att skilja, −2 = för lite data eller för lika vind, −3 = inget hopp att förklara
+inline int twistCause(const Analysis &A) {
+  const TwistStat &W = A.twist; double N = W.blocks;
+  if (W.n[0] < 120 || W.n[1] < 120 || W.blocks < 12 || W.qMax < 1.5 * W.qMin) return -2;
+  double yy = W.syy - W.sy * W.sy / N, sse[3], ex[3];
+  for (int i = 0; i < 3; i++) {
+    double xx = W.sff[i] - W.sf[i] * W.sf[i] / N, xy = W.sfy[i] - W.sf[i] * W.sy / N;
+    ex[i] = xx > 1e-9 ? xy * xy / xx : 0; sse[i] = yy - ex[i];
+    if (i == 1 && (W.heelBlocks < W.blocks || xx <= 1e-9)) sse[i] = 1e9;
+  }
+  int b = 0; for (int i = 1; i < 3; i++) if (sse[i] < sse[b]) b = i;
+  if (sqrt(fmax(0, ex[b]) / N) < 0.5) return -3;         // hopp under ca 1°
+  for (int i = 0; i < 3; i++) if (i != b && sse[b] > 0.6 * sse[i]) return -1;
+  return b;
+}
 // Avdrift som förklaring till hoppet vid slag. Ger förslag på leeK (och medelavdriften på kryss i x · leeK).
 // Avdrift gör |TWA| större med λ·(dTWA/dAWA − 1), så hoppet säger hur mycket avdrift som saknas.
 inline double suggestLee(const Cal &c, const WindStat &W, double &x) {
@@ -625,6 +759,20 @@ inline void windStatJson(JsonObject o, const Cal &c, const WindStat &W) {
 
 inline void buildStats(JsonObject o, const Cal &c, const Analysis &A, uint32_t now) {
   windStatJson(o, c, A.all);
+  if (c.twistOn) {
+    const TwistStat &W = A.twist; JsonObject w = o["twist"].to<JsonObject>();
+    w["kP"] = rnd(c.twistK[0], 1); w["kS"] = rnd(c.twistK[1], 1); w["nP"] = W.n[0]; w["nS"] = W.n[1];
+    double k[2], ref; int use;
+    if (suggestTwist(c, A, k, use, ref)) {
+      w["sP"] = rnd(k[0], 1); w["sS"] = rnd(k[1], 1); w["use"] = use; w["twd"] = rnd(ref, 0);
+      double sd = twistNoise(W, 0); if (!isnan(sd)) w["osc"] = rnd(sd, 1);
+    }
+    if (W.refRun) { w["left"] = (int)TwistStat::REF_S - (int)W.refAcc.n; }
+    w["refN"] = W.refN;
+    if (W.refN) { int i = W.refN - 1; w["ref"] = rnd(wrap360(W.base + W.refD[i]), 0); w["refAge"] = (int)((W.sec(now) - W.refT[i]) / 60); }
+    if (W.refN == 2) w["drift"] = rnd(wrap180(W.refD[1] - W.refD[0]), 1);
+    w["cause"] = twistCause(A);
+  }
   // Avancerat läge: samma sak per vindstyrka
   if (c.twsBands) {
     JsonArray ba = o["bands"].to<JsonArray>();
@@ -703,6 +851,7 @@ inline bool applyAws(Cal &c, Analysis &A, int band = -1) {
   t[2] = (float)clampd((f + t[3]) / 2, 0.6, 1.4);
   A.all.resetBins();
   if (B) A.band[band].resetBins(); else for (auto &w : A.band) w.resetBins();
+  A.twist.resetLegs();
   return true;
 }
 inline bool applyTwa(Cal &c, Analysis &A, int band = -1) {
@@ -714,6 +863,14 @@ inline bool applyTwa(Cal &c, Analysis &A, int band = -1) {
   t[2] = (float)clampd(t[2] + d / 2, -15, 15);
   A.all.resetTack();
   if (B) A.band[band].resetTack(); else for (auto &w : A.band) w.resetTack();
+  A.twist.resetLegs();
+  return true;
+}
+inline bool applyTwist(Cal &c, Analysis &A) {
+  double k[2], ref; int use; if (!c.twistOn || !suggestTwist(c, A, k, use, ref)) return false;
+  for (int i = 0; i < 2; i++) c.twistK[i] = (float)clampd(k[i], -10, 10);
+  A.all.resetTack(); for (auto &w : A.band) w.resetTack();
+  A.twist.resetLegs();
   return true;
 }
 inline bool applyLee(Cal &c, Analysis &A, int band = -1) {
@@ -721,6 +878,7 @@ inline bool applyLee(Cal &c, Analysis &A, int band = -1) {
   double k = suggestLee(c, B ? A.band[band] : A.all, x); if (isnan(k)) return false;
   c.leeK = (float)k; c.leeOn = true;
   A.all.resetTack(); for (auto &w : A.band) w.resetTack();
+  A.twist.resetLegs();
   return true;
 }
 inline bool applyHeel(Cal &c, Analysis &A) {
